@@ -88,7 +88,15 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
     var nextId by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val connected = brain.health().canGenerateModelResponses
+    val brainHealth = brain.health()
+    val connected = brainHealth.canGenerateModelResponses
+    val providerStatus = when {
+        brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
+            "LOCAL AI READY · GEMINI OPTIONAL"
+        brainHealth.localModelReady -> "LOCAL AI READY · OFFLINE"
+        brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
+        else -> "NO MODEL READY · IMPORT GGUF OR CONNECT OPTIONAL GEMINI"
+    }
 
     LaunchedEffect(lines.size, busy) {
         val last = lines.lastIndex
@@ -193,7 +201,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
         ) {
             Text("DEADSHOT ASSISTANT", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (connected) "ONLINE PROVIDER CONFIGURED" else "NO AI PROVIDER CONNECTED", color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
+                Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showLocalModel = true }) { Text("OFFLINE") }
                     TextButton(onClick = { showMemory = true }) { Text("MEMORY") }
@@ -203,9 +211,9 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
             if (!connected) {
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Connect Gemini to start online chat", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("The provider is not active until you add your own Google AI Studio API key. No key is bundled in this app.", color = AiMuted, fontSize = 12.sp)
-                        Button(onClick = onSetup) { Text("OPEN AI SETUP") }
+                        Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
+                        Text("For independent offline AI, open OFFLINE and import a compatible GGUF model. Gemini is optional and can be configured separately; no API key is bundled.", color = AiMuted, fontSize = 12.sp)
+                        Button(onClick = onSetup) { Text("OPTIONAL GEMINI SETUP") }
                     }
                 }
             }
@@ -326,7 +334,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
                 }
             ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
             Text(
-                "Ready: ${if (localEngineState is InferenceEngine.State.ModelReady) "local offline model" else if (connected) "online provider" else "no model"}. " +
+                "Ready: ${if (localEngineState is InferenceEngine.State.ModelReady) "local offline model" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model"}. " +
                     "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
                 color = AiMuted,
                 fontSize = 10.sp
