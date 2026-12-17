@@ -91,6 +91,30 @@ def apply_overlay(repo: Path, project: Path) -> int:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
         copied += 1
+
+    # Apply small follow-up overrides from the tracked source-overlay directory
+    # after the packed base overlay, so a targeted fix need not rebuild the ZIP.
+    patch_overlay = repo / "source-overlay"
+    if patch_overlay.exists() and patch_overlay.resolve() != overlay.resolve():
+        if not patch_overlay.is_dir() or patch_overlay.is_symlink():
+            fail("source-overlay override must be a real directory, not a symlink.")
+        for source in sorted(patch_overlay.rglob("*")):
+            if source.is_symlink():
+                fail(f"Symlinks are not allowed in source-overlay: {source.relative_to(repo)}")
+            if not source.is_file():
+                continue
+            relative = source.relative_to(patch_overlay)
+            if relative.is_absolute() or ".." in relative.parts:
+                fail(f"Unsafe source-overlay path: {relative}")
+            destination = project_root / Path(*relative.parts)
+            resolved_destination = destination.resolve()
+            try:
+                resolved_destination.relative_to(project_root)
+            except ValueError:
+                fail(f"source-overlay target escapes Android project: {relative}")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            copied += 1
     return copied
 
 
