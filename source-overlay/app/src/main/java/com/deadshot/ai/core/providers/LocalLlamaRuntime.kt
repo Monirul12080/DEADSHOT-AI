@@ -165,9 +165,11 @@ class LocalLlamaRuntime private constructor(context: Context) {
         // amount of free RAM before native allocation to reduce OOM risk on 6 GB phones.
         val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
+        val projectorBytes = if (selectedModelId == MODEL_ID_LFM3) selectedProjector?.length()
+            ?: throw IllegalStateException("LFM3-Omni requires its bundled multimodal projector.") else 0L
         val estimatedRequiredRam = maxOf(
             MINIMUM_AVAILABLE_RAM_BYTES,
-            model.length() + model.length() / 4L + MODEL_LOAD_HEADROOM_BYTES
+            model.length() + projectorBytes + (model.length() + projectorBytes) / 4L + MODEL_LOAD_HEADROOM_BYTES
         )
         require(memoryInfo.availMem >= estimatedRequiredRam) {
             "Not enough free RAM to load this GGUF safely. Close other apps or choose a smaller quantized model."
@@ -193,10 +195,33 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 "Keep output bounded and concise unless the user requests detail."
         }
         engine.setSystemPrompt(systemPrompt)
+        if (selectedModelId == MODEL_ID_LFM3) {
+            val projector = selectedProjector ?: throw IllegalStateException("LFM3-Omni projector is not installed.")
+            val status = Lfm3OmniNative.instance.initializeMmproj(projector.absolutePath)
+            if (status != 0) {
+                runCatching { engine.cleanUp() }
+                throw IOException("LFM3 multimodal projector initialization failed (native status " + status + ").")
+            }
+        }
     }
 
     suspend fun unloadModel() = withContext(Dispatchers.IO) {
         if (engine.state.value.isModelLoaded) engine.cleanUp()
+    }
+
+    suspend fun analyzeMedia(mediaFile: File, prompt: String, maxTokens: Int = 256): String = withContext(Dispatchers.IO) {
+        require(isLfm3OmniLoaded) { "Load LFM3-Omni and its projector before analysing image or audio media." }
+        require(mediaFile.isFile && mediaFile.length() in 1L..MAX_MEDIA_FILE_BYTES) {
+            "Selected media file is missing or exceeds the 100 MB mobile safety limit."
+        }
+        require(prompt.isNotBlank() && prompt.length <= MAX_MEDIA_PROMPT_CHARACTERS) {
+            "Media prompt must contain 1 to 2,000 characters."
+        }
+        val result = Lfm3OmniNative.instance.processMediaPrompt(mediaFile.absolutePath, prompt, maxTokens.coerceIn(32, 256))
+        if (result.startsWith(NATIVE_ERROR_PREFIX)) {
+            throw IOException(result.removePrefix(NATIVE_ERROR_PREFIX))
+        }
+        result.trim()
     }
 
     suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String = withContext(Dispatchers.IO) {
@@ -262,6 +287,9 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MODEL_FILE_NAME = "deadshot-local.gguf"
         private const val MODEL_ID_QWEN35 = "qwen35"
         private const val MODEL_ID_LFM3 = "lfm3_omni"
+        private const val MAX_MEDIA_FILE_BYTES = 100L * 1024L * 1024L
+        private const val MAX_MEDIA_PROMPT_CHARACTERS = 2_000
+        private const val NATIVE_ERROR_PREFIX = "__DEADSHOT_NATIVE_ERROR__:"
         private const val COPY_BUFFER_BYTES = 64 * 1024
         private const val MAX_MODEL_BYTES = 1_500L * 1024L * 1024L
         private const val MINIMUM_FREE_SPACE_BYTES = 1_000L * 1024L * 1024L
