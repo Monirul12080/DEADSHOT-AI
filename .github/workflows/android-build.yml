@@ -152,7 +152,12 @@ jobs:
         working-directory: ${{ steps.prepare.outputs.project_root }}
         run: |
           set -euo pipefail
-          mapfile -t APKS < <(find . -type f -path '*/build/outputs/apk/*/debug/*.apk' \
+          # Android projects use both:
+          #   app/build/outputs/apk/debug/app-debug.apk
+          #   app/build/outputs/apk/<flavor>/debug/app-<flavor>-debug.apk
+          # Match any APK below outputs/apk rather than assuming one fixed depth.
+          mapfile -t APKS < <(find . -type f -name '*.apk' \
+            -path '*/build/outputs/apk/*' \
             -not -path '*/build/intermediates/*' | sort)
           if [ "${#APKS[@]}" -eq 0 ]; then
             echo "::error::Gradle finished but no debug APK was found under build/outputs/apk/."
