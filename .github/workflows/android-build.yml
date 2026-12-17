@@ -1,11 +1,19 @@
-
 name: DEADSHOT Android Build
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
+    paths:
+      - "*.zip"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deadshot-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -14,63 +22,118 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Find and extract source ZIP
+      - name: Select newest root ZIP
+        id: archive
+        shell: bash
         run: |
-          mkdir -p source
-          ZIP_FILE=$(find . -maxdepth 1 -type f -name '*.zip' | head -n 1)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "Source ZIP not found"
+          set -euo pipefail
+          newest=""
+          newest_time=0
+
+          while IFS= read -r -d '' file; do
+            commit_time="$(git log -1 --format=%ct -- "$file" 2>/dev/null || true)"
+            commit_time="${commit_time:-0}"
+            if [[ "$commit_time" -gt "$newest_time" ]]; then
+              newest_time="$commit_time"
+              newest="$file"
+            fi
+          done < <(find . -maxdepth 1 -type f -iname '*.zip' -print0)
+
+          if [[ -z "$newest" ]]; then
+            echo "::error::No ZIP file found in the repository root."
             exit 1
           fi
-          unzip -q "$ZIP_FILE" -d source
 
-      - name: Locate Android project
+          echo "Selected ZIP: $newest"
+          echo "zip_path=$newest" >> "$GITHUB_OUTPUT"
+
+      - name: Extract ZIP and locate Android project
+        id: project
+        shell: bash
         run: |
-          PROJECT_FILE=$(find source -name settings.gradle.kts | head -n 1)
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "settings.gradle.kts not found"
-            exit 1
-          fi
-          echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, zipfile, shutil
+          from pathlib import Path
+
+          selected = Path(os.environ["ZIP_PATH"])
+          work = Path("extracted")
+          work.mkdir(exist_ok=True)
+
+          def unpack_zip(zip_path: Path, destination: Path, depth=0):
+              if depth > 4:
+                  return
+              target = destination / f"layer_{depth}_{zip_path.stem}"
+              target.mkdir(parents=True, exist_ok=True)
+              try:
+                  with zipfile.ZipFile(zip_path) as zf:
+                      zf.extractall(target)
+              except zipfile.BadZipFile:
+                  return
+
+              # Recursively unpack ZIPs contained inside the selected archive.
+              for nested in list(target.rglob("*.zip")):
+                  unpack_zip(nested, nested.parent / (nested.stem + "_unzipped"), depth + 1)
+
+          unpack_zip(selected, work)
+
+          candidates = []
+          for settings in work.rglob("settings.gradle.kts"):
+              project_dir = settings.parent
+              if (project_dir / "build.gradle.kts").is_file() and (project_dir / "app").is_dir():
+                  candidates.append(project_dir)
+
+          if not candidates:
+              raise SystemExit(
+                  "Could not find an Android Gradle project (settings.gradle.kts, "
+                  "build.gradle.kts and app/). Check the selected ZIP contents."
+              )
+
+          # Prefer the deepest matching project root, which avoids choosing an outer
+          # packaging folder when the real Android project is nested inside it.
+          project = max(candidates, key=lambda p: len(p.parts))
+          destination = Path("android-project")
+          if destination.exists():
+              shutil.rmtree(destination)
+          shutil.copytree(project, destination, ignore=shutil.ignore_patterns(".git", ".gradle", "build"))
+
+          print(f"Android project found at: {project}")
+          print(f"Prepared project at: {destination}")
+          PY
+        env:
+          ZIP_PATH: ${{ steps.archive.outputs.zip_path }}
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
+          gradle-version: "8.11.1"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Install Android SDK packages
         run: |
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Android SDK Manager not found"
-            exit 1
-          fi
-
-          echo "Using SDK Manager: $SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses || true
-
-          "$SDKMANAGER" --install \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "platform-tools"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          yes | sdkmanager --licenses
 
       - name: Test and Build APK
+        working-directory: android-project
         run: |
-          cd "$PROJECT_DIR"
           gradle --no-daemon testDebugUnitTest assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DEADSHOT-Personal-Release-debug
-          path: source/**/build/outputs/apk/debug/*.apk
+          path: android-project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
