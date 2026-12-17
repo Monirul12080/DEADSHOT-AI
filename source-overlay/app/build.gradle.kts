@@ -56,6 +56,11 @@ android {
         }
     }
 
+    androidResources {
+        // GGUF model weights are already quantized; avoid wasting CPU and build time recompressing them.
+        noCompress += listOf("gguf")
+    }
+
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
