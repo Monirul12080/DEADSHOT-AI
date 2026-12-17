@@ -4,18 +4,29 @@ import android.content.Context
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
+import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
 import com.deadshot.ai.core.providers.Gemma4Provider
 import com.deadshot.ai.core.providers.Gemma4Runtime
+import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 
 /** Wires local AI, local memory/knowledge, and optional online Gemini. */
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
-    val gemmaModel = Gemma4Runtime.getInstance(context.applicationContext)
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
+    val skillRegistry = SkillRegistry().apply {
+        register(LocalKnowledgeLookupSkill(localKnowledge))
+    }
+    val taskOrchestrator = TaskOrchestrator(skillRegistry)
+    val gemmaModel = Gemma4Runtime.getInstance(
+        context.applicationContext,
+        skillRegistry,
+        taskOrchestrator
+    )
 
     private val gemmaProvider = KnowledgeAugmentingProvider(
         Gemma4Provider(gemmaModel), localKnowledge
@@ -29,7 +40,10 @@ class DeadshotRuntime(context: Context) {
         localKnowledge
     )
 
-    val brain = DeadshotBrain(modelRouter = ModelRouter(initialProviders()))
+    val brain = DeadshotBrain(
+        skillRegistry = skillRegistry,
+        modelRouter = ModelRouter(initialProviders())
+    )
 
     fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
