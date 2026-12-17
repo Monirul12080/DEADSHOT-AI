@@ -67,8 +67,11 @@ import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -88,6 +91,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val qwenRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
+    val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
     val qwenEngineState by qwenRuntime.state.collectAsState()
     val qwenEngineStateName = qwenEngineState::class.simpleName ?: "LOCAL ENGINE"
     val lines = remember { mutableStateListOf<ChatLine>() }
@@ -108,6 +112,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     var isSpeaking by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("") }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -126,6 +131,8 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     }
 
     fun stopRecognition() {
+        offlineRecordingJob?.cancel()
+        offlineRecordingJob = null
         runCatching { speechRecognizer?.cancel() }
         runCatching { speechRecognizer?.destroy() }
         speechRecognizer = null
@@ -133,11 +140,36 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     }
 
     fun startVoiceInput() {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            voiceStatus = "No compatible speech recognition service is installed."
+        stopRecognition()
+        if (offlineAsr.isInstalled) {
+            isListening = true
+            voiceStatus = "Starting offline Bengali/English recognition…"
+            offlineRecordingJob = scope.launch {
+                try {
+                    val result = offlineAsr.recordAndTranscribe { message ->
+                        mainHandler.post { voiceStatus = message }
+                    }
+                    if (result.text.isNotBlank()) {
+                        draft = result.text
+                        voiceStatus = "Offline speech converted to text (\${result.language.ifBlank { "language auto-detected" }})."
+                    } else {
+                        voiceStatus = "Offline recognizer did not detect speech. Try again or type."
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    voiceStatus = "Offline recognition failed: \${error.message ?: "unknown error"}"
+                } finally {
+                    isListening = false
+                    offlineRecordingJob = null
+                }
+            }
             return
         }
-        stopRecognition()
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            voiceStatus = "No offline ASR model or compatible Android speech-recognition service is available."
+            return
+        }
         val recognizer = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }
             .getOrElse {
                 voiceStatus = "Could not start voice recognition: ${it.message ?: "service unavailable"}"
