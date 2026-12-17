@@ -68,6 +68,7 @@ import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import com.deadshot.ai.core.audio.BundledTtsAssets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -750,6 +751,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val runtime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
+    val ttsAssets = remember(context) { BundledTtsAssets(context.applicationContext) }
     val engineState by runtime.state.collectAsState()
     val engineStateName = engineState::class.simpleName ?: "LOCAL ENGINE"
     val scope = rememberCoroutineScope()
@@ -883,8 +885,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("OFFLINE VOICE FOUNDATION", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (runtime.ttsAssets.isBundled) {
-                        val sizeMb = runtime.ttsAssets.bundledSizeBytes() / (1024L * 1024L)
+                    if (ttsAssets.isBundled) {
+                        val sizeMb = ttsAssets.bundledSizeBytes() / (1024L * 1024L)
                         "tiny-swara and Mithi Tiny assets are bundled in the APK ($sizeMb MB). Their native Android phonemizer/inference adapters are not yet active, so they are not presented as working offline voices."
                     } else {
                         "Bengali TTS model assets are not present in this APK."
