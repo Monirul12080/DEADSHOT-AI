@@ -1,6 +1,7 @@
 package com.deadshot.ai
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -434,19 +436,12 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                                     onClick = {
                                         scope.launch {
                                             busy = true
-                                            val result = runCatching {
-                                                pendingApprovals.removeAll { it.id == approval.id }
-                                                "No tool was executed: this Qwen foundation build has no registered action adapter yet."
-                                            }
+                                            pendingApprovals.removeAll { it.id == approval.id }
                                             lines += ChatLine(
                                                 nextId++,
                                                 false,
-                                                result.fold(
-                                                    onSuccess = { "Skill result: ${it.status.name} — ${it.message}" },
-                                                    onFailure = { "Skill execution failed: ${it.message ?: "unknown error"}" }
-                                                )
+                                                "Approval acknowledged, but no executable action adapter is registered in this foundation build. No device action was performed."
                                             )
-                                            pendingApprovals.removeAll { it.id == approval.id }
                                             busy = false
                                         }
                                     },
@@ -457,16 +452,8 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                                     enabled = !busy,
                                     onClick = {
                                         scope.launch {
-                                            val result = runCatching {
-                                                pendingApprovals.removeAll { it.id == approval.id }
-                                                "Task request declined. No skill was executed."
-                                            }
-                                            lines += ChatLine(
-                                                nextId++,
-                                                false,
-                                                result.getOrNull()?.message ?: "Task request declined. No skill was executed."
-                                            )
                                             pendingApprovals.removeAll { it.id == approval.id }
+                                            lines += ChatLine(nextId++, false, "Task request declined. No skill was executed.")
                                         }
                                     }
                                 ) { Text("DECLINE") }
