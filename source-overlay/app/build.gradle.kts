@@ -1,6 +1,6 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // AGP 9+ provides built-in Kotlin; only the Compose compiler plugin is applied here.
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
