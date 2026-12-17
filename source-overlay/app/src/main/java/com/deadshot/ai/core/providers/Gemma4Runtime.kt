@@ -265,6 +265,31 @@ class Gemma4Runtime(context: Context) {
                     downloadedBytes = MODEL_SIZE_BYTES,
                     message = "Gemma 4 E2B ready · LiteRT-LM · CPU · thinking enabled."
                 )
+            } catch (cancelled: CancellationException) {
+                runCatching { conversation?.close() }
+                runCatching { engine?.close() }
+                conversation = null
+                engine = null
+                mutableStatus.value = Gemma4Status(
+                    phase = if (isDownloaded) Gemma4Phase.DOWNLOADED else Gemma4Phase.ERROR,
+                    downloadedBytes = if (isDownloaded) MODEL_SIZE_BYTES else 0L,
+                    message = "Gemma 4 initialization was cancelled."
+                )
+                throw cancelled
+            } catch (memoryError: OutOfMemoryError) {
+                runCatching { conversation?.close() }
+                runCatching { engine?.close() }
+                conversation = null
+                engine = null
+                mutableStatus.value = Gemma4Status(
+                    phase = Gemma4Phase.ERROR,
+                    downloadedBytes = MODEL_SIZE_BYTES,
+                    message = "Gemma 4 could not fit in available RAM. The model file is kept; unload other apps or use a device meeting the 8 GB recommendation."
+                )
+                throw IllegalStateException(
+                    "Gemma 4 ran out of memory while initializing. The model is still saved; no automatic retry was attempted.",
+                    memoryError
+                )
             } catch (error: Exception) {
                 runCatching { conversation?.close() }
                 runCatching { engine?.close() }
@@ -305,6 +330,20 @@ class Gemma4Runtime(context: Context) {
                     }
                     require(result.isNotBlank()) { "Gemma 4 returned an empty response." }
                     result.toString().trim()
+                } catch (memoryError: OutOfMemoryError) {
+                    runCatching { activeConversation.close() }
+                    runCatching { engine?.close() }
+                    conversation = null
+                    engine = null
+                    mutableStatus.value = Gemma4Status(
+                        phase = Gemma4Phase.ERROR,
+                        downloadedBytes = MODEL_SIZE_BYTES,
+                        message = "Gemma 4 exceeded available RAM during generation. Its verified model file remains stored."
+                    )
+                    throw IllegalStateException(
+                        "Gemma 4 ran out of memory during generation. The runtime was released to protect the app.",
+                        memoryError
+                    )
                 } finally {
                     if (conversation != null) {
                         mutableStatus.value = status.value.copy(
