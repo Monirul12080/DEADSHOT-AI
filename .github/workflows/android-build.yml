@@ -166,8 +166,9 @@ jobs:
           if [ "${#APKS[@]}" -gt 1 ]; then
             echo "Multiple debug APKs found; selecting the first sorted result: ${APKS[0]}"
           fi
-          echo "apk_path=$PWD/${APKS[0]}" >> "$GITHUB_OUTPUT"
-          echo "Found debug APK: ${APKS[0]}"
+          APK_ABS_PATH="$(realpath "${APKS[0]}")"
+          echo "apk_path=$APK_ABS_PATH" >> "$GITHUB_OUTPUT"
+          echo "Found debug APK: $APK_ABS_PATH"
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
