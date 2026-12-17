@@ -1,56 +1,56 @@
 # DEADSHOT AI Runtime and Safety Contract
 
-## Selected local model
+## Selected Master Brain
 
-- Model: Gemma 4 E2B IT, LiteRT-LM .litertlm bundle.
-- Runtime: Google LiteRT-LM Android AAR 0.20.1; this format is not loaded through the legacy llama.cpp/GGUF path.
-- Pinned file revision: ee5aff3ceb300961612fa38b314dd4ff8dfabea0.
-- Expected size: 2,481,831,936 bytes.
-- Expected SHA-256: 3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415.
-- Download is on-demand into app-private storage; model weights are never bundled into the APK.
-- The downloader resumes HTTP range downloads, verifies exact length and SHA-256, and keeps at least 1 GiB free after download.
+- Model: Qwen3.5-2B, Q4_K_M GGUF.
+- Runtime: the app's existing Android llama.cpp JNI engine; the pinned llama.cpp source revision already includes the Qwen3.5 `qwen35` architecture.
+- Model revision: `gguf/Qwen3.5-2B-GGUF@19bb3a8fe3d2976d563e3c61e69c75e61806f2bc`.
+- Expected model SHA-256: `9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d`.
+- The approximately 1.31 GB model is downloaded only after an owner action, stored in app-private storage, and verified before loading. It is intentionally not bundled in the APK.
+- The downloader preserves partial files for HTTP Range resume, rejects malformed GGUF files, verifies SHA-256, and keeps at least 1 GiB free.
+- The runtime starts with the CPU backend. GPU acceleration is not enabled until it has been independently validated on the target Mali-G52 GPU.
 
 ## Target-device safeguards
 
-Google AI Edge Gallery lists 8 GB device memory as the minimum recommendation for this Gemma 4 E2B bundle. The target Infinix HOT 11S has 6 GB RAM, so a successful load is not guaranteed.
+The target device is an Android 11 Infinix HOT 11S with 6 GB RAM. Model loading must be treated as experimental until a physical-device test is completed.
 
-- Never download or load automatically.
-- Loading below the 8 GB recommendation requires a separate explicit experimental confirmation.
-- A second available-RAM guard blocks loading below 2.2 GiB.
-- Start with CPU backend and an 8,192-token KV-cache cap; do not assume Mali GPU support.
-- Catch initialization/generation OOM, close the native runtime, and never retry in a loop.
-- Physical-device inference and sustained thermal/memory testing remain mandatory before declaring the model production-ready.
+- Never download or load the language model automatically.
+- Require a live free-RAM check before native allocation. Block loading when the conservative memory threshold is not met.
+- Keep the context and output budgets bounded for the mobile device; do not infer the runtime context from the model card's native maximum.
+- On allocation or inference failure, close native resources and return a recoverable error. Never retry in an OOM loop.
+- Observe memory pressure and thermal conditions before enabling larger context, extra threads, vision or audio sidecars.
+- Physical-device inference, memory-pressure and sustained-thermal testing remain mandatory before production readiness.
 
-## Thinking and response handling
+## Speech model assets bundled with the APK
 
-- LiteRT-LM thinking is enabled with a bounded token budget.
-- The private thought channel is never rendered or spoken. Only the model's final text response is passed to the chat UI.
-- Chat's thinking orb is a status animation, not a display of the model's private reasoning.
+The build workflow fetches pinned public model assets at build time and inserts them into `app/src/main/assets/tts`. The user does not need to download these small speech assets after installing an APK built by that workflow.
 
-## Backend skill tools
+- tiny-swara INT8: Bengali, two fixed voices (BF/BM), Apache-2.0 model metadata. The ONNX model SHA-256 is pinned in the asset bundler. Its text frontend depends on Bengali phonemization through eSpeak NG; the native Android phonemizer and ONNX inference adapter are not yet activated.
+- Mithi Tiny: Bengali and English among 11 supported languages, two fixed voices, Apache-2.0. The APK bundle contains its published weights and compressed ONNX browser-demo assets. The published ONNX folder is explicitly documented as browser-demo files; a native Android inference adapter is still required.
+- The signed APK asset manifest records each bundled file's size and SHA-256. `BundledTtsAssets` can materialize and verify an asset before a future native runtime uses it.
+- Asset presence is not treated as speech-engine readiness. Until the native adapters and device tests pass, chat voice output remains the Android TextToSpeech service and voice recognition remains the selected Android speech-recognition service. Their offline availability depends on the device's installed services.
+- Keep upstream licence files, model credits and source revisions with redistributed assets. eSpeak NG is a separate GPL-3.0 component and must be included with its corresponding source/compliance obligations if it is later linked into DEADSHOT.
 
-- Skills remain backend-only and are registered through the central SkillRegistry.
-- LiteRT-LM tool calling is configured with automaticToolCalling = false.
-- The model may inspect registered skill IDs and propose one narrow task; a proposal is not an execution.
-- The app validates that the skill is registered, constructs a bounded BrainTask, and sends it to the existing TaskOrchestrator.
-- Every model-proposed task is placed in a visible owner-approval queue. The skill runs only after the owner taps APPROVE; DECLINE discards it.
-- Invalid tools, unknown skill IDs, malformed action kinds, overlong instructions, and expired approvals fail closed.
-- No model prompt or tool argument can mark itself owner-approved.
-- The current registered implementation is only the read-only local capability-catalogue lookup. The selected Gemma 4 model revision explicitly advertises supports_function_calling and supports_thinking metadata. Phone control, publishing, file mutation, messaging, and creator production skills must be registered and independently tested before they can run.
+## Master Brain and skill execution
 
-## Voice
-
-- Speech input starts only after the user taps MIC and grants Android RECORD_AUDIO permission.
-- Recognition uses the Android speech-recognition service selected on the device; service availability, offline behavior, and audio privacy vary by implementation.
-- Speech output uses the installed Android TextToSpeech voice. A channel-wide custom narrator voice is not yet integrated.
-- Voice input never sends a message automatically; the recognized text appears in the composer for owner review.
+- Qwen3.5-2B is the primary local provider and precedes the optional online provider in routing.
+- The Master Brain, backend SkillRegistry, orchestrator and approval boundary are separate components.
+- No new specialist skills are introduced in this foundation step. The existing read-only local knowledge lookup remains the only registered skill.
+- A text response from Qwen is not an executed action. No generated response can approve itself, call a device action, or bypass the owner-approval boundary.
+- Future skills must be added only after the owner supplies the skill scope; each skill needs a bounded input/output contract, explicit permission class, failure path, tests and rollback plan.
 
 ## Current readiness gates
 
-A CI build is necessary but not sufficient. The release checklist still requires:
-1. CI unit tests and APK assembly on the exact latest branch head.
-2. Installation and smoke tests on Android 11 / 6 GB RAM.
-3. Gemma download, SHA verification, load/unload, and short-prompt benchmark.
-4. Repeated generation, memory pressure, background/foreground and thermal tests.
-5. Voice permission denial/grant, Bengali/English recognition, and TTS playback tests.
-6. Approval/decline tests proving no registered skill runs before approval.
+A passing CI build is necessary but not sufficient. Release checks still require:
+
+1. CI source validation, unit tests and APK assembly on the exact branch head.
+2. APK inspection proving that both TTS packs and their manifest are present.
+3. Installation and smoke tests on the exact Android 11 / 6 GB device.
+4. Qwen download, SHA verification, load/unload, Bengali/English prompts and bounded generation benchmark.
+5. Memory pressure, repeated generation, background/foreground and thermal tests.
+6. Native tiny-swara phonemizer/ONNX integration and Mithi native runtime integration tests before either is displayed as an active offline TTS engine.
+7. Microphone permission grant/denial, offline ASR availability and local/system TTS playback tests.
+
+## Scope of this foundation
+
+This step changes the local Master Brain foundation and bundles compact speech-model assets. It does not add the future specialist skill catalogue, train Qwen weights, or claim that Android voice features are fully offline today. Skill development begins only after the owner provides the requested skill list.
