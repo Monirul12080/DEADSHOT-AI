@@ -72,6 +72,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.navigation:navigation-compose:2.9.0")
+    // Offline multilingual speech recognition (CPU / arm64-v8a).
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
 }
