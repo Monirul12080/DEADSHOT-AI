@@ -263,6 +263,7 @@ private fun SecurityScreen(
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
     val gemmaStatus by runtime.gemmaModel.status.collectAsState()
+    val providerStatus = if (health.optionalOnlineModelReady) "GEMINI CONNECTED" else "OPTIONAL · NOT CONNECTED"
     val modelStatus = when (gemmaStatus.phase) {
         com.deadshot.ai.core.providers.Gemma4Phase.READY,
         com.deadshot.ai.core.providers.Gemma4Phase.GENERATING -> "GEMMA 4 READY · OFFLINE"
@@ -287,7 +288,12 @@ private fun SecurityScreen(
             }
         }
 
-        SecurityStatusCard("AI CONNECTION", modelStatus, "Manage online provider credentials and data-routing preferences.", onProviderSettings)
+        SecurityStatusCard(
+            "ONLINE PROVIDER",
+            providerStatus,
+            "Manage optional Gemini credentials and data-routing preferences.",
+            onProviderSettings
+        )
         SecurityStatusCard(
             "GEMMA 4 E2B",
             modelStatus,
