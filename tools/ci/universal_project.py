@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -52,6 +53,15 @@ def find_project(search_root: Path) -> Path | None:
 def apply_overlay(repo: Path, project: Path) -> int:
     """Apply tracked source-overlay files to the extracted project without editing source ZIPs."""
     archive = repo / "source-overlay.zip"
+    parts = sorted(repo.glob("source-overlay.b64.*"))
+    if parts:
+        encoded = "".join(part.read_text(encoding="ascii").strip() for part in parts)
+        archive = repo / ".ci" / "source-overlay.zip"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            archive.write_bytes(base64.b64decode(encoded, validate=True))
+        except Exception as exc:
+            fail(f"Invalid source-overlay base64 bundle: {exc}")
     overlay = repo / "source-overlay"
     if archive.is_file():
         overlay = repo / ".ci" / "source-overlay"
