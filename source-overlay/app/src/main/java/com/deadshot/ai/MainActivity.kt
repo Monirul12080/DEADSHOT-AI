@@ -272,10 +272,13 @@ private fun SecurityScreen(
     val localEngineState by localModel.state.collectAsState()
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
-        localModel.isModelLoaded -> "QWEN 3.5 READY · OFFLINE"
-        localModel.isQwen35Downloaded -> "QWEN MODEL VERIFIED · NOT IN RAM"
-        localEngineState::class.simpleName == "Error" -> "QWEN ENGINE ERROR"
-        else -> "QWEN 3.5 NOT DOWNLOADED"
+        localModel.isQwen35Loaded -> "QWEN 3.5 MASTER BRAIN READY · OFFLINE"
+        localModel.isLfm3OmniLoaded -> "LFM3 OMNI LOADED · QWEN BRAIN NOT LOADED"
+        localModel.isQwen35Installed && localModel.isLfm3OmniInstalled -> "BOTH MODEL PACKS EXTRACTED · NONE IN RAM"
+        localModel.isQwen35Installed -> "QWEN MODEL VERIFIED · NOT IN RAM"
+        localModel.isLfm3OmniInstalled -> "LFM3 MODEL + PROJECTOR VERIFIED · NOT IN RAM"
+        localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
+        else -> "MODEL FILES EMBEDDED IN APK · NOT EXTRACTED"
     }
 
     Column(
