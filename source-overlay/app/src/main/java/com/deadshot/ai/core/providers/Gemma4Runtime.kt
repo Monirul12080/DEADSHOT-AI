@@ -241,6 +241,9 @@ class Gemma4Runtime(context: Context) {
                 val config = EngineConfig(
                     modelPath = modelFile.absolutePath,
                     backend = Backend.CPU(),
+                    // The configured KV-cache size is the sum of input and output tokens.
+                    // 8K is the initial low-memory profile; higher limits require device testing.
+                    maxNumTokens = MAX_CONTEXT_TOKENS,
                     cacheDir = cacheDirectory.absolutePath
                 )
                 val newEngine = Engine(config)
@@ -377,7 +380,8 @@ class Gemma4Runtime(context: Context) {
         private const val COPY_BUFFER_BYTES = 1024 * 1024
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 120_000
-        private const val MAX_PROMPT_CHARACTERS = 4_000
+        private const val MAX_PROMPT_CHARACTERS = 5_800
+        private const val MAX_CONTEXT_TOKENS = 8_192
         private const val MAX_OUTPUT_TOKENS = 512
         private const val THINKING_TOKEN_BUDGET = 256
         private const val SYSTEM_INSTRUCTION =
