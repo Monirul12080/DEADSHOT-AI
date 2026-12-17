@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 from pathlib import Path
 
 QWEN_REPO = "SoAIHQ/Qwen3.5-2B-GGUF"
@@ -26,6 +27,8 @@ def main() -> None:
         raise SystemExit(f"Android app module not found: {app_module}")
 
     asset_root = app_module / "src" / "main" / "assets" / "models"
+    if asset_root.exists():
+        shutil.rmtree(asset_root)
     asset_root.mkdir(parents=True, exist_ok=True)
     manifest = {
         "schema_version": 3,
