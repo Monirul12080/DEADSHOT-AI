@@ -262,8 +262,15 @@ private fun SecurityScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
+    val providerStatus = when {
+        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + GEMINI ONLINE READY"
+        health.optionalOnlineModelReady -> "GEMINI ONLINE READY"
+        health.localModelReady -> "QWEN LOCAL READY · GEMINI NOT CONNECTED"
+        else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
+    }
     val localModel = runtime.localModel
     val localEngineState by localModel.state.collectAsState()
+    val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
         localModel.isModelLoaded -> "QWEN 3.5 READY · OFFLINE"
         localModel.isQwen35Downloaded -> "QWEN MODEL VERIFIED · NOT IN RAM"
