@@ -749,6 +749,7 @@ fun ConversationHistoryScreen() {
 fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val runtime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
+    val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
     val engineState by runtime.state.collectAsState()
     val engineStateName = engineState::class.simpleName ?: "LOCAL ENGINE"
     val scope = rememberCoroutineScope()
@@ -766,7 +767,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val selectedFile = remember(refresh) { runtime.selectedModel }
     val selectedId = remember(refresh) { runtime.selectedModelId }
     val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
-    val asrInstalled = remember(refresh) { runtime.offlineAsr.isInstalled }
+    val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
     val qwenLoaded = runtime.isQwen35Loaded
     val qwenBytes = if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
@@ -795,7 +796,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             busy = true
             operationMessage = "Downloading multilingual Whisper Tiny ASR files (about 99 MB). Downloads resume after network interruptions and each file is SHA-256 verified."
-            val result = runCatching { runtime.offlineAsr.downloadModel() }
+            val result = runCatching { offlineAsr.downloadModel() }
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
@@ -924,7 +925,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         onClick = { downloadAsrModel() }
                     ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD OFFLINE SPEECH MODEL") }
                 } else {
-                    Text("Installed model files: " + (runtime.offlineAsr.installedSizeBytes / (1024L * 1024L)) + " MB. The MIC button now uses local ASR first.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                    Text("Installed model files: " + (offlineAsr.installedSizeBytes / (1024L * 1024L)) + " MB. The MIC button now uses local ASR first.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
                 }
             }
         }
