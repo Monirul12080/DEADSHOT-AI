@@ -1,5 +1,9 @@
 package com.deadshot.ai
 
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +53,8 @@ import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
+import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +70,8 @@ private data class ChatLine(val id: Int, val isUser: Boolean, val text: String)
 fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val localRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
+    val localEngineState by localRuntime.state.collectAsState()
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     var draft by remember { mutableStateOf("") }
@@ -71,6 +80,10 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
+    var showLocalModel by remember { mutableStateOf(false) }
+    var localModelBusy by remember { mutableStateOf(false) }
+    var localModelStatus by remember { mutableStateOf("") }
+    var localOnlyPrompt by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -114,7 +127,16 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
         )
     }
 
-    if (showMemory) {
+    if (showLocalModel) {
+        LocalModelPanel(
+            runtime = localRuntime,
+            busy = localModelBusy,
+            status = localModelStatus,
+            onStatusChange = { localModelStatus = it },
+            onBusyChange = { localModelBusy = it },
+            onBack = { showLocalModel = false }
+        )
+    } else if (showMemory) {
         Column(
             Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -173,6 +195,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(if (connected) "ONLINE PROVIDER CONFIGURED" else "NO AI PROVIDER CONNECTED", color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showLocalModel = true }) { Text("OFFLINE") }
                     TextButton(onClick = { showMemory = true }) { Text("MEMORY") }
                     TextButton(onClick = onSetup) { Text("AI SETUP") }
                 }
@@ -203,8 +226,18 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
                 if (busy) item { Text("DEADSHOT is thinking…", color = AiMuted, fontSize = 12.sp) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = publicPrompt, onCheckedChange = { publicPrompt = it })
+                Checkbox(checked = publicPrompt, onCheckedChange = {
+                    publicPrompt = it
+                    if (it) localOnlyPrompt = false
+                })
                 Text("This message contains no personal/private information", color = AiMuted, fontSize = 11.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = localOnlyPrompt, onCheckedChange = {
+                    localOnlyPrompt = it
+                    if (it) publicPrompt = false
+                })
+                Text("Sensitive: keep this request on this device only", color = AiMuted, fontSize = 11.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
@@ -225,7 +258,11 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
                 enabled = connected && !busy && draft.isNotBlank(),
                 onClick = {
                     val prompt = draft.trim()
-                    val sensitivity = if (publicPrompt) DataSensitivity.PUBLIC else DataSensitivity.PERSONAL
+                    val sensitivity = when {
+                        localOnlyPrompt -> DataSensitivity.CONFIDENTIAL
+                        publicPrompt -> DataSensitivity.PUBLIC
+                        else -> DataSensitivity.PERSONAL
+                    }
                     draft = ""
                     lines += ChatLine(nextId++, true, prompt)
                     busy = true
@@ -278,8 +315,128 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
                     }
                 }
             ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
-            Text("Online chat sends prompts to Google Gemini. Confidential data is blocked. Local memory is opt-in, encrypted, and keyword-retrieved; public-only prompts never include saved personal memories.", color = AiMuted, fontSize = 10.sp)
+            Text(
+                "Ready: ${if (localEngineState is InferenceEngine.State.ModelReady) "local offline model" else if (connected) "online provider" else "no model"}. " +
+                    "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
+                color = AiMuted,
+                fontSize = 10.sp
+            )
         }
+    }
+}
+
+@Composable
+private fun LocalModelPanel(
+    runtime: LocalLlamaRuntime,
+    busy: Boolean,
+    status: String,
+    onStatusChange: (String) -> Unit,
+    onBusyChange: (Boolean) -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val engineState by runtime.state.collectAsState()
+    val selected = runtime.selectedModel
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                onBusyChange(true)
+                onStatusChange("Importing GGUF into private app storage…")
+                val result = runCatching { runtime.importModel(context.contentResolver, uri) }
+                onStatusChange(
+                    result.fold(
+                        onSuccess = { "Imported ${it.name} (${it.length() / (1024L * 1024L)} MB). Load it to start offline inference." },
+                        onFailure = { "Import failed: ${it.message ?: "invalid file or storage limit"}" }
+                    )
+                )
+                onBusyChange(false)
+            }
+        }
+    }
+
+    val engineLabel = when (engineState) {
+        is InferenceEngine.State.Uninitialized -> "NATIVE ENGINE NOT STARTED"
+        is InferenceEngine.State.Initializing -> "INITIALIZING NATIVE ENGINE"
+        is InferenceEngine.State.Initialized -> "ENGINE READY · MODEL NOT LOADED"
+        is InferenceEngine.State.LoadingModel -> "LOADING GGUF MODEL"
+        is InferenceEngine.State.ModelReady -> "LOCAL MODEL READY · OFFLINE"
+        is InferenceEngine.State.UnloadingModel -> "UNLOADING MODEL"
+        is InferenceEngine.State.Generating -> "GENERATING LOCALLY"
+        is InferenceEngine.State.ProcessingSystemPrompt,
+        is InferenceEngine.State.ProcessingUserPrompt -> "PROCESSING LOCALLY"
+        is InferenceEngine.State.Benchmarking -> "RUNNING MODEL BENCHMARK"
+        is InferenceEngine.State.Error -> "ENGINE ERROR: ${engineState.exception.message ?: "unknown"}"
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("OFFLINE AI MODEL", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("llama.cpp · GGUF · on-device only", color = AiMuted, fontSize = 10.sp)
+            }
+            TextButton(onClick = onBack) { Text("BACK") }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(engineLabel, color = if (engineState is InferenceEngine.State.ModelReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Selected model: ${selected?.name ?: "none"}", color = AiText, fontSize = 12.sp)
+                if (selected != null) {
+                    Text("File size: ${selected.length() / (1024L * 1024L)} MB", color = AiMuted, fontSize = 11.sp)
+                }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && engineState !is InferenceEngine.State.LoadingModel && engineState !is InferenceEngine.State.Generating,
+                    onClick = { picker.launch(arrayOf("*/*")) }
+                ) { Text("IMPORT GGUF FILE") }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && selected != null &&
+                        engineState !is InferenceEngine.State.ModelReady &&
+                        engineState !is InferenceEngine.State.LoadingModel &&
+                        engineState !is InferenceEngine.State.Generating,
+                    onClick = {
+                        scope.launch {
+                            onBusyChange(true)
+                            onStatusChange("Loading model into RAM…")
+                            val result = runCatching { runtime.loadSelectedModel() }
+                            onStatusChange(result.fold(
+                                onSuccess = { "Offline model loaded. Confidential prompts will stay on this device." },
+                                onFailure = { "Model load failed: ${it.message ?: "unknown native error"}" }
+                            ))
+                            onBusyChange(false)
+                        }
+                    }
+                ) { Text("LOAD LOCAL MODEL") }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && engineState is InferenceEngine.State.ModelReady,
+                    onClick = {
+                        scope.launch {
+                            onBusyChange(true)
+                            val result = runCatching { runtime.unloadModel() }
+                            onStatusChange(result.fold(
+                                onSuccess = { "Model unloaded from RAM. The GGUF file remains in private storage." },
+                                onFailure = { "Could not unload model: ${it.message ?: "unknown error"}" }
+                            ))
+                            onBusyChange(false)
+                        }
+                    }
+                ) { Text("UNLOAD FROM RAM") }
+                if (status.isNotBlank()) Text(status, color = AiText, fontSize = 11.sp)
+            }
+        }
+        Text(
+            "Storage safety: imports are limited to 1.5 GB and the app keeps at least 1 GB free. " +
+                "Use a small Q4 GGUF model; larger models may exceed this phone's available RAM. " +
+                "The model stays in app-private storage and is never bundled into the APK.",
+            color = AiMuted,
+            fontSize = 11.sp
+        )
+        Text("Local inference is offline. Performance and supported architecture still need testing on the target phone.", color = AiMuted, fontSize = 10.sp)
     }
 }
 
