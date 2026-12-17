@@ -8,17 +8,17 @@ import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
-import com.deadshot.ai.core.providers.LocalLlamaProvider
-import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.deadshot.ai.core.providers.Gemma4Provider
+import com.deadshot.ai.core.providers.Gemma4Runtime
 
 /** Wires local AI, local memory/knowledge, and optional online Gemini. */
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
-    val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
+    val gemmaModel = Gemma4Runtime.getInstance(context.applicationContext)
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
 
-    private val localProvider = KnowledgeAugmentingProvider(
-        LocalLlamaProvider(localModel), localKnowledge
+    private val gemmaProvider = KnowledgeAugmentingProvider(
+        Gemma4Provider(gemmaModel), localKnowledge
     )
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
@@ -50,7 +50,9 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        add(localProvider)
+        // Gemma 4 E2B is the selected on-device model and is always the first provider.
+        // The old GGUF provider is intentionally no longer part of model routing.
+        add(gemmaProvider)
         if (configuration.hasApiKey()) add(geminiProvider)
     }
 }
