@@ -212,92 +212,6 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
         }
     }
 
-    val lfmMediaPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                if (!qwenRuntime.isLfm3OmniLoaded) {
-                    voiceStatus = "Load LFM3-Omni and its projector from Security before selecting media."
-                    return@launch
-                }
-                busy = true
-                voiceStatus = "LFM3 is preparing the selected image/audio file…"
-                val result = runCatching {
-                    val mediaFile = withContext(Dispatchers.IO) {
-                        val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
-                        val isSupportedImage = mime in setOf(
-                            "image/png", "image/jpeg", "image/jpg", "image/gif", "image/bmp", "image/x-ms-bmp",
-                            "image/tga", "image/x-tga", "image/x-portable-anymap", "image/x-portable-pixmap", "image/x-portable-graymap"
-                        )
-                        val isSupportedAudio = mime in setOf(
-                            "audio/wav", "audio/x-wav", "audio/wave", "audio/mpeg", "audio/mp3", "audio/flac", "audio/x-flac"
-                        )
-                        require(isSupportedImage || isSupportedAudio) {
-                            "Unsupported media format. LFM3 input currently accepts PNG/JPEG/GIF/BMP/TGA/PNM images and WAV/MP3/FLAC audio only; WebP, OGG and video are disabled."
-                        }
-                        val extension = when {
-                            mime == "image/png" -> "png"
-                            mime == "image/jpeg" || mime == "image/jpg" -> "jpg"
-                            mime == "image/gif" -> "gif"
-                            mime == "image/bmp" || mime == "image/x-ms-bmp" -> "bmp"
-                            mime == "image/tga" || mime == "image/x-tga" -> "tga"
-                            mime.contains("portable") -> "pnm"
-                            mime.contains("wav") || mime == "audio/wave" -> "wav"
-                            mime.contains("mpeg") || mime == "audio/mp3" -> "mp3"
-                            mime.contains("flac") -> "flac"
-                            else -> throw IllegalArgumentException("Unsupported LFM3 media format: " + mime)
-                        }
-                        val target = File(context.cacheDir, "deadshot-lfm3-" + UUID.randomUUID() + "." + extension)
-                        val input = context.contentResolver.openInputStream(uri)
-                            ?: throw java.io.IOException("Android could not open the selected media file.")
-                        var total = 0L
-                        input.use { source ->
-                            target.outputStream().buffered().use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                while (true) {
-                                    val read = source.read(buffer)
-                                    if (read < 0) break
-                                    total += read
-                                    require(total <= 100L * 1024L * 1024L) {
-                                        "Selected media exceeds the 100 MB mobile safety limit."
-                                    }
-                                    output.write(buffer, 0, read)
-                                }
-                                output.flush()
-                            }
-                        }
-                        require(total > 0L) { "Selected media file is empty." }
-                        target
-                    }
-                    try {
-                        val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
-                        val prompt = if (mime.startsWith("image/")) {
-                            "Describe the image accurately. Separate visible facts from uncertainty. Answer in English."
-                        } else {
-                            "Transcribe and summarize the audio. Identify the language if possible. Do not invent words that are unclear."
-                        }
-                        qwenRuntime.analyzeMedia(mediaFile, prompt)
-                    } finally {
-                        mediaFile.delete()
-                    }
-                }
-                result.fold(
-                    onSuccess = {
-                        lines += ChatLine(nextId++, true, "[Media sent to LFM3-Omni]")
-                        lines += ChatLine(nextId++, false, it)
-                        voiceStatus = "LFM3 media analysis completed."
-                    },
-                    onFailure = {
-                        lines += ChatLine(nextId++, false, "LFM3 media request not completed: " + (it.message ?: "unknown error"))
-                        voiceStatus = "LFM3 media analysis failed."
-                    }
-                )
-                busy = false
-            }
-        }
-    }
-
     val recordAudioPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -457,7 +371,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to extract Qwen3.5-2B from the APK into private storage and load it, or configure the optional online provider. The APK also contains LFM3-Omni and its required projector.", color = AiMuted, fontSize = 12.sp)
+                        Text("Open Security to download Qwen3.5-2B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
                         Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
                     }
                 }
@@ -579,10 +493,6 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 )
                 OutlinedButton(
-                    onClick = { lfmMediaPicker.launch("*/*") },
-                    enabled = !busy && qwenRuntime.isLfm3OmniLoaded
-                ) { Text("LFM3 MEDIA") }
-                OutlinedButton(
                     onClick = {
                         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             startVoiceInput()
@@ -674,7 +584,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
             Text(
-                "Voice input still uses the selected Android speech-recognition service. LFM3 media analysis currently accepts image/audio files; video input and LFM3 speech synthesis are not yet enabled in this Android bridge.",
+                "Voice input currently uses the Android speech-recognition service. Offline ASR is a separate model integration; native Bengali TTS adapters are still under validation. Media understanding is not enabled in this build.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
