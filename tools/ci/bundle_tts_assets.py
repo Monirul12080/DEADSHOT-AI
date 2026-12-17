@@ -67,7 +67,7 @@ def fetch(url: str, destination: Path, expected_sha256: str | None = None) -> di
     if expected_sha256 and digest.lower() != expected_sha256.lower():
         fail(f"SHA-256 mismatch for {url}: got {digest}")
     destination.write_bytes(data)
-    return {"path": destination.as_posix(), "size_bytes": len(data), "sha256": digest}
+    return {"path": "", "size_bytes": len(data), "sha256": digest}
 
 
 def main() -> None:
@@ -91,15 +91,26 @@ def main() -> None:
         target = assets / "tiny-swara" / relative
         expected = TINY_MODEL_SHA256 if relative == "onnx/tiny-swara-int8.onnx" else None
         entry = fetch(url, target, expected)
+        entry["path"] = target.relative_to(assets).as_posix()
         entry["model"] = "tiny-swara"
         entry["source_revision"] = TINY_REV
         files.append(entry)
         total += entry["size_bytes"]
 
+    # Include the canonical Apache-2.0 text for the tiny-swara model metadata.
+    tiny_license = assets / "tiny-swara" / "APACHE-2.0.txt"
+    entry = fetch("https://www.apache.org/licenses/LICENSE-2.0.txt", tiny_license)
+    entry["path"] = tiny_license.relative_to(assets).as_posix()
+    entry["model"] = "tiny-swara"
+    entry["source_revision"] = TINY_REV
+    files.append(entry)
+    total += entry["size_bytes"]
+
     for relative in MITHI_ROOT_FILES:
         url = f"https://huggingface.co/{MITHI_REPO}/resolve/{MITHI_ROOT_REV}/{relative}"
         target = assets / "mithi-tiny" / relative
         entry = fetch(url, target)
+        entry["path"] = target.relative_to(assets).as_posix()
         entry["model"] = "mithi-tiny"
         entry["source_revision"] = MITHI_ROOT_REV
         files.append(entry)
@@ -109,6 +120,7 @@ def main() -> None:
         url = f"https://huggingface.co/{MITHI_REPO}/resolve/{MITHI_ONNX_REV}/{relative}"
         target = assets / "mithi-tiny" / relative
         entry = fetch(url, target)
+        entry["path"] = target.relative_to(assets).as_posix()
         entry["model"] = "mithi-tiny"
         entry["source_revision"] = MITHI_ONNX_REV
         files.append(entry)
