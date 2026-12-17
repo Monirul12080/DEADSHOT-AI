@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.audio
 
 import android.content.Context
+import android.app.ActivityManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -34,6 +35,7 @@ class OfflineAsrRuntime(context: Context) {
         if (!exists() && !mkdirs()) throw IOException("Could not create private ASR model storage.")
     }
     private val recognizerMutex = Mutex()
+    private val verifiedMarker = File(modelDirectory, ".whisper-tiny-verified")
 
     private data class AssetSpec(val name: String, val size: Long, val sha256: String)
 
@@ -44,7 +46,7 @@ class OfflineAsrRuntime(context: Context) {
     )
 
     val isInstalled: Boolean
-        get() = assets.all { spec ->
+        get() = verifiedMarker.isFile && assets.all { spec ->
             val file = File(modelDirectory, spec.name)
             file.isFile && file.length() == spec.size
         }
@@ -58,6 +60,7 @@ class OfflineAsrRuntime(context: Context) {
             "Not enough storage for offline speech recognition. Keep at least 512 MB free."
         }
         assets.forEach { downloadVerified(it) }
+        verifiedMarker.writeText(MODEL_REVISION, Charsets.UTF_8)
         require(isInstalled) { "Offline ASR files were downloaded but the model pack is incomplete." }
     }
 
@@ -69,6 +72,14 @@ class OfflineAsrRuntime(context: Context) {
 
         val partial = File(modelDirectory, spec.name + ".part")
         if (partial.length() > spec.size) partial.delete()
+        if (partial.isFile && partial.length() == spec.size) {
+            if (sha256(partial).equals(spec.sha256, ignoreCase = true)) {
+                if (destination.exists() && !destination.delete()) throw IOException("Could not replace ${spec.name}.")
+                if (!partial.renameTo(destination)) throw IOException("Could not install completed ASR file ${spec.name}.")
+                return@withContext
+            }
+            partial.delete()
+        }
         val existing = partial.length()
         var connection: HttpURLConnection? = null
         try {
@@ -82,6 +93,10 @@ class OfflineAsrRuntime(context: Context) {
                 if (existing > 0L) setRequestProperty("Range", "bytes=$existing-")
             }
             val code = connection.responseCode
+            if (code == 416) {
+                partial.delete()
+                throw IOException("Saved ASR partial for ${spec.name} was rejected; retry the download.")
+            }
             require(code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL) {
                 "ASR model server returned HTTP $code for ${spec.name}."
             }
@@ -111,8 +126,9 @@ class OfflineAsrRuntime(context: Context) {
                 }
             }
             require(partial.length() == spec.size) { "ASR model ${spec.name} is incomplete. Retry to resume the download." }
-            require(sha256(partial).equals(spec.sha256, ignoreCase = true)) {
-                "ASR model ${spec.name} failed SHA-256 verification."
+            if (!sha256(partial).equals(spec.sha256, ignoreCase = true)) {
+                partial.delete()
+                throw IOException("ASR model ${spec.name} failed SHA-256 verification; the rejected partial was deleted.")
             }
             if (destination.exists() && !destination.delete()) throw IOException("Could not replace ${spec.name}.")
             if (!partial.renameTo(destination)) throw IOException("Could not install verified ASR model ${spec.name}.")
@@ -125,6 +141,7 @@ class OfflineAsrRuntime(context: Context) {
     suspend fun recordAndTranscribe(onStatus: (String) -> Unit = {}): OfflineTranscription =
         withContext(Dispatchers.IO) {
             require(isInstalled) { "Download the offline Whisper Tiny speech model first." }
+            requireMemoryHeadroom()
             val sampleRate = SAMPLE_RATE
             val minBuffer = AudioRecord.getMinBufferSize(
                 sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -176,7 +193,9 @@ class OfflineAsrRuntime(context: Context) {
                 recorder.release()
             }
 
+            require(speechStarted) { "No speech was detected. Speak a little louder and try again." }
             require(audio.size >= sampleRate / 2) { "No usable microphone audio was captured." }
+            requireMemoryHeadroom()
             onStatus("Transcribing on-device…")
             val samples = FloatArray(audio.size) { audio[it] }
             recognizerMutex.withLock {
@@ -215,6 +234,15 @@ class OfflineAsrRuntime(context: Context) {
             }
         }
 
+    private fun requireMemoryHeadroom() {
+        val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        require(memory.availMem >= MINIMUM_AVAILABLE_RAM_BYTES) {
+            "Not enough free RAM for offline Whisper Tiny. Close other apps and retry."
+        }
+    }
+
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).buffered().use { input ->
@@ -229,8 +257,9 @@ class OfflineAsrRuntime(context: Context) {
     }
 
     companion object {
+        private const val MODEL_REVISION = "65176e2deb88badc814a94058666cadccc29b61c"
         private const val MODEL_BASE_URL =
-            "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/65176e2deb88badc814a94058666cadccc29b61c"
+            "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/$MODEL_REVISION"
         private const val SAMPLE_RATE = 16_000
         private const val FRAME_SAMPLES = 320
         private const val MAX_RECORD_SECONDS = 15
@@ -240,5 +269,6 @@ class OfflineAsrRuntime(context: Context) {
         private const val INFERENCE_THREADS = 2
         private const val COPY_BUFFER_BYTES = 128 * 1024
         private const val MINIMUM_FREE_SPACE_BYTES = 512L * 1024L * 1024L
+        private const val MINIMUM_AVAILABLE_RAM_BYTES = 768L * 1024L * 1024L
     }
 }
