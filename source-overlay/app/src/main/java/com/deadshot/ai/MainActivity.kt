@@ -262,10 +262,15 @@ private fun SecurityScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
-    val modelStatus = when {
-        health.localModelReady -> "LOCAL MODEL READY"
-        health.optionalOnlineModelReady -> "ONLINE PROVIDER READY"
-        else -> "NO MODEL READY"
+    val gemmaStatus by runtime.gemmaModel.status.collectAsState()
+    val modelStatus = when (gemmaStatus.phase) {
+        com.deadshot.ai.core.providers.Gemma4Phase.READY,
+        com.deadshot.ai.core.providers.Gemma4Phase.GENERATING -> "GEMMA 4 READY · OFFLINE"
+        com.deadshot.ai.core.providers.Gemma4Phase.DOWNLOADING -> "GEMMA 4 DOWNLOADING"
+        com.deadshot.ai.core.providers.Gemma4Phase.DOWNLOADED -> "GEMMA 4 DOWNLOADED"
+        com.deadshot.ai.core.providers.Gemma4Phase.INITIALIZING -> "INITIALIZING GEMMA 4"
+        com.deadshot.ai.core.providers.Gemma4Phase.ERROR -> "GEMMA 4 ERROR"
+        else -> if (health.optionalOnlineModelReady) "ONLINE PROVIDER READY" else "GEMMA 4 NOT LOADED"
     }
     val gb = 1024.0 * 1024.0 * 1024.0
 
@@ -283,7 +288,12 @@ private fun SecurityScreen(
         }
 
         SecurityStatusCard("AI CONNECTION", modelStatus, "Manage online provider credentials and data-routing preferences.", onProviderSettings)
-        SecurityStatusCard("OFFLINE MODEL", if (health.localModelReady) "LOADED IN RAM" else "MODEL NOT LOADED", "Import, load or unload the on-device model. Model files stay in private app storage.", onOfflineSettings)
+        SecurityStatusCard(
+            "GEMMA 4 E2B",
+            modelStatus,
+            gemmaStatus.message + " Download, load or unload the on-device model here.",
+            onOfflineSettings
+        )
 
         SecurityNote(
             "OWNER APPROVAL",
