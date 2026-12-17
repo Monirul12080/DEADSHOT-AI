@@ -19,6 +19,7 @@ import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -191,36 +192,19 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
 
             connection.inputStream.buffered().use { input ->
-                partial.outputStream().buffered(256 * 1024).use { output ->
-                    if (append) {
-                        // Preserve existing bytes and append only the server-confirmed range.
-                        output.close()
-                        partial.outputStream().buffered(256 * 1024).use { appendOutput ->
-                            val buffer = ByteArray(COPY_BUFFER_BYTES)
-                            var total = offset
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                total += read
-                                require(total <= MAX_MODEL_BYTES) { "Qwen download exceeded the 1.5 GiB safety limit." }
-                                appendOutput.write(buffer, 0, read)
-                            }
-                            appendOutput.flush()
-                        }
-                    } else {
-                        val buffer = ByteArray(COPY_BUFFER_BYTES)
-                        var total = 0L
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            total += read
-                            require(total <= MAX_MODEL_BYTES) { "Qwen download exceeded the 1.5 GiB safety limit." }
-                            output.write(buffer, 0, read)
-                        }
-                        output.flush()
+                val outputStream = FileOutputStream(partial, append)
+                outputStream.buffered(256 * 1024).use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    var total = offset
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        require(total <= MAX_MODEL_BYTES) { "Qwen download exceeded the 1.5 GiB safety limit." }
+                        output.write(buffer, 0, read)
                     }
+                    output.flush()
                 }
             }
 
