@@ -414,12 +414,12 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = connected && !busy,
-                placeholder = { Text("Message DEADSHOT…") },
-                minLines = 2,
-                maxLines = 5,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(1f),
+                    enabled = connected && !busy,
+                    placeholder = { Text("Message DEADSHOT…") },
+                    minLines = 2,
+                    maxLines = 5,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 )
                 OutlinedButton(
@@ -430,7 +430,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                             recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
-                    enabled = !busy && !isListening
+                    enabled = !busy && !isListening && !isSpeaking
                 ) { Text("MIC") }
             }
             Button(
@@ -508,6 +508,12 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
+            Text(
+                "Voice input uses the Android speech-recognition service selected on this phone. Its offline support and audio privacy depend on that service; use the keyboard for confidential text unless you trust the provider.",
+                color = AiMuted,
+                fontSize = 9.sp,
+                lineHeight = 13.sp
+            )
             Text(
                 "Ready: ${if (brainHealth.localModelReady) "Gemma 4 E2B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
                     "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
