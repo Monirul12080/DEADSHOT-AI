@@ -616,7 +616,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
             Text(
-                "Voice input currently uses the Android speech-recognition service. Offline ASR is a separate model integration; native Bengali TTS adapters are still under validation. Media understanding is not enabled in this build.",
+                "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR; otherwise it falls back to the Android speech-recognition service. Native Bengali TTS adapters are still under validation. Media understanding is not enabled in this build.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
