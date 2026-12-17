@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -144,7 +145,7 @@ class Gemma4Runtime(context: Context) {
                 )
 
                 connection.inputStream.buffered().use { input ->
-                    partialFile.outputStream().buffered(COPY_BUFFER_BYTES).use { output ->
+                    FileOutputStream(partialFile, existingBytes > 0L).buffered(COPY_BUFFER_BYTES).use { output ->
                         val buffer = ByteArray(COPY_BUFFER_BYTES)
                         var downloaded = existingBytes
                         while (true) {
