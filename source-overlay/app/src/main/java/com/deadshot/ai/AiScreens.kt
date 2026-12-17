@@ -58,6 +58,9 @@ import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val AiPanel = Color(0xFF11151D)
 private val AiMuted = Color(0xFF9AA4B2)
@@ -67,14 +70,14 @@ private val AiAccent = Color(0xFFD12C45)
 private data class ChatLine(val id: Int, val isUser: Boolean, val text: String)
 
 @Composable
-fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
+fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt: String? = null) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val localRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
     val localEngineState by localRuntime.state.collectAsState()
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
-    var draft by remember { mutableStateOf("") }
+    var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var publicPrompt by remember { mutableStateOf(false) }
     var rememberExchange by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -214,9 +217,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { showLocalModel = true }) { Text("OFFLINE") }
-                    TextButton(onClick = { showMemory = true }) { Text("MEMORY") }
-                    TextButton(onClick = onSetup) { Text("AI SETUP") }
+                    TextButton(onClick = onSetup) { Text("SECURITY") }
                 }
             }
             if (!connected) {
@@ -470,6 +471,137 @@ private fun LocalModelPanel(
         )
         Text("Local inference is offline. Performance and supported architecture still need testing on the target phone.", color = AiMuted, fontSize = 10.sp)
     }
+}
+
+
+@Composable
+fun ConversationHistoryScreen() {
+    val context = LocalContext.current
+    val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val entries = remember { mutableStateListOf<MemoryEntry>() }
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(true) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+
+    suspend fun reload() {
+        loading = true
+        val result = runCatching { withContext(Dispatchers.IO) { memoryStore.list() } }
+        entries.clear()
+        entries.addAll(result.getOrDefault(emptyList()))
+        loading = false
+        if (result.isFailure) status = "History could not be loaded: ${result.exceptionOrNull()?.message ?: "storage error"}"
+    }
+
+    LaunchedEffect(Unit) { reload() }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear saved history?") },
+            text = { Text("This permanently deletes every saved local history entry from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    scope.launch {
+                        loading = true
+                        val result = runCatching { withContext(Dispatchers.IO) { memoryStore.deleteAll() } }
+                        if (result.isSuccess) {
+                            entries.clear()
+                            status = "Saved history cleared."
+                        } else {
+                            status = "Could not clear history: ${result.exceptionOrNull()?.message ?: "storage error"}"
+                        }
+                        loading = false
+                    }
+                }) { Text("DELETE ALL") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("CANCEL") } }
+        )
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("HISTORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text("Saved conversations and project notes · stored locally", color = AiMuted, fontSize = 10.sp)
+            }
+            TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("${entries.size} saved entr${if (entries.size == 1) "y" else "ies"}", color = AiMuted, fontSize = 11.sp)
+            TextButton(onClick = { confirmClear = true }, enabled = entries.isNotEmpty() && !loading) { Text("CLEAR ALL") }
+        }
+        if (loading) {
+            Text("Loading saved history…", color = AiMuted, fontSize = 12.sp)
+        } else if (entries.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("No saved history yet", color = AiText, fontWeight = FontWeight.SemiBold)
+                    Text("In Chat, enable “Remember this exchange” before sending a message. Only opted-in entries appear here.", color = AiMuted, fontSize = 12.sp)
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(entries, key = { it.id }) { entry ->
+                    Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(entry.category.replace('_', ' ').uppercase(), color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(entry.createdAtEpochMs)),
+                                    color = AiMuted,
+                                    fontSize = 9.sp
+                                )
+                            }
+                            Text(entry.text, color = AiText, fontSize = 12.sp, maxLines = 8)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val result = runCatching { withContext(Dispatchers.IO) { memoryStore.delete(entry.id) } }
+                                        if (result.getOrDefault(false)) entries.removeAll { it.id == entry.id }
+                                        else status = "Could not delete this entry."
+                                    }
+                                }) { Text("DELETE") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (status.isNotBlank()) Text(status, color = AiMuted, fontSize = 10.sp)
+        Text("Saved items are encrypted locally. This screen currently lists opt-in saved exchanges; project archive and version controls can be added to the same History area as their storage backend is implemented.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
+    }
+}
+
+@Composable
+fun LocalModelSettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val runtime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    LocalModelPanel(
+        runtime = runtime,
+        busy = busy,
+        status = status,
+        onStatusChange = { status = it },
+        onBusyChange = { busy = it },
+        onBack = onBack
+    )
 }
 
 @Composable
