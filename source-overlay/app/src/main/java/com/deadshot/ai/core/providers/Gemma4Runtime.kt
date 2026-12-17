@@ -412,7 +412,7 @@ class Gemma4Runtime(context: Context) {
         private const val MINIMUM_AVAILABLE_RAM_TO_LOAD_BYTES = 2_200L * 1024L * 1024L
         private const val MINIMUM_FREE_SPACE_BYTES = 1L * 1024L * 1024L * 1024L
         private const val MODEL_FILE_NAME = "gemma-4-E2B-it.litertlm"
-        private const val MODEL_REVISION = "7fa1d78473894f7e736a21d920c3aa80f950c0db"
+        private const val MODEL_REVISION = "6e5c4f1e395deb959c494953478fa5cec4b8008f"
         private const val MODEL_REPOSITORY = "litert-community/gemma-4-E2B-it-litert-lm"
         private const val MODEL_DOWNLOAD_URL =
             "https://huggingface.co/" + MODEL_REPOSITORY + "/resolve/" + MODEL_REVISION + "/" + MODEL_FILE_NAME + "?download=true"
