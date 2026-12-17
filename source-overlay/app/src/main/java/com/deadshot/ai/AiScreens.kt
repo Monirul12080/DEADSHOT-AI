@@ -151,14 +151,14 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                     }
                     if (result.text.isNotBlank()) {
                         draft = result.text
-                        voiceStatus = "Offline speech converted to text (\${result.language.ifBlank { "language auto-detected" }})."
+                        voiceStatus = "Offline speech converted to text (${result.language.ifBlank { "language auto-detected" }})."
                     } else {
                         voiceStatus = "Offline recognizer did not detect speech. Try again or type."
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    voiceStatus = "Offline recognition failed: \${error.message ?: "unknown error"}"
+                    voiceStatus = "Offline recognition failed: ${error.message ?: "unknown error"}"
                 } finally {
                     isListening = false
                     offlineRecordingJob = null
