@@ -27,7 +27,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -55,9 +54,7 @@ import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
-import com.deadshot.ai.core.providers.RecommendedLocalModel
 import com.arm.aichat.InferenceEngine
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -358,12 +355,7 @@ private fun LocalModelPanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val engineState by runtime.state.collectAsState()
-    val transfer by runtime.downloadProgress.collectAsState()
-    // Snapshot delegated state into stable locals for Kotlin smart-cast safety.
-    val transferTotalBytes = transfer.totalBytes
     val selected = runtime.selectedModel
-    val recommendedModelAlreadyInstalled = selected != null &&
-        runtime.selectedModelDisplayName == RecommendedLocalModel.NAME
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
@@ -420,54 +412,7 @@ private fun LocalModelPanel(
                     enabled = !busy && engineState !is InferenceEngine.State.LoadingModel && engineState !is InferenceEngine.State.Generating,
                     onClick = { picker.launch(arrayOf("*/*")) }
                 ) { Text("IMPORT GGUF FILE") }
-                Text("RECOMMENDED ON-DEVICE MODEL", color = AiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("${RecommendedLocalModel.NAME} · approximately 563 MB · ${RecommendedLocalModel.LICENSE}", color = AiText, fontSize = 12.sp)
-                Text("Published by ${RecommendedLocalModel.SOURCE}. Download once; chat runs offline after the model is loaded. Model weights stay in private app storage; the APK remains small.", color = AiMuted, fontSize = 11.sp)
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && !transfer.isDownloading && !recommendedModelAlreadyInstalled &&
-                        engineState !is InferenceEngine.State.ModelReady &&
-                        engineState !is InferenceEngine.State.LoadingModel &&
-                        engineState !is InferenceEngine.State.Generating,
-                    onClick = {
-                        scope.launch {
-                            onBusyChange(true)
-                            onStatusChange("Downloading and verifying ${RecommendedLocalModel.NAME}…")
-                            try {
-                                runtime.downloadRecommendedModel()
-                                onStatusChange("${RecommendedLocalModel.NAME} downloaded and SHA-256 verified. Tap LOAD LOCAL MODEL to start offline AI.")
-                            } catch (cancelled: CancellationException) {
-                                onStatusChange("Download paused. Saved bytes can be resumed next time.")
-                                throw cancelled
-                            } catch (error: Exception) {
-                                onStatusChange("Model download failed: ${error.message ?: "check internet and retry; partial downloads can resume"}")
-                            } finally {
-                                onBusyChange(false)
-                            }
-                        }
-                    }
-                ) { Text(when {
-                    recommendedModelAlreadyInstalled -> "MODEL DOWNLOADED · READY TO LOAD"
-                    transfer.downloadedBytes > 0L && !transfer.isDownloading -> "RESUME MODEL DOWNLOAD"
-                    else -> "DOWNLOAD RECOMMENDED MODEL"
-                }) }
-                if (transfer.isDownloading) {
-                    if (transferTotalBytes != null) {
-                        LinearProgressIndicator(
-                            progress = transfer.percent / 100f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                    Text(
-                        if (transferTotalBytes != null) "${transfer.percent}% · ${transfer.downloadedBytes / (1024L * 1024L)} / ${transferTotalBytes / (1024L * 1024L)} MB"
-                        else "${transfer.downloadedBytes / (1024L * 1024L)} MB downloaded",
-                        color = AiMuted,
-                        fontSize = 10.sp
-                    )
-                }
-                if (transfer.message.isNotBlank()) Text(transfer.message, color = AiMuted, fontSize = 10.sp)
+                Text("Import a compatible GGUF model from your device. Model weights are not bundled with the APK.", color = AiMuted, fontSize = 11.sp)
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy && selected != null &&
@@ -506,7 +451,7 @@ private fun LocalModelPanel(
             }
         }
         Text(
-            "Storage safety: imports and downloads are limited to 1.5 GB and the app keeps at least 1 GB free. " +
+            "Storage safety: GGUF imports are limited to 1.5 GB and the app keeps at least 1 GB free. " +
                 "Use a small Q4 GGUF model; larger models may exceed this phone's available RAM. " +
                 "The model stays in app-private storage and is never bundled into the APK.",
             color = AiMuted,
