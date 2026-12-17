@@ -125,6 +125,10 @@ def apply_integration_ui_status(project: Path) -> None:
     if not target.is_file():
         fail("MainActivity.kt is missing; cannot synchronize the integration status copy.")
     text = target.read_text(encoding="utf-8")
+    # A complete branded MainActivity overlay supersedes the legacy copy-only patch.
+    if "SectionHeading(\"SYSTEM SHORTCUTS\"" in text and "DeadshotOrb(state = if (ready)" in text:
+        print("Premium DEADSHOT UI overlay detected; legacy status-copy patch is not required.")
+        return
     replacements = [
         (
             'Module("Central AI Brain", "Reasoning, planning and model routing", "ENGINE NOT CONNECTED",\n        "The orchestration interfaces are reserved. A real local or online model runtime must be integrated and tested before this module can answer requests.")',
