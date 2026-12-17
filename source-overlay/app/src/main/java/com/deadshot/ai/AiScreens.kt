@@ -243,8 +243,8 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     val connected = brainHealth.canGenerateModelResponses
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "LOCAL AI READY · GEMINI OPTIONAL"
-        brainHealth.localModelReady -> "LOCAL AI READY · OFFLINE"
+            "GEMMA 4 E2B READY · GEMINI OPTIONAL"
+        brainHealth.localModelReady -> "GEMMA 4 E2B READY · OFFLINE"
         brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
         else -> "GEMMA 4 E2B NOT LOADED · OPEN SECURITY"
     }
@@ -359,6 +359,10 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
             }
             Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
+            if (gemmaStatus.phase == Gemma4Phase.DOWNLOADING ||
+                gemmaStatus.phase == Gemma4Phase.INITIALIZING) {
+                Text(gemmaStatus.message, color = AiMuted, fontSize = 10.sp)
+            }
             if (!connected) {
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
