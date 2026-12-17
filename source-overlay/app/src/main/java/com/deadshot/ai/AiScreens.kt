@@ -10,8 +10,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.content.ContentResolver
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -517,125 +515,6 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
 }
 
 @Composable
-private fun LocalModelPanel(
-    runtime: LocalLlamaRuntime,
-    busy: Boolean,
-    status: String,
-    onStatusChange: (String) -> Unit,
-    onBusyChange: (Boolean) -> Unit,
-    onBack: () -> Unit
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val engineState by runtime.state.collectAsState()
-    val selected = runtime.selectedModel
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            scope.launch {
-                onBusyChange(true)
-                onStatusChange("Importing GGUF into private app storage…")
-                val result = runCatching { runtime.importModel(context.contentResolver, uri) }
-                onStatusChange(
-                    result.fold(
-                        onSuccess = { "Imported ${it.name} (${it.length() / (1024L * 1024L)} MB). Load it to start offline inference." },
-                        onFailure = { "Import failed: ${it.message ?: "invalid file or storage limit"}" }
-                    )
-                )
-                onBusyChange(false)
-            }
-        }
-    }
-
-    // Capture the delegated Compose state once so Kotlin can safely smart-cast it.
-    val currentEngineState = engineState
-    val engineLabel = when (currentEngineState) {
-        is InferenceEngine.State.Uninitialized -> "NATIVE ENGINE NOT STARTED"
-        is InferenceEngine.State.Initializing -> "INITIALIZING NATIVE ENGINE"
-        is InferenceEngine.State.Initialized -> "ENGINE READY · MODEL NOT LOADED"
-        is InferenceEngine.State.LoadingModel -> "LOADING GGUF MODEL"
-        is InferenceEngine.State.ModelReady -> "LOCAL MODEL READY · OFFLINE"
-        is InferenceEngine.State.UnloadingModel -> "UNLOADING MODEL"
-        is InferenceEngine.State.Generating -> "GENERATING LOCALLY"
-        is InferenceEngine.State.ProcessingSystemPrompt,
-        is InferenceEngine.State.ProcessingUserPrompt -> "PROCESSING LOCALLY"
-        is InferenceEngine.State.Benchmarking -> "RUNNING MODEL BENCHMARK"
-        is InferenceEngine.State.Error -> "ENGINE ERROR: ${currentEngineState.exception.message ?: "unknown"}"
-    }
-
-    Column(
-        Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text("OFFLINE AI MODEL", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("llama.cpp · GGUF · on-device only", color = AiMuted, fontSize = 10.sp)
-            }
-            TextButton(onClick = onBack) { Text("BACK") }
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(engineLabel, color = if (engineState is InferenceEngine.State.ModelReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Selected model: ${selected?.let { runtime.selectedModelDisplayName } ?: "none"}", color = AiText, fontSize = 12.sp)
-                if (selected != null) {
-                    Text("File size: ${selected.length() / (1024L * 1024L)} MB", color = AiMuted, fontSize = 11.sp)
-                }
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && engineState !is InferenceEngine.State.LoadingModel && engineState !is InferenceEngine.State.Generating,
-                    onClick = { picker.launch(arrayOf("*/*")) }
-                ) { Text("IMPORT GGUF FILE") }
-                Text("Import a compatible GGUF model from your device. Model weights are not bundled with the APK.", color = AiMuted, fontSize = 11.sp)
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && selected != null &&
-                        engineState !is InferenceEngine.State.ModelReady &&
-                        engineState !is InferenceEngine.State.LoadingModel &&
-                        engineState !is InferenceEngine.State.Generating,
-                    onClick = {
-                        scope.launch {
-                            onBusyChange(true)
-                            onStatusChange("Loading model into RAM…")
-                            val result = runCatching { runtime.loadSelectedModel() }
-                            onStatusChange(result.fold(
-                                onSuccess = { "Offline model loaded. Confidential prompts will stay on this device." },
-                                onFailure = { "Model load failed: ${it.message ?: "unknown native error"}" }
-                            ))
-                            onBusyChange(false)
-                        }
-                    }
-                ) { Text("LOAD LOCAL MODEL") }
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && engineState is InferenceEngine.State.ModelReady,
-                    onClick = {
-                        scope.launch {
-                            onBusyChange(true)
-                            val result = runCatching { runtime.unloadModel() }
-                            onStatusChange(result.fold(
-                                onSuccess = { "Model unloaded from RAM. The GGUF file remains in private storage." },
-                                onFailure = { "Could not unload model: ${it.message ?: "unknown error"}" }
-                            ))
-                            onBusyChange(false)
-                        }
-                    }
-                ) { Text("UNLOAD FROM RAM") }
-                if (status.isNotBlank()) Text(status, color = AiText, fontSize = 11.sp)
-            }
-        }
-        Text(
-            "Storage safety: GGUF imports are limited to 1.5 GB and the app keeps at least 1 GB free. " +
-                "Use a small Q4 GGUF model; larger models may exceed this phone's available RAM. " +
-                "The model stays in app-private storage and is never bundled into the APK.",
-            color = AiMuted,
-            fontSize = 11.sp
-        )
-        Text("Local inference is offline. Performance and supported architecture still need testing on the target phone.", color = AiMuted, fontSize = 10.sp)
-    }
-}
-
-
-@Composable
 fun ConversationHistoryScreen() {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
@@ -752,17 +631,177 @@ fun ConversationHistoryScreen() {
 @Composable
 fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val runtime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
+    val runtime = remember(context) { Gemma4Runtime.getInstance(context.applicationContext) }
+    val status by runtime.status.collectAsState()
+    val scope = rememberCoroutineScope()
+    val totalRam = remember(context) { runtime.deviceMemoryBytes() }
+    val recommendedRam = Gemma4Runtime.RECOMMENDED_TOTAL_RAM_BYTES
+    val belowRecommended = totalRam < recommendedRam
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    LocalModelPanel(
-        runtime = runtime,
-        busy = busy,
-        status = status,
-        onStatusChange = { status = it },
-        onBusyChange = { busy = it },
-        onBack = onBack
-    )
+    var showMemoryWarning by remember { mutableStateOf(false) }
+    var operationMessage by remember { mutableStateOf("") }
+
+    fun loadGemma(allowExperimental: Boolean) {
+        scope.launch {
+            busy = true
+            operationMessage = if (allowExperimental) {
+                "Starting experimental load below Google's 8 GB recommendation…"
+            } else {
+                "Starting Gemma 4 E2B…"
+            }
+            val result = runCatching {
+                runtime.loadModel(allowBelowRecommendedMemory = allowExperimental)
+            }
+            operationMessage = result.fold(
+                onSuccess = { "Gemma 4 E2B initialized. On-device inference is ready." },
+                onFailure = { it.message ?: "Gemma 4 could not be loaded." }
+            )
+            busy = false
+        }
+    }
+
+    if (showMemoryWarning) {
+        AlertDialog(
+            onDismissRequest = { showMemoryWarning = false },
+            title = { Text("Experimental load on a 6 GB device?") },
+            text = {
+                Text(
+                    "Google lists at least 8 GB RAM for Gemma 4 E2B. This phone reports ${"%.2f".format(totalRam.toDouble() / (1024.0 * 1024.0 * 1024.0))} GB. " +
+                        "Continuing may cause severe slowdowns, Android killing DEADSHOT, or an out-of-memory crash. " +
+                        "The model will not be loaded unless you explicitly approve this experiment."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showMemoryWarning = false
+                    loadGemma(true)
+                }) { Text("TRY EXPERIMENTALLY") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMemoryWarning = false }) { Text("CANCEL") }
+            }
+        )
+    }
+
+    val totalGb = totalRam.toDouble() / (1024.0 * 1024.0 * 1024.0)
+    val isDownloading = status.phase == Gemma4Phase.DOWNLOADING
+    val isReady = status.phase == Gemma4Phase.READY || status.phase == Gemma4Phase.GENERATING
+    val isPresent = status.phase == Gemma4Phase.DOWNLOADED || isReady || status.phase == Gemma4Phase.INITIALIZING
+
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("GEMMA 4 E2B", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Google LiteRT-LM · on-device · app-private storage", color = AiMuted, fontSize = 10.sp)
+            }
+            TextButton(onClick = onBack) { Text("BACK") }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(
+                    when (status.phase) {
+                        Gemma4Phase.NOT_DOWNLOADED -> "MODEL NOT DOWNLOADED"
+                        Gemma4Phase.DOWNLOADING -> "DOWNLOADING MODEL"
+                        Gemma4Phase.DOWNLOADED -> "MODEL FILE READY · NOT IN RAM"
+                        Gemma4Phase.INITIALIZING -> "INITIALIZING LITERT-LM"
+                        Gemma4Phase.READY -> "GEMMA 4 READY · OFFLINE"
+                        Gemma4Phase.GENERATING -> "GENERATING LOCALLY"
+                        Gemma4Phase.ERROR -> "MODEL ERROR"
+                    },
+                    color = if (isReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(status.message, color = AiText, fontSize = 12.sp)
+                if (isDownloading) {
+                    LinearProgressIndicator(
+                        progress = status.progress,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "${status.downloadedBytes / (1024L * 1024L)} MB / ${status.totalBytes / (1024L * 1024L)} MB · ${(status.progress * 100).toInt()}%",
+                        color = AiMuted,
+                        fontSize = 10.sp
+                    )
+                }
+                Text("Device RAM: %.2f GB".format(totalGb), color = AiMuted, fontSize = 11.sp)
+                Text(
+                    if (belowRecommended) {
+                        "Compatibility warning: Google recommends 8 GB RAM. This phone is below that recommendation."
+                    } else {
+                        "This device meets the published 8 GB memory threshold. Real performance still requires device testing."
+                    },
+                    color = if (belowRecommended) Color(0xFFFFC66D) else AiMuted,
+                    fontSize = 10.sp
+                )
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && !isDownloading && !isPresent,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            operationMessage = "Downloading the pinned Gemma 4 E2B model…"
+                            val result = runCatching { runtime.downloadModel() }
+                            operationMessage = result.fold(
+                                onSuccess = { "Download complete and SHA-256 verified." },
+                                onFailure = { it.message ?: "Download failed." }
+                            )
+                            busy = false
+                        }
+                    }
+                ) {
+                    Text(if (isDownloading) "DOWNLOADING…" else "DOWNLOAD GEMMA 4 E2B · 2.59 GB")
+                }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && isPresent && !isReady && status.phase != Gemma4Phase.INITIALIZING,
+                    onClick = {
+                        if (belowRecommended) showMemoryWarning = true else loadGemma(false)
+                    }
+                ) { Text(if (busy) "PLEASE WAIT" else "LOAD INTO RAM") }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && isReady,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            val result = runCatching { runtime.unloadModel() }
+                            operationMessage = result.fold(
+                                onSuccess = { "Gemma 4 unloaded from RAM. The verified model file remains stored." },
+                                onFailure = { it.message ?: "Could not unload Gemma 4." }
+                            )
+                            busy = false
+                        }
+                    }
+                ) { Text("UNLOAD FROM RAM") }
+                if (operationMessage.isNotBlank()) {
+                    Text(operationMessage, color = AiMuted, fontSize = 10.sp)
+                }
+            }
+        }
+
+        Text(
+            "The model is downloaded only after you press Download. It is not packaged into the APK. " +
+                "The runtime checks the pinned file size and SHA-256 before loading and keeps at least 1 GB free.",
+            color = AiMuted,
+            fontSize = 10.sp,
+            lineHeight = 15.sp
+        )
+        Text(
+            "CPU inference is the initial safe backend. GPU/NPU acceleration will be enabled only after compatibility testing on this device.",
+            color = AiMuted,
+            fontSize = 10.sp,
+            lineHeight = 15.sp
+        )
+    }
 }
 
 @Composable
