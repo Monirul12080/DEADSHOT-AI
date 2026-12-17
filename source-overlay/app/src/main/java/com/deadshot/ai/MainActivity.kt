@@ -317,13 +317,13 @@ private fun SecurityScreen(
             "Specialist skills, agents and tools stay behind the Master Brain. They are not exposed as separate app menus."
         )
         SecurityNote(
-            "OFFLINE TTS MODEL PACK",
-            if (runtime.ttsAssets.isBundled) {
-                val models = runtime.ttsAssets.models().joinToString(" + ") { it.name }
-                val sizeMb = runtime.ttsAssets.bundledSizeBytes() / (1024L * 1024L)
-                "$models · about $sizeMb MB bundled in this APK. Native Android speech adapters are still under validation; bundled weights are not shown as active until verified."
+            "EMBEDDED AI MODEL PACKS",
+            if (runtime.modelAssets.isBundled) {
+                val models = runtime.modelAssets.models().joinToString(" + ") { it.name }
+                val sizeGb = runtime.modelAssets.bundledSizeBytes().toDouble() / (1024.0 * 1024.0 * 1024.0)
+                "$models · ${"%.2f".format(sizeGb)} GiB bundled in this APK. Qwen is the Master Brain; LFM3 Omni is the secondary multimodal model. Native multimodal use remains gated until its mtmd adapter passes tests."
             } else {
-                "Bundled TTS model assets are not present in this build."
+                "Qwen3.5 and LFM3 Omni model files are not present in this APK build."
             }
         )
         SecurityNote(
