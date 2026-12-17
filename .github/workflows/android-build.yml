@@ -62,7 +62,7 @@ jobs:
             --repo-root "$GITHUB_WORKSPACE" \
             --github-output "$GITHUB_OUTPUT"
 
-      - name: Bundle Qwen Master Brain and LFM3 Omni model files into the APK
+      - name: Create lean Qwen on-demand model manifest (no GGUF weights in APK)
         shell: bash
         run: |
           set -euo pipefail
