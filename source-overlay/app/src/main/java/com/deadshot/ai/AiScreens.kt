@@ -268,7 +268,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
                     busy = true
                     scope.launch {
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatching {
-                            val relevantMemory = if (sensitivity == DataSensitivity.PERSONAL) {
+                            val relevantMemory = if (sensitivity != DataSensitivity.PUBLIC) {
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
 
