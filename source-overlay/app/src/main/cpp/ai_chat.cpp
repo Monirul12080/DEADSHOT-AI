@@ -2,6 +2,8 @@
 #include <jni.h>
 #include <iomanip>
 #include <cmath>
+#include <algorithm>
+#include <vector>
 #include <exception>
 #include <string>
 #include <unistd.h>
@@ -41,6 +43,7 @@ static llama_context                    * g_context;
 static common_batch                       g_batch;
 static common_chat_templates_ptr          g_chat_templates;
 static common_sampler                   * g_sampler;
+static mtmd_context                     * g_mtmd = nullptr;
 
 extern "C"
 JNIEXPORT void JNICALL
@@ -322,9 +325,6 @@ static std::string chat_add_and_format(const std::string &role, const std::strin
 static llama_pos stop_generation_position;
 static std::string cached_token_chars;
 static std::ostringstream assistant_ss;
-
-// Optional LFM3-Omni multimodal adapter, bound to the currently loaded engine model.
-static mtmd_context * g_mtmd = nullptr;
 
 static void reset_short_term_states() {
     stop_generation_position = 0;
