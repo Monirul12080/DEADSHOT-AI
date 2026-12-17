@@ -142,7 +142,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var modelId by remember { mutableStateOf(runtime.configuration.modelId()) }
     var allowPersonal by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var status by remember { mutableStateOf("") }
-    val hasKey = runtime.configuration.hasApiKey()
+    var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(18.dp),
@@ -182,6 +182,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     onClick = {
                         status = runCatching {
                             runtime.configure(apiKey, modelId, allowPersonal)
+                            hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
                             "Provider connected. You can now open Assistant Chat."
                         }.getOrElse { it.message ?: "Could not save provider settings." }
@@ -191,6 +192,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                     TextButton(onClick = {
                         status = runCatching {
                             runtime.clearProvider()
+                            hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
                             "API key removed and provider disconnected."
                         }.getOrElse { it.message ?: "Could not remove the key." }
