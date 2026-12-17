@@ -11,6 +11,8 @@
 #include "chat.h"
 #include "common.h"
 #include "llama.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
 
 template<class T>
 static std::string join(const std::vector<T> &values, const std::string &delim) {
@@ -60,6 +62,10 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
+    if (g_mtmd) {
+        mtmd_free(g_mtmd);
+        g_mtmd = nullptr;
+    }
     llama_model_params model_params = llama_model_default_params();
 
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
@@ -317,6 +323,9 @@ static llama_pos stop_generation_position;
 static std::string cached_token_chars;
 static std::ostringstream assistant_ss;
 
+// Optional LFM3-Omni multimodal adapter, bound to the currently loaded engine model.
+static mtmd_context * g_mtmd = nullptr;
+
 static void reset_short_term_states() {
     stop_generation_position = 0;
     cached_token_chars.clear();
@@ -553,6 +562,10 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, jobject /*unused*/) {
+    if (g_mtmd) {
+        mtmd_free(g_mtmd);
+        g_mtmd = nullptr;
+    }
     // Reset long-term & short-term states
     reset_long_term_states();
     reset_short_term_states();
@@ -563,6 +576,143 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, job
     g_batch = common_batch();
     llama_free(g_context);
     llama_model_free(g_model);
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_com_deadshot_ai_core_providers_Lfm3OmniNative_initializeMmproj(JNIEnv *env, jobject, jstring jmmproj_path) {
+    if (!g_model || !g_context) {
+        LOGe("LFM3 mmproj init requested before the text model is loaded");
+        return -1;
+    }
+    if (g_mtmd) {
+        mtmd_free(g_mtmd);
+        g_mtmd = nullptr;
+    }
+    const char *mmproj_path = env->GetStringUTFChars(jmmproj_path, nullptr);
+    mtmd_context_params params = mtmd_context_params_default();
+    params.use_gpu = false;
+    params.print_timings = false;
+    params.n_threads = 2;
+    params.warmup = false;
+    g_mtmd = mtmd_init_from_file(mmproj_path, g_model, params);
+    env->ReleaseStringUTFChars(jmmproj_path, mmproj_path);
+    if (!g_mtmd) {
+        LOGe("Failed to initialize LFM3 multimodal projector");
+        return -2;
+    }
+    if (!mtmd_support_vision(g_mtmd) && !mtmd_support_audio(g_mtmd)) {
+        mtmd_free(g_mtmd);
+        g_mtmd = nullptr;
+        LOGe("Loaded mmproj does not advertise image or audio support");
+        return -3;
+    }
+    return 0;
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_deadshot_ai_core_providers_Lfm3OmniNative_processMediaPrompt(
+        JNIEnv *env,
+        jobject,
+        jstring jmedia_path,
+        jstring jprompt,
+        jint max_tokens) {
+    if (!g_mtmd || !g_model || !g_context || !g_sampler) {
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:LFM3-Omni projector is not initialized.");
+    }
+
+    const char *media_path = env->GetStringUTFChars(jmedia_path, nullptr);
+    const char *prompt = env->GetStringUTFChars(jprompt, nullptr);
+    if (!media_path || !prompt) {
+        if (media_path) env->ReleaseStringUTFChars(jmedia_path, media_path);
+        if (prompt) env->ReleaseStringUTFChars(jprompt, prompt);
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not read media request.");
+    }
+
+    const auto bitmap_result = mtmd_helper_bitmap_init_from_file(
+            g_mtmd, media_path, false, mtmd_helper_init_opt_default());
+    env->ReleaseStringUTFChars(jmedia_path, media_path);
+    if (!bitmap_result.bitmap) {
+        env->ReleaseStringUTFChars(jprompt, prompt);
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Unsupported or unreadable media file. Use a common image, WAV, MP3 or FLAC file.");
+    }
+
+    const std::string media_marker = mtmd_default_marker();
+    const std::string user_content = std::string(prompt) + "\n" + media_marker;
+    env->ReleaseStringUTFChars(jprompt, prompt);
+
+    // Use the model's embedded chat template; the media marker is consumed by mtmd.
+    const std::string formatted = chat_add_and_format(ROLE_USER, user_content);
+    mtmd_input_text input_text = {
+        formatted.data(),
+        formatted.size(),
+        false,
+        true
+    };
+    mtmd_input_chunks *chunks = mtmd_input_chunks_init();
+    if (!chunks) {
+        mtmd_bitmap_free(bitmap_result.bitmap);
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not allocate multimodal input chunks.");
+    }
+    const mtmd_bitmap *bitmaps[1] = { bitmap_result.bitmap };
+    const int32_t tokenize_result = mtmd_tokenize(
+            g_mtmd, chunks, &input_text, bitmaps, 1);
+    mtmd_bitmap_free(bitmap_result.bitmap);
+    if (tokenize_result != 0) {
+        mtmd_input_chunks_free(chunks);
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:LFM3 could not tokenize the selected media file.");
+    }
+
+    llama_pos new_position = current_position;
+    const int32_t eval_result = mtmd_helper_eval_chunks(
+            g_mtmd,
+            g_context,
+            chunks,
+            current_position,
+            0,
+            BATCH_SIZE,
+            true,
+            &new_position);
+    mtmd_input_chunks_free(chunks);
+    if (eval_result != 0) {
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:LFM3 multimodal encoding or decoding failed.");
+    }
+    current_position = new_position;
+    stop_generation_position = current_position + std::max(32, std::min((int) max_tokens, 256));
+    reset_short_term_states();
+    common_sampler_reset(g_sampler);
+
+    std::string output;
+    int generated = 0;
+    while (generated < std::max(32, std::min((int) max_tokens, 256))) {
+        if (current_position >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
+            break;
+        }
+
+        const llama_token token = common_sampler_sample(g_sampler, g_context, -1);
+        common_sampler_accept(g_sampler, token, true);
+        if (llama_vocab_is_eog(llama_model_get_vocab(g_model), token)) {
+            break;
+        }
+
+        g_batch.clear();
+        g_batch.add(token, current_position, 0, true);
+        if (llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, g_batch.get()) != 0) {
+            return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:LFM3 text decode failed after media processing.");
+        }
+        current_position++;
+
+        const std::string piece = common_token_to_piece(g_context, token);
+        output += piece;
+        generated++;
+    }
+
+    chat_add_and_format(ROLE_ASSISTANT, output);
+    if (!is_valid_utf8(output.c_str())) {
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:LFM3 returned invalid UTF-8 output.");
+    }
+    return env->NewStringUTF(output.c_str());
 }
 
 extern "C"
