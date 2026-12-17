@@ -214,18 +214,13 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
                 Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onSetup) { Text("SECURITY") }
-                }
-            }
+            Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
             if (!connected) {
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("For independent offline AI, open OFFLINE and import a compatible GGUF model. Gemini is optional and can be configured separately; no API key is bundled.", color = AiMuted, fontSize = 12.sp)
-                        Button(onClick = onSetup) { Text("OPTIONAL GEMINI SETUP") }
+                        Text("Open Security to configure the optional online provider or manage the offline model. No API key is bundled.", color = AiMuted, fontSize = 12.sp)
+                        Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
                     }
                 }
             }
