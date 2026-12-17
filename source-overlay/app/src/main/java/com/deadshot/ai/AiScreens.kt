@@ -696,7 +696,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val totalGb = totalRam.toDouble() / (1024.0 * 1024.0 * 1024.0)
     val isDownloading = status.phase == Gemma4Phase.DOWNLOADING
     val isReady = status.phase == Gemma4Phase.READY || status.phase == Gemma4Phase.GENERATING
-    val isPresent = status.phase == Gemma4Phase.DOWNLOADED || isReady || status.phase == Gemma4Phase.INITIALIZING
+    val isPresent = runtime.isDownloaded || status.phase == Gemma4Phase.DOWNLOADED ||
+        isReady || status.phase == Gemma4Phase.INITIALIZING
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
