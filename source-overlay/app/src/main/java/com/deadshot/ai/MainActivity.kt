@@ -273,12 +273,9 @@ private fun SecurityScreen(
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
         localModel.isQwen35Loaded -> "QWEN 3.5 MASTER BRAIN READY · OFFLINE"
-        localModel.isLfm3OmniLoaded -> "LFM3 OMNI LOADED · QWEN BRAIN NOT LOADED"
-        localModel.isQwen35Installed && localModel.isLfm3OmniInstalled -> "BOTH MODEL PACKS EXTRACTED · NONE IN RAM"
         localModel.isQwen35Installed -> "QWEN MODEL VERIFIED · NOT IN RAM"
-        localModel.isLfm3OmniInstalled -> "LFM3 MODEL + PROJECTOR VERIFIED · NOT IN RAM"
         localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
-        else -> "MODEL FILES EMBEDDED IN APK · NOT EXTRACTED"
+        else -> "QWEN NOT DOWNLOADED · OWNER ACTION REQUIRED"
     }
 
     Column(
@@ -330,14 +327,8 @@ private fun SecurityScreen(
             }
         )
         SecurityNote(
-            "EMBEDDED AI MODEL PACKS",
-            if (runtime.modelAssets.isBundled) {
-                val models = runtime.modelAssets.models().joinToString(" + ") { it.name }
-                val sizeGb = runtime.modelAssets.bundledSizeBytes().toDouble() / (1024.0 * 1024.0 * 1024.0)
-                "$models · ${"%.2f".format(sizeGb)} GiB bundled in this APK. Qwen is the Master Brain; LFM3 Omni is the secondary multimodal model. Native multimodal use remains gated until its mtmd adapter passes tests."
-            } else {
-                "Qwen3.5 and LFM3 Omni model files are not present in this APK build."
-            }
+            "LEAN ON-DEMAND MASTER BRAIN",
+            "Qwen3.5-2B GGUF weights are not embedded in the APK. The owner starts a one-time resumable download; the completed file is checked against its pinned SHA-256 and kept in app-private storage. Keep at least 1 GiB free."
         )
         SecurityNote(
             "NO ROOT",
