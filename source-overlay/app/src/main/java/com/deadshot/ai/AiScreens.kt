@@ -71,6 +71,7 @@ import com.deadshot.ai.core.models.BundledModelAssets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -209,6 +210,83 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
         }.onFailure {
             isSpeaking = false
             voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
+        }
+    }
+
+    val lfmMediaPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                if (!qwenRuntime.isLfm3OmniLoaded) {
+                    voiceStatus = "Load LFM3-Omni and its projector from Security before selecting media."
+                    return@launch
+                }
+                busy = true
+                voiceStatus = "LFM3 is preparing the selected image/audio file…"
+                val result = runCatching {
+                    val mediaFile = withContext(Dispatchers.IO) {
+                        val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
+                        require(mime.startsWith("image/") || mime.startsWith("audio/")) {
+                            "LFM3 Android media input currently accepts image and audio files only; video input is not enabled yet."
+                        }
+                        val extension = when {
+                            mime.contains("png") -> "png"
+                            mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
+                            mime.contains("webp") -> "webp"
+                            mime.contains("wav") -> "wav"
+                            mime.contains("mpeg") || mime.contains("mp3") -> "mp3"
+                            mime.contains("flac") -> "flac"
+                            mime.contains("ogg") -> "ogg"
+                            else -> if (mime.startsWith("image/")) "img" else "audio"
+                        }
+                        val target = File(context.cacheDir, "deadshot-lfm3-" + UUID.randomUUID() + "." + extension)
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: throw java.io.IOException("Android could not open the selected media file.")
+                        var total = 0L
+                        input.use { source ->
+                            target.outputStream().buffered().use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    val read = source.read(buffer)
+                                    if (read < 0) break
+                                    total += read
+                                    require(total <= 100L * 1024L * 1024L) {
+                                        "Selected media exceeds the 100 MB mobile safety limit."
+                                    }
+                                    output.write(buffer, 0, read)
+                                }
+                                output.flush()
+                            }
+                        }
+                        require(total > 0L) { "Selected media file is empty." }
+                        target
+                    }
+                    try {
+                        val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
+                        val prompt = if (mime.startsWith("image/")) {
+                            "Describe the image accurately. Separate visible facts from uncertainty. Answer in English."
+                        } else {
+                            "Transcribe and summarize the audio. Identify the language if possible. Do not invent words that are unclear."
+                        }
+                        qwenRuntime.analyzeMedia(mediaFile, prompt)
+                    } finally {
+                        mediaFile.delete()
+                    }
+                }
+                result.fold(
+                    onSuccess = {
+                        lines += ChatLine(nextId++, true, "[Media sent to LFM3-Omni]")
+                        lines += ChatLine(nextId++, false, it)
+                        voiceStatus = "LFM3 media analysis completed."
+                    },
+                    onFailure = {
+                        lines += ChatLine(nextId++, false, "LFM3 media request not completed: " + (it.message ?: "unknown error"))
+                        voiceStatus = "LFM3 media analysis failed."
+                    }
+                )
+                busy = false
+            }
         }
     }
 
@@ -493,6 +571,10 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 )
                 OutlinedButton(
+                    onClick = { lfmMediaPicker.launch("*/*") },
+                    enabled = !busy && qwenRuntime.isLfm3OmniLoaded
+                ) { Text("LFM3 MEDIA") }
+                OutlinedButton(
                     onClick = {
                         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             startVoiceInput()
@@ -584,7 +666,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
             Text(
-                "Voice input currently uses the Android speech-recognition service selected on this phone; offline availability depends on that service. Bundled TTS assets do not make speech recognition offline.",
+                "Voice input still uses the selected Android speech-recognition service. LFM3 media analysis currently accepts image/audio files; video input and LFM3 speech synthesis are not yet enabled in this Android bridge.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
