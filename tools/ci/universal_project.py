@@ -89,19 +89,11 @@ def sdk(project: Path, output: Path) -> None:
     gradle_files = [project / "app" / "build.gradle.kts", project / "app" / "build.gradle",
                     project / "build.gradle.kts", project / "build.gradle"]
     text = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in gradle_files if p.is_file())
-    patterns = [
-        r"compileSdk(?:Version)?\\s*(?:=|\\()\\s*(?:\\"|')?(\\d+)",
-        r"compileSdk\\s+(\\d+)",
-    ]
-    compile_sdk = None
-    for pattern in patterns:
-        match = re.search(pattern, text)
-        if match:
-            compile_sdk = match.group(1)
-            break
+    match = re.search(r'compileSdk[^0-9]{0,24}([0-9]+)', text)
+    compile_sdk = match.group(1) if match else None
     if not compile_sdk:
         fail("Could not detect compileSdk from app/build.gradle(.kts). Please declare compileSdk = <API level>.")
-    build_tools_match = re.search(r"buildToolsVersion\\s*(?:=)?\\s*[\"']([0-9.]+)[\"']", text)
+    build_tools_match = re.search(r'buildToolsVersion[^0-9]{0,16}([0-9.]+)', text)
     build_tools = build_tools_match.group(1) if build_tools_match else ""
     with output.open("a", encoding="utf-8") as stream:
         stream.write(f"compile_sdk={compile_sdk}\n")
