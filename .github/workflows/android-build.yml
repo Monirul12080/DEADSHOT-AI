@@ -178,8 +178,11 @@ jobs:
               echo "::error::Gradle is unavailable and the source archive has no complete Gradle Wrapper."
               exit 1
             fi
-            WRAPPER_VERSION="$(sed -n 's/^distributionUrl=.*gradle-\\([0-9.]*\\)-.*$/\\1/p' gradle/wrapper/gradle-wrapper.properties | head -n1)"
-            if [ -z "$WRAPPER_VERSION" ]; then WRAPPER_VERSION="8.11.1"; fi
+            WRAPPER_VERSION="$(grep -Eo 'gradle-[0-9]+\\.[0-9]+(\\.[0-9]+)?-(bin|all)\\.zip' gradle/wrapper/gradle-wrapper.properties | head -n1 | cut -d- -f2)"
+            if [ -z "$WRAPPER_VERSION" ]; then
+              echo "::error::Could not determine Gradle version from gradle/wrapper/gradle-wrapper.properties."
+              exit 1
+            fi
             gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin
           fi
           chmod +x ./gradlew
