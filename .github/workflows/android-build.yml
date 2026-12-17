@@ -132,6 +132,17 @@ jobs:
         working-directory: ${{ steps.prepare.outputs.project_root }}
         run: |
           set -euo pipefail
+          # Source ZIPs may contain wrapper properties but omit the wrapper scripts/JAR.
+          # Generate a complete wrapper with the runner's installed Gradle when needed.
+          if [ ! -f ./gradlew ] || [ ! -f ./gradle/wrapper/gradle-wrapper.jar ]; then
+            if ! command -v gradle >/dev/null 2>&1; then
+              echo "::error::Gradle is unavailable and the source archive has no complete Gradle Wrapper."
+              exit 1
+            fi
+            WRAPPER_VERSION="$(sed -n 's/^distributionUrl=.*gradle-\\([0-9.]*\\)-.*$/\\1/p' gradle/wrapper/gradle-wrapper.properties | head -n1)"
+            if [ -z "$WRAPPER_VERSION" ]; then WRAPPER_VERSION="8.11.1"; fi
+            gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin
+          fi
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
 
