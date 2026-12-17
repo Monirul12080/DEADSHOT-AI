@@ -262,18 +262,12 @@ private fun SecurityScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
-    val gemmaStatus by runtime.gemmaModel.status.collectAsState()
-    val providerStatus = if (health.optionalOnlineModelReady) "GEMINI CONNECTED" else "OPTIONAL · NOT CONNECTED"
-    val modelStatus = when (gemmaStatus.phase) {
-        com.deadshot.ai.core.providers.Gemma4Phase.READY,
-        com.deadshot.ai.core.providers.Gemma4Phase.GENERATING -> "GEMMA 4 READY · OFFLINE"
-        com.deadshot.ai.core.providers.Gemma4Phase.DOWNLOADING -> "GEMMA 4 DOWNLOADING"
-        com.deadshot.ai.core.providers.Gemma4Phase.DOWNLOADED -> "GEMMA 4 DOWNLOADED"
-        com.deadshot.ai.core.providers.Gemma4Phase.INITIALIZING -> "INITIALIZING GEMMA 4"
-        com.deadshot.ai.core.providers.Gemma4Phase.ERROR -> "GEMMA 4 ERROR"
-        else -> if (health.optionalOnlineModelReady) "ONLINE PROVIDER READY" else "GEMMA 4 NOT LOADED"
+    val localModel = runtime.localModel
+    val modelStatus = when {
+        localModel.isModelLoaded -> "QWEN 3.5 READY · OFFLINE"
+        localModel.isQwen35Downloaded -> "QWEN MODEL VERIFIED · NOT IN RAM"
+        else -> "QWEN 3.5 NOT DOWNLOADED"
     }
-    val gb = 1024.0 * 1024.0 * 1024.0
 
     Column(
         Modifier.fillMaxSize().background(Obsidian).verticalScroll(rememberScrollState())
@@ -295,9 +289,9 @@ private fun SecurityScreen(
             onProviderSettings
         )
         SecurityStatusCard(
-            "GEMMA 4 E2B",
+            "QWEN 3.5-2B MASTER BRAIN",
             modelStatus,
-            gemmaStatus.message + " Download, load or unload the on-device model here.",
+            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the Qwen3.5-2B model for offline reasoning.",
             onOfflineSettings
         )
 
