@@ -227,18 +227,27 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 val result = runCatching {
                     val mediaFile = withContext(Dispatchers.IO) {
                         val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
-                        require(mime.startsWith("image/") || mime.startsWith("audio/")) {
-                            "LFM3 Android media input currently accepts image and audio files only; video input is not enabled yet."
+                        val isSupportedImage = mime in setOf(
+                            "image/png", "image/jpeg", "image/jpg", "image/gif", "image/bmp", "image/x-ms-bmp",
+                            "image/tga", "image/x-tga", "image/x-portable-anymap", "image/x-portable-pixmap", "image/x-portable-graymap"
+                        )
+                        val isSupportedAudio = mime in setOf(
+                            "audio/wav", "audio/x-wav", "audio/wave", "audio/mpeg", "audio/mp3", "audio/flac", "audio/x-flac"
+                        )
+                        require(isSupportedImage || isSupportedAudio) {
+                            "Unsupported media format. LFM3 input currently accepts PNG/JPEG/GIF/BMP/TGA/PNM images and WAV/MP3/FLAC audio only; WebP, OGG and video are disabled."
                         }
                         val extension = when {
-                            mime.contains("png") -> "png"
-                            mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
-                            mime.contains("webp") -> "webp"
-                            mime.contains("wav") -> "wav"
-                            mime.contains("mpeg") || mime.contains("mp3") -> "mp3"
+                            mime == "image/png" -> "png"
+                            mime == "image/jpeg" || mime == "image/jpg" -> "jpg"
+                            mime == "image/gif" -> "gif"
+                            mime == "image/bmp" || mime == "image/x-ms-bmp" -> "bmp"
+                            mime == "image/tga" || mime == "image/x-tga" -> "tga"
+                            mime.contains("portable") -> "pnm"
+                            mime.contains("wav") || mime == "audio/wave" -> "wav"
+                            mime.contains("mpeg") || mime == "audio/mp3" -> "mp3"
                             mime.contains("flac") -> "flac"
-                            mime.contains("ogg") -> "ogg"
-                            else -> if (mime.startsWith("image/")) "img" else "audio"
+                            else -> throw IllegalArgumentException("Unsupported LFM3 media format: " + mime)
                         }
                         val target = File(context.cacheDir, "deadshot-lfm3-" + UUID.randomUUID() + "." + extension)
                         val input = context.contentResolver.openInputStream(uri)
@@ -449,7 +458,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to download and load Qwen3.5-2B (about 1.31 GB), or configure the optional online provider. The main language model is stored privately on the phone, not inside the APK.", color = AiMuted, fontSize = 12.sp)
+                        Text("Open Security to extract Qwen3.5-2B from the APK into private storage and load it, or configure the optional online provider. The APK also contains LFM3-Omni and its required projector.", color = AiMuted, fontSize = 12.sp)
                         Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
                     }
                 }
@@ -949,7 +958,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && availableRamBytes >= lfmRequiredRam,
                         onClick = { loadModel() }
-                    ) { Text("LOAD LFM3 · TEXT-ONLY TEST") }
+                    ) { Text("LOAD LFM3 · EXPERIMENTAL MEDIA TEST") }
                     if (availableRamBytes < lfmRequiredRam) {
                         Text("Not enough free RAM for the safe model-plus-projector estimate. Close other apps and retry.", color = Color(0xFFFFC66D), fontSize = 10.sp)
                     }
