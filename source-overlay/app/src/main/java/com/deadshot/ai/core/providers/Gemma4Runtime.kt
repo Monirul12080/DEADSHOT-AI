@@ -454,7 +454,7 @@ class Gemma4Runtime(
         val approval: PendingSkillApproval? = null
     )
 
-    private fun handleToolCall(name: String, arguments: Map<String, Any?>): HandledToolCall {
+    private suspend fun handleToolCall(name: String, arguments: Map<String, Any?>): HandledToolCall {
         return when (name) {
             "listAvailableSkills", "list_available_skills" -> {
                 val skills = skillRegistry.all().map { skill ->
