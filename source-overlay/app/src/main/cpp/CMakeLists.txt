@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.22.1)
+cmake_minimum_required(VERSION 3.31.6)
 
 project("ai-chat" VERSION 1.0.0 LANGUAGES C CXX)
 
@@ -32,10 +32,18 @@ set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
 set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+set(GGML_SYSTEM_ARCH "ARM")
+set(GGML_OPENMP OFF)
 
 add_subdirectory("${LLAMA_SRC}" "${CMAKE_CURRENT_BINARY_DIR}/build-llama")
 
 add_library(ai-chat SHARED ai_chat.cpp)
+
+target_compile_definitions(ai-chat PRIVATE
+    GGML_SYSTEM_ARCH=${GGML_SYSTEM_ARCH}
+    GGML_CPU_KLEIDIAI=$<BOOL:${GGML_CPU_KLEIDIAI}>
+    GGML_OPENMP=$<BOOL:${GGML_OPENMP}>
+)
 
 target_include_directories(ai-chat PRIVATE
     "${LLAMA_SRC}"
