@@ -4,9 +4,9 @@
 
 - Model: Gemma 4 E2B IT, LiteRT-LM .litertlm bundle.
 - Runtime: Google LiteRT-LM Android AAR 0.20.1; this format is not loaded through the legacy llama.cpp/GGUF path.
-- Pinned file revision: 6e5c4f1e395deb959c494953478fa5cec4b8008f.
-- Expected size: 2,588,147,712 bytes.
-- Expected SHA-256: 181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c.
+- Pinned file revision: ee5aff3ceb300961612fa38b314dd4ff8dfabea0.
+- Expected size: 2,481,831,936 bytes.
+- Expected SHA-256: 3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415.
 - Download is on-demand into app-private storage; model weights are never bundled into the APK.
 - The downloader resumes HTTP range downloads, verifies exact length and SHA-256, and keeps at least 1 GiB free after download.
 
@@ -36,7 +36,7 @@ Google AI Edge Gallery lists 8 GB device memory as the minimum recommendation fo
 - Every model-proposed task is placed in a visible owner-approval queue. The skill runs only after the owner taps APPROVE; DECLINE discards it.
 - Invalid tools, unknown skill IDs, malformed action kinds, overlong instructions, and expired approvals fail closed.
 - No model prompt or tool argument can mark itself owner-approved.
-- The current registered implementation is only the read-only local capability-catalogue lookup. Phone control, publishing, file mutation, messaging, and creator production skills must be registered and independently tested before they can run.
+- The current registered implementation is only the read-only local capability-catalogue lookup. The selected Gemma 4 model revision explicitly advertises supports_function_calling and supports_thinking metadata. Phone control, publishing, file mutation, messaging, and creator production skills must be registered and independently tested before they can run.
 
 ## Voice
 
