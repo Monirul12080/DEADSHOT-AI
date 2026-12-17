@@ -15,7 +15,7 @@ fun EncryptedMemoryStore.searchRelevant(
     val queryTerms = tokenizeMemoryText(query)
     if (queryTerms.isEmpty()) return emptyList()
 
-    return list()
+    val matches = list()
         .mapNotNull { entry ->
             val entryTerms = tokenizeMemoryText(entry.text + " " + entry.category)
             val overlap = queryTerms.count { it in entryTerms }
@@ -26,15 +26,17 @@ fun EncryptedMemoryStore.searchRelevant(
                 .thenByDescending { it.first.createdAtEpochMs }
         )
         .take(limit)
-        .map { it.first }
-        .fold(mutableListOf<MemoryEntry>() to 0) { (selected, used), entry ->
-            val remaining = maxCharacters - used
-            if (remaining <= 0) selected to used
-            else {
-                val clipped = if (entry.text.length > remaining) entry.copy(text = entry.text.take(remaining)) else entry
-                (selected + clipped) to (used + clipped.text.length)
-            }
-        }.first
+
+    val selected = mutableListOf<MemoryEntry>()
+    var usedCharacters = 0
+    for ((entry, _) in matches) {
+        val remaining = maxCharacters - usedCharacters
+        if (remaining <= 0) break
+        val clipped = if (entry.text.length > remaining) entry.copy(text = entry.text.take(remaining)) else entry
+        selected.add(clipped)
+        usedCharacters += clipped.text.length
+    }
+    return selected
 }
 
 /**
