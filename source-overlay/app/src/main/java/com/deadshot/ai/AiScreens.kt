@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
@@ -88,6 +89,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     val gemmaStatus by gemmaRuntime.status.collectAsState()
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
+    val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
     var publicPrompt by remember { mutableStateOf(false) }
     var rememberExchange by remember { mutableStateOf(false) }
@@ -392,6 +394,85 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                     }
                 }
                 if (busy) item { Text("DEADSHOT is thinking…", color = AiMuted, fontSize = 12.sp) }
+                items(pendingApprovals, key = { it.id }) { approval ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF241921)),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(13.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                "OWNER APPROVAL REQUIRED",
+                                color = Color(0xFFFFA4B0),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp
+                            )
+                            Text(approval.skillName, color = AiText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Action: ${approval.actionKind.name} · Risk: ${approval.risk.name}",
+                                color = AiMuted,
+                                fontSize = 9.sp
+                            )
+                            Text(approval.instruction, color = AiText, fontSize = 11.sp, lineHeight = 15.sp)
+                            Text(approval.reason, color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
+                            Text(
+                                "Nothing has run yet. Approving allows only this exact registered skill request.",
+                                color = Color(0xFFFFD58A),
+                                fontSize = 9.sp,
+                                lineHeight = 13.sp
+                            )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !busy,
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            val result = runCatching {
+                                                gemmaRuntime.resolvePendingSkillApproval(approval.id, ownerApproved = true)
+                                            }
+                                            lines += ChatLine(
+                                                nextId++,
+                                                false,
+                                                result.fold(
+                                                    onSuccess = { "Skill result: ${it.status.name} — ${it.message}" },
+                                                    onFailure = { "Skill execution failed: ${it.message ?: "unknown error"}" }
+                                                )
+                                            )
+                                            pendingApprovals.removeAll { it.id == approval.id }
+                                            busy = false
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AiAccent)
+                                ) { Text("APPROVE") }
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !busy,
+                                    onClick = {
+                                        scope.launch {
+                                            val result = runCatching {
+                                                gemmaRuntime.resolvePendingSkillApproval(approval.id, ownerApproved = false)
+                                            }
+                                            lines += ChatLine(
+                                                nextId++,
+                                                false,
+                                                result.getOrNull()?.message ?: "Task request declined. No skill was executed."
+                                            )
+                                            pendingApprovals.removeAll { it.id == approval.id }
+                                        }
+                                    }
+                                ) { Text("DECLINE") }
+                            }
+                        }
+                    }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = publicPrompt, onCheckedChange = {
@@ -484,6 +565,11 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                         result.fold(
                             onSuccess = { response ->
                                 lines += ChatLine(nextId++, false, response.text)
+                                response.pendingApprovals.forEach { approval ->
+                                    if (pendingApprovals.none { it.id == approval.id }) {
+                                        pendingApprovals.add(approval)
+                                    }
+                                }
                                 if (rememberExchange) {
                                     runCatching {
                                         withContext(Dispatchers.IO) {
