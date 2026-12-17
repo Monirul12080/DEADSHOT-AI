@@ -141,6 +141,23 @@ class LocalLlamaRuntime private constructor(context: Context) {
         }
 
         val partial = File(modelDirectory, "$QWEN_FILE_NAME.part")
+        if (partial.isFile && partial.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
+            val partialIsComplete = runCatching {
+                validateGgufHeader(partial)
+                sha256(partial).equals(QWEN_SHA256, ignoreCase = true)
+            }.getOrDefault(false)
+            if (partialIsComplete) {
+                if (destination.exists() && !destination.delete()) {
+                    throw IOException("Could not replace the previous Qwen model file.")
+                }
+                if (!partial.renameTo(destination)) {
+                    throw IOException("Could not install the already-complete Qwen model download.")
+                }
+                saveQwenSelection(destination)
+                return@withContext destination
+            }
+        }
+
         val availableBytes = StatFs(modelDirectory.absolutePath).availableBytes
         require(availableBytes >= MAX_MODEL_BYTES + MINIMUM_FREE_SPACE_BYTES) {
             "Not enough free storage for Qwen3.5. Keep at least 1 GiB free after the model download."
@@ -161,6 +178,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
 
             val responseCode = connection.responseCode
+            if (responseCode == 416) {
+                partial.delete()
+                throw IOException("The saved Qwen partial was rejected by the server. Retry the download from the beginning.")
+            }
             require(responseCode == HttpURLConnection.HTTP_OK || responseCode == HttpURLConnection.HTTP_PARTIAL) {
                 "Qwen download server returned HTTP $responseCode."
             }
@@ -216,9 +237,15 @@ class LocalLlamaRuntime private constructor(context: Context) {
                     "Qwen download is incomplete ($finalLength of $expectedTotal bytes). Retry to resume it."
                 }
             }
-            validateGgufHeader(partial)
-            require(sha256(partial).equals(QWEN_SHA256, ignoreCase = true)) {
-                "Qwen SHA-256 verification failed. The partial download was rejected."
+            try {
+                validateGgufHeader(partial)
+            } catch (error: Exception) {
+                partial.delete()
+                throw IOException("The downloaded file is not a valid GGUF model.", error)
+            }
+            if (!sha256(partial).equals(QWEN_SHA256, ignoreCase = true)) {
+                partial.delete()
+                throw IOException("Qwen SHA-256 verification failed. The rejected partial file was deleted; retry the download.")
             }
 
             if (engine.state.value.isModelLoaded) engine.cleanUp()
