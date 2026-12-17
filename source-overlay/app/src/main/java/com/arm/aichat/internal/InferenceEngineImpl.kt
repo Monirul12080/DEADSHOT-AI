@@ -137,8 +137,10 @@ internal class InferenceEngineImpl private constructor(
                 _state.value = InferenceEngine.State.Initialized
                 Log.i(TAG, "Native library loaded! System info: \n${systemInfo()}")
 
-            } catch (e: Exception) {
-                _state.value = InferenceEngine.State.Error(e)
+            } catch (e: Throwable) {
+                val reported = e as? Exception
+                    ?: IllegalStateException("Unable to initialize the local llama.cpp native library.", e)
+                _state.value = InferenceEngine.State.Error(reported)
                 Log.e(TAG, "Failed to load native library", e)
                 throw e
             }
