@@ -39,9 +39,9 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
             ?: ModelRouteResult.Unavailable(
                 when {
                     snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load Gemma 4 E2B in Security, or connect an optional online provider."
+                        "No AI model is ready. Download and load Qwen3.5-2B in Security, or connect an optional online provider."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential requests are device-only. Load Gemma 4 E2B to process this message locally."
+                        "Confidential requests are device-only. Load Qwen3.5-2B to process this message locally."
                     else ->
                         "No configured provider is permitted to process this data sensitivity."
                 }
