@@ -35,6 +35,7 @@ class OfflineAsrRuntime(context: Context) {
         if (!exists() && !mkdirs()) throw IOException("Could not create private ASR model storage.")
     }
     private val recognizerMutex = Mutex()
+    @Volatile private var verifiedForProcess = false
     private val verifiedMarker = File(modelDirectory, ".whisper-tiny-verified")
 
     private data class AssetSpec(val name: String, val size: Long, val sha256: String)
@@ -64,6 +65,7 @@ class OfflineAsrRuntime(context: Context) {
         verifiedMarker.delete()
         assets.forEach { downloadVerified(it) }
         verifiedMarker.writeText(MODEL_REVISION, Charsets.UTF_8)
+        verifiedForProcess = true
         require(isInstalled) { "Offline ASR files were downloaded but the model pack is incomplete." }
     }
 
@@ -140,10 +142,25 @@ class OfflineAsrRuntime(context: Context) {
         }
     }
 
+    private suspend fun ensureVerifiedAssets() = withContext(Dispatchers.IO) {
+        if (verifiedForProcess) return@withContext
+        assets.forEach { spec ->
+            val file = File(modelDirectory, spec.name)
+            if (!file.isFile || file.length() != spec.size ||
+                !sha256(file).equals(spec.sha256, ignoreCase = true)
+            ) {
+                verifiedMarker.delete()
+                throw IOException("Offline ASR model file ${spec.name} failed its integrity check.")
+            }
+        }
+        verifiedForProcess = true
+    }
+
     /** Records one utterance, ending after a silence tail or 15 seconds. */
     suspend fun recordAndTranscribe(onStatus: (String) -> Unit = {}): OfflineTranscription =
         withContext(Dispatchers.IO) {
             require(isInstalled) { "Download the offline Whisper Tiny speech model first." }
+            ensureVerifiedAssets()
             requireMemoryHeadroom()
             val sampleRate = SAMPLE_RATE
             val minBuffer = AudioRecord.getMinBufferSize(
