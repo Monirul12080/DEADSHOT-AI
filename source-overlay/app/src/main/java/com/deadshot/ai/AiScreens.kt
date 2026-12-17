@@ -355,7 +355,9 @@ private fun LocalModelPanel(
         }
     }
 
-    val engineLabel = when (engineState) {
+    // Capture the delegated Compose state once so Kotlin can safely smart-cast it.
+    val currentEngineState = engineState
+    val engineLabel = when (currentEngineState) {
         is InferenceEngine.State.Uninitialized -> "NATIVE ENGINE NOT STARTED"
         is InferenceEngine.State.Initializing -> "INITIALIZING NATIVE ENGINE"
         is InferenceEngine.State.Initialized -> "ENGINE READY · MODEL NOT LOADED"
@@ -366,7 +368,7 @@ private fun LocalModelPanel(
         is InferenceEngine.State.ProcessingSystemPrompt,
         is InferenceEngine.State.ProcessingUserPrompt -> "PROCESSING LOCALLY"
         is InferenceEngine.State.Benchmarking -> "RUNNING MODEL BENCHMARK"
-        is InferenceEngine.State.Error -> "ENGINE ERROR: ${engineState.exception.message ?: "unknown"}"
+        is InferenceEngine.State.Error -> "ENGINE ERROR: ${currentEngineState.exception.message ?: "unknown"}"
     }
 
     Column(
