@@ -728,180 +728,102 @@ fun ConversationHistoryScreen() {
 @Composable
 fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val runtime = remember(context) { Gemma4Runtime.getInstance(context.applicationContext) }
-    val status by runtime.status.collectAsState()
+    val runtime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
+    val engineState by runtime.state.collectAsState()
+    val engineStateName = engineState::class.simpleName ?: "LOCAL ENGINE"
     val scope = rememberCoroutineScope()
-    val totalRam = remember(context) { runtime.deviceMemoryBytes() }
-    val recommendedRam = Gemma4Runtime.RECOMMENDED_TOTAL_RAM_BYTES
-    val belowRecommended = totalRam < recommendedRam
+    val memorySnapshot = remember(context) {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        info.totalMem to info.availMem
+    }
+    val totalRamGb = memorySnapshot.first.toDouble() / (1024.0 * 1024.0 * 1024.0)
+    val availableRamBytes = memorySnapshot.second
+    val selectedFile = runtime.selectedModel
+    val modelBytes = selectedFile?.length() ?: 0L
+    val requiredRamBytes = maxOf(1_500L * 1024L * 1024L, modelBytes + modelBytes / 4L + 512L * 1024L * 1024L)
+    val canSafelyLoad = selectedFile != null && availableRamBytes >= requiredRamBytes
+    val isReady = runtime.isModelLoaded
+    val isDownloaded = runtime.isQwen35Downloaded
     var busy by remember { mutableStateOf(false) }
-    var showMemoryWarning by remember { mutableStateOf(false) }
     var operationMessage by remember { mutableStateOf("") }
-
-    fun loadGemma(allowExperimental: Boolean) {
-        scope.launch {
-            busy = true
-            operationMessage = if (allowExperimental) {
-                "Starting experimental load below Google's 8 GB recommendation…"
-            } else {
-                "Starting Gemma 4 E2B…"
-            }
-            val result = runCatching {
-                runtime.loadModel(allowBelowRecommendedMemory = allowExperimental)
-            }
-            operationMessage = result.fold(
-                onSuccess = { "Gemma 4 E2B initialized. On-device inference is ready." },
-                onFailure = { it.message ?: "Gemma 4 could not be loaded." }
-            )
-            busy = false
-        }
-    }
-
-    if (showMemoryWarning) {
-        AlertDialog(
-            onDismissRequest = { showMemoryWarning = false },
-            title = { Text("Experimental load on a 6 GB device?") },
-            text = {
-                Text(
-                    "Google lists at least 8 GB RAM for Gemma 4 E2B. This phone reports ${"%.2f".format(totalRam.toDouble() / (1024.0 * 1024.0 * 1024.0))} GB. " +
-                        "Continuing may cause severe slowdowns, Android killing DEADSHOT, or an out-of-memory crash. " +
-                        "The model will not be loaded unless you explicitly approve this experiment."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showMemoryWarning = false
-                    loadGemma(true)
-                }) { Text("TRY EXPERIMENTALLY") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showMemoryWarning = false }) { Text("CANCEL") }
-            }
-        )
-    }
-
-    val totalGb = totalRam.toDouble() / (1024.0 * 1024.0 * 1024.0)
-    val isDownloading = status.phase == Gemma4Phase.DOWNLOADING
-    val isReady = status.phase == Gemma4Phase.READY || status.phase == Gemma4Phase.GENERATING
-    val isPresent = runtime.isDownloaded || status.phase == Gemma4Phase.DOWNLOADED ||
-        isReady || status.phase == Gemma4Phase.INITIALIZING
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("GEMMA 4 E2B", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Google LiteRT-LM · on-device · app-private storage", color = AiMuted, fontSize = 10.sp)
+                Text("QWEN 3.5-2B", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Master Brain · llama.cpp · on-device", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = onBack) { Text("BACK") }
         }
-
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
-                    when (status.phase) {
-                        Gemma4Phase.NOT_DOWNLOADED -> "MODEL NOT DOWNLOADED"
-                        Gemma4Phase.DOWNLOADING -> "DOWNLOADING MODEL"
-                        Gemma4Phase.DOWNLOADED -> "MODEL FILE READY · NOT IN RAM"
-                        Gemma4Phase.INITIALIZING -> "INITIALIZING LITERT-LM"
-                        Gemma4Phase.READY -> "GEMMA 4 READY · OFFLINE"
-                        Gemma4Phase.GENERATING -> "GENERATING LOCALLY"
-                        Gemma4Phase.ERROR -> "MODEL ERROR"
-                    },
+                    when { isReady -> "QWEN 3.5 READY · OFFLINE"; isDownloaded -> "MODEL VERIFIED · NOT IN RAM"; else -> "MODEL NOT DOWNLOADED" },
                     color = if (isReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold
                 )
-                Text(status.message, color = AiText, fontSize = 12.sp)
-                if (isDownloading) {
-                    LinearProgressIndicator(
-                        progress = status.progress,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        "${status.downloadedBytes / (1024L * 1024L)} MB / ${status.totalBytes / (1024L * 1024L)} MB · ${(status.progress * 100).toInt()}%",
-                        color = AiMuted,
-                        fontSize = 10.sp
-                    )
-                }
-                Text("Device RAM: %.2f GB".format(totalGb), color = AiMuted, fontSize = 11.sp)
-                Text(
-                    if (belowRecommended) {
-                        "Compatibility warning: Google recommends 8 GB RAM. This phone is below that recommendation."
-                    } else {
-                        "This device meets the published 8 GB memory threshold. Real performance still requires device testing."
-                    },
-                    color = if (belowRecommended) Color(0xFFFFC66D) else AiMuted,
-                    fontSize = 10.sp
-                )
+                Text("Engine: $engineStateName", color = AiMuted, fontSize = 10.sp)
+                Text(if (isDownloaded) "${runtime.selectedModelDisplayName} · ${modelBytes / (1024L * 1024L)} MB" else "Pinned Q4_K_M model · approximately 1.31 GB", color = AiText, fontSize = 12.sp)
+                Text("Total RAM: %.2f GB".format(totalRamGb), color = AiMuted, fontSize = 11.sp)
+                Text("Available RAM now: ${availableRamBytes / (1024L * 1024L)} MB", color = AiMuted, fontSize = 11.sp)
                 Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && !isDownloading && !isPresent,
+                    modifier = Modifier.fillMaxWidth(), enabled = !busy && !isDownloaded,
                     onClick = {
                         scope.launch {
                             busy = true
-                            operationMessage = "Downloading the pinned Gemma 4 E2B model…"
-                            val result = runCatching { runtime.downloadModel() }
+                            operationMessage = "Downloading pinned Qwen3.5-2B. SHA-256 verification is required before loading."
+                            val result = runCatching { runtime.downloadQwen35Model() }
                             operationMessage = result.fold(
-                                onSuccess = { "Download complete and SHA-256 verified." },
-                                onFailure = { it.message ?: "Download failed." }
+                                onSuccess = { "Qwen3.5-2B downloaded and SHA-256 verified in private app storage." },
+                                onFailure = { it.message ?: "Qwen download failed. Retry can resume a partial transfer." }
                             )
                             busy = false
                         }
                     }
-                ) {
-                    Text(if (isDownloading) "DOWNLOADING…" else "DOWNLOAD GEMMA 4 E2B · 2.59 GB")
-                }
+                ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD QWEN 3.5-2B · Q4_K_M") }
                 Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && isPresent && !isReady && status.phase != Gemma4Phase.INITIALIZING,
+                    modifier = Modifier.fillMaxWidth(), enabled = !busy && isDownloaded && !isReady && canSafelyLoad,
                     onClick = {
-                        if (belowRecommended) showMemoryWarning = true else loadGemma(false)
+                        scope.launch {
+                            busy = true
+                            operationMessage = "Checking available RAM and initializing the local engine…"
+                            val result = runCatching { runtime.loadSelectedModel() }
+                            operationMessage = result.fold(
+                                onSuccess = { "Qwen3.5-2B loaded. The local Master Brain is ready." },
+                                onFailure = { it.message ?: "Qwen model could not be loaded." }
+                            )
+                            busy = false
+                        }
                     }
-                ) { Text(if (busy) "PLEASE WAIT" else "LOAD INTO RAM") }
+                ) { Text(if (busy) "PLEASE WAIT…" else "LOAD MASTER BRAIN INTO RAM") }
+                if (isDownloaded && !isReady && !canSafelyLoad) {
+                    Text("Not enough free RAM to load safely. Close other apps and retry. DEADSHOT will not force a native allocation that risks an out-of-memory crash.", color = Color(0xFFFFC66D), fontSize = 10.sp, lineHeight = 15.sp)
+                }
                 OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && isReady,
+                    modifier = Modifier.fillMaxWidth(), enabled = !busy && isReady,
                     onClick = {
                         scope.launch {
                             busy = true
                             val result = runCatching { runtime.unloadModel() }
                             operationMessage = result.fold(
-                                onSuccess = { "Gemma 4 unloaded from RAM. The verified model file remains stored." },
-                                onFailure = { it.message ?: "Could not unload Gemma 4." }
+                                onSuccess = { "Qwen unloaded from RAM. The verified model file remains stored." },
+                                onFailure = { it.message ?: "Could not unload Qwen." }
                             )
                             busy = false
                         }
                     }
                 ) { Text("UNLOAD FROM RAM") }
-                if (operationMessage.isNotBlank()) {
-                    Text(operationMessage, color = AiMuted, fontSize = 10.sp)
-                }
+                if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
             }
         }
-
-        Text(
-            "The model is downloaded only after you press Download. It is not packaged into the APK. " +
-                "The runtime checks the pinned file size and SHA-256 before loading and keeps at least 1 GB free.",
-            color = AiMuted,
-            fontSize = 10.sp,
-            lineHeight = 15.sp
-        )
-        Text(
-            "CPU inference is the initial safe backend. GPU/NPU acceleration will be enabled only after compatibility testing on this device.",
-            color = AiMuted,
-            fontSize = 10.sp,
-            lineHeight = 15.sp
-        )
+        Text("Qwen's large model file is not bundled in the APK. It downloads only after you press Download, is checked against a pinned SHA-256, and stays in app-private storage. The downloader keeps at least 1 GB free.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
+        Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. The app uses a conservative free-RAM gate before loading.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
     }
 }
-
 @Composable
 fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var apiKey by remember { mutableStateOf("") }
