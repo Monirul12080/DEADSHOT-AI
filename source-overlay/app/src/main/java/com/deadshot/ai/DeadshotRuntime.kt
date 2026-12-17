@@ -6,6 +6,7 @@ import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.models.BundledModelAssets
+import com.deadshot.ai.core.audio.BundledTtsAssets
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
@@ -20,6 +21,7 @@ class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
     val modelAssets = BundledModelAssets(context.applicationContext)
+    val ttsAssets = BundledTtsAssets(context.applicationContext)
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
