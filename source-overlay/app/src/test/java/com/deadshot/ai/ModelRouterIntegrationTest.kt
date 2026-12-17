@@ -55,6 +55,34 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun confidentialRequestsSelectOnlyReadyLocalProvider() {
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val router = ModelRouter(listOf(cloud, local))
+
+        val route = router.route(
+            ModelRequest("private information", DataSensitivity.CONFIDENTIAL)
+        )
+
+        assertTrue(route is ModelRouteResult.Available)
+        assertEquals("local", (route as ModelRouteResult.Available).provider.id)
+    }
+
+    @Test
+    fun unreadyLocalProviderIsNotSelected() {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true, isReady = false)
+        val cloud = StubProvider("cloud", supportsPersonalData = false)
+        val router = ModelRouter(listOf(local, cloud))
+
+        val route = router.route(
+            ModelRequest("a public fact", DataSensitivity.PUBLIC)
+        )
+
+        assertTrue(route is ModelRouteResult.Available)
+        assertEquals("cloud", (route as ModelRouteResult.Available).provider.id)
+    }
+
+    @Test
     fun duplicateProviderIdsAreRejected() {
         val router = ModelRouter()
         val first = StubProvider("duplicate", supportsPersonalData = false)
@@ -70,7 +98,9 @@ class ModelRouterIntegrationTest {
 
     private class StubProvider(
         override val id: String,
-        override val supportsPersonalData: Boolean
+        override val supportsPersonalData: Boolean,
+        override val isLocal: Boolean = false,
+        override val isReady: Boolean = true
     ) : ModelProvider {
         override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
             Result.success(ModelResponse("stub response", id))
