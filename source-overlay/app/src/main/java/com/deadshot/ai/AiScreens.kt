@@ -59,10 +59,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val AiPanel = Color(0xFF141820)
-private val AiMuted = Color(0xFF9CA3AF)
-private val AiText = Color(0xFFD5D8DE)
-private val AiAccent = Color(0xFFB51F36)
+private val AiPanel = Color(0xFF11151D)
+private val AiMuted = Color(0xFF9AA4B2)
+private val AiText = Color(0xFFF1F3F6)
+private val AiAccent = Color(0xFFD12C45)
 
 private data class ChatLine(val id: Int, val isUser: Boolean, val text: String)
 
@@ -199,7 +199,18 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
             Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("DEADSHOT ASSISTANT", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                DeadshotOrb(
+                    state = if (busy) "THINKING" else "READY",
+                    compact = lines.isNotEmpty()
+                )
+                Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+                Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
