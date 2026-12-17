@@ -51,8 +51,14 @@ def find_project(search_root: Path) -> Path | None:
 
 def apply_overlay(repo: Path, project: Path) -> int:
     """Apply tracked source-overlay files to the extracted project without editing source ZIPs."""
+    archive = repo / "source-overlay.zip"
     overlay = repo / "source-overlay"
-    if not overlay.exists():
+    if archive.is_file():
+        overlay = repo / ".ci" / "source-overlay"
+        if overlay.exists():
+            shutil.rmtree(overlay)
+        safe_extract(archive, overlay)
+    elif not overlay.exists():
         return 0
     if not overlay.is_dir() or overlay.is_symlink():
         fail("source-overlay must be a real directory, not a symlink.")
