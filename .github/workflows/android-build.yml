@@ -104,11 +104,20 @@ jobs:
             exit "$LICENSE_STATUS"
           fi
 
-          PACKAGES=("platform-tools" "platforms;android-${COMPILE_SDK}")
+          PACKAGES=("platform-tools" "platforms;android-${COMPILE_SDK}" "ndk;29.0.13113456" "cmake;3.31.6")
           if [ -n "$BUILD_TOOLS" ]; then
             PACKAGES+=("build-tools;${BUILD_TOOLS}")
           fi
           "$SDKMANAGER" --install "${PACKAGES[@]}"
+
+          if [ ! -d "$SDK/ndk/29.0.13113456" ]; then
+            echo "::error::Required Android NDK 29.0.13113456 was not installed."
+            exit 1
+          fi
+          if [ ! -d "$SDK/cmake/3.31.6" ]; then
+            echo "::error::Required CMake 3.31.6 was not installed."
+            exit 1
+          fi
 
           if [ ! -f "$SDK/platforms/android-${COMPILE_SDK}/android.jar" ]; then
             echo "::error::Required Android platform android-${COMPILE_SDK} was not installed."
@@ -118,6 +127,21 @@ jobs:
             echo "::error::Requested Android Build Tools ${BUILD_TOOLS} were not installed correctly."
             exit 1
           fi
+
+      - name: Fetch pinned llama.cpp source for Android local inference
+        shell: bash
+        env:
+          LLAMA_CPP_SHA: 2d69dd657e5ef863759e435e42feed3bcbf01dff
+        run: |
+          set -euo pipefail
+          LLAMA_DIR="$GITHUB_WORKSPACE/.ci/llama.cpp"
+          mkdir -p "$LLAMA_DIR"
+          git -C "$LLAMA_DIR" init
+          git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
+          git -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"
+          git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
+          test -f "$LLAMA_DIR/CMakeLists.txt"
+          echo "Prepared llama.cpp at $LLAMA_CPP_SHA"
 
       - name: Validate Android project and Knowledge Foundation JSON
         shell: bash
