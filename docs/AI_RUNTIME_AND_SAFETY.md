@@ -4,9 +4,9 @@
 
 - Model: Qwen3.5-2B, Q4_K_M GGUF.
 - Runtime: the app's existing Android llama.cpp JNI engine; the pinned llama.cpp source revision already includes the Qwen3.5 `qwen35` architecture.
-- Model revision: `gguf/Qwen3.5-2B-GGUF@19bb3a8fe3d2976d563e3c61e69c75e61806f2bc`.
-- Expected model SHA-256: `9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d`.
-- The approximately 1.31 GB model is downloaded only after an owner action, stored in app-private storage, and verified before loading. It is intentionally not bundled in the APK.
+- Model revision: `SoAIHQ/Qwen3.5-2B-GGUF@377fa65bb36aa83414de1ab3b40f6f15b0324cdc`.
+- Expected model SHA-256: `a8b50de00b780c0f3c16f07cb041a1ecd678b6e22fd8cde91e57fe4b5031523b`.
+- The approximately 1.31 GB Q4_K_M model is downloaded only after an owner action, stored in app-private storage, and verified before loading. It is intentionally not bundled in the APK.
 - The downloader preserves partial files for HTTP Range resume, rejects malformed GGUF files, verifies SHA-256, and keeps at least 1 GiB free.
 - The runtime starts with the CPU backend. GPU acceleration is not enabled until it has been independently validated on the target Mali-G52 GPU.
 
