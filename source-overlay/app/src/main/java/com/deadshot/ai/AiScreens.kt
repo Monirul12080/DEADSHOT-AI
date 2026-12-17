@@ -101,6 +101,146 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     var nextId by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    var isListening by remember { mutableStateOf(false) }
+    var isSpeaking by remember { mutableStateOf(false) }
+    var voiceStatus by remember { mutableStateOf("") }
+    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    val tts = remember(context) {
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(context) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                val languageResult = engine.setLanguage(Locale.getDefault())
+                mainHandler.post {
+                    ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                        languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                }
+            }
+        }
+        engine
+    }
+
+    fun stopRecognition() {
+        runCatching { speechRecognizer?.cancel() }
+        runCatching { speechRecognizer?.destroy() }
+        speechRecognizer = null
+        isListening = false
+    }
+
+    fun startVoiceInput() {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            voiceStatus = "No compatible speech recognition service is installed."
+            return
+        }
+        stopRecognition()
+        val recognizer = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }
+            .getOrElse {
+                voiceStatus = "Could not start voice recognition: ${it.message ?: "service unavailable"}"
+                return
+            }
+        speechRecognizer = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: android.os.Bundle?) {
+                mainHandler.post {
+                    isListening = true
+                    voiceStatus = "Listening… speak now."
+                }
+            }
+            override fun onBeginningOfSpeech() {
+                mainHandler.post { isListening = true }
+            }
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() {
+                mainHandler.post { voiceStatus = "Processing speech…" }
+            }
+            override fun onError(error: Int) {
+                mainHandler.post {
+                    isListening = false
+                    voiceStatus = "Voice input ended (code $error). You can type instead."
+                    stopRecognition()
+                }
+            }
+            override fun onResults(results: android.os.Bundle?) {
+                val recognized = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                mainHandler.post {
+                    if (!recognized.isNullOrBlank()) {
+                        draft = recognized
+                        voiceStatus = "Speech converted to text."
+                    } else {
+                        voiceStatus = "No speech was recognized. Try again or type."
+                    }
+                    stopRecognition()
+                }
+            }
+            override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to DEADSHOT")
+        }
+        runCatching { recognizer.startListening(intent) }
+            .onFailure {
+                voiceStatus = "Could not start listening: ${it.message ?: "recognition error"}"
+                stopRecognition()
+            }
+    }
+
+    fun speakResponse(text: String) {
+        if (!ttsReady) {
+            voiceStatus = "System text-to-speech is not ready or has no supported voice."
+            return
+        }
+        runCatching {
+            tts.stop()
+            isSpeaking = true
+            voiceStatus = "DEADSHOT is speaking…"
+            tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        }.onFailure {
+            isSpeaking = false
+            voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
+        }
+    }
+
+    val recordAudioPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startVoiceInput()
+        else voiceStatus = "Microphone permission was denied."
+    }
+
+    DisposableEffect(tts) {
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String) {
+                mainHandler.post { isSpeaking = true }
+            }
+            override fun onDone(utteranceId: String) {
+                mainHandler.post {
+                    isSpeaking = false
+                    voiceStatus = "Speech playback finished."
+                }
+            }
+            override fun onError(utteranceId: String) {
+                mainHandler.post {
+                    isSpeaking = false
+                    voiceStatus = "Text-to-speech could not finish."
+                }
+            }
+        })
+        onDispose {
+            stopRecognition()
+            runCatching { tts.stop() }
+            runCatching { tts.shutdown() }
+        }
+    }
+
     val brainHealth = brain.health()
     val connected = brainHealth.canGenerateModelResponses
     val providerStatus = when {
