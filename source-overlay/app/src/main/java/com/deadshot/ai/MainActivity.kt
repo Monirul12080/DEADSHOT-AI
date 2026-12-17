@@ -308,6 +308,16 @@ private fun SecurityScreen(
             "Specialist skills, agents and tools stay behind the Master Brain. They are not exposed as separate app menus."
         )
         SecurityNote(
+            "OFFLINE TTS MODEL PACK",
+            if (runtime.ttsAssets.isBundled) {
+                val models = runtime.ttsAssets.models().joinToString(" + ") { it.name }
+                val sizeMb = runtime.ttsAssets.bundledSizeBytes() / (1024L * 1024L)
+                "$models · about $sizeMb MB bundled in this APK. Native Android speech adapters are still under validation; bundled weights are not shown as active until verified."
+            } else {
+                "Bundled TTS model assets are not present in this build."
+            }
+        )
+        SecurityNote(
             "NO ROOT",
             "DEADSHOT uses supported Android APIs and does not attempt to bypass the device's security boundaries."
         )
