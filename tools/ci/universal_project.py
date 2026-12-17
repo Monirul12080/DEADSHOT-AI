@@ -49,6 +49,35 @@ def find_project(search_root: Path) -> Path | None:
             return candidate
     return None
 
+def apply_overlay(repo: Path, project: Path) -> int:
+    """Apply tracked source-overlay files to the extracted project without editing source ZIPs."""
+    overlay = repo / "source-overlay"
+    if not overlay.exists():
+        return 0
+    if not overlay.is_dir() or overlay.is_symlink():
+        fail("source-overlay must be a real directory, not a symlink.")
+    project_root = project.resolve()
+    copied = 0
+    for source in sorted(overlay.rglob("*")):
+        if source.is_symlink():
+            fail(f"Symlinks are not allowed in source-overlay: {source.relative_to(repo)}")
+        if not source.is_file():
+            continue
+        relative = source.relative_to(overlay)
+        if relative.is_absolute() or ".." in relative.parts:
+            fail(f"Unsafe source-overlay path: {relative}")
+        destination = project_root / Path(*relative.parts)
+        resolved_destination = destination.resolve()
+        try:
+            resolved_destination.relative_to(project_root)
+        except ValueError:
+            fail(f"source-overlay target escapes Android project: {relative}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        copied += 1
+    return copied
+
+
 def prepare(repo: Path, output: Path) -> None:
     existing = find_project(repo)
     if existing:
@@ -78,8 +107,10 @@ def prepare(repo: Path, output: Path) -> None:
                 tried.append(f"{archive.name}: {exc}")
         if project is None:
             fail("Could not locate settings.gradle(.kts) plus app/build.gradle(.kts) in source ZIPs. " + "; ".join(tried))
-    # Keep extracted sources in the workspace; do not overwrite the repository's tracked files.
+    # Preserve the original ZIP. Apply reviewable tracked source changes only in the CI workspace.
     project = project.resolve()
+    overlay_count = apply_overlay(repo, project)
+    print(f"Applied {overlay_count} tracked source-overlay file(s).")
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("a", encoding="utf-8") as stream:
         stream.write(f"project_root={project}\n")
