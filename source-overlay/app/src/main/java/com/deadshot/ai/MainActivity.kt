@@ -263,6 +263,7 @@ private fun SecurityScreen(
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
     val localModel = runtime.localModel
+    val localEngineState by localModel.state.collectAsState()
     val modelStatus = when {
         localModel.isModelLoaded -> "QWEN 3.5 READY · OFFLINE"
         localModel.isQwen35Downloaded -> "QWEN MODEL VERIFIED · NOT IN RAM"
