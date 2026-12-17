@@ -204,7 +204,7 @@ private fun CreatorStudioScreen(onStartProject: (String, String) -> Unit) {
                             onClick = { format = option },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedButtonDefaults.colors(
+                            colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = if (selected) Color(0xFFFF8999) else Silver
                             ),
                             border = androidx.compose.foundation.BorderStroke(
