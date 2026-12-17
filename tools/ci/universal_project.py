@@ -118,6 +118,47 @@ def apply_overlay(repo: Path, project: Path) -> int:
     return copied
 
 
+
+def apply_integration_ui_status(project: Path) -> None:
+    """Keep the first-run status copy aligned with the connected core integration."""
+    target = project / "app" / "src" / "main" / "java" / "com" / "deadshot" / "ai" / "MainActivity.kt"
+    if not target.is_file():
+        fail("MainActivity.kt is missing; cannot synchronize the integration status copy.")
+    text = target.read_text(encoding="utf-8")
+    replacements = [
+        (
+            'Module("Central AI Brain", "Reasoning, planning and model routing", "ENGINE NOT CONNECTED",\n        "The orchestration interfaces are reserved. A real local or online model runtime must be integrated and tested before this module can answer requests.")',
+            'Module("Central AI Brain", "Independent local-first reasoning and model routing", "MODEL NOT READY",\n        "Local GGUF inference is the primary brain; Gemini is optional. Import and load a compatible local model before offline responses can run.")'
+        ),
+        (
+            'Module("Personal Memory", "Working, personal, project and knowledge memory", "FOUNDATION PENDING",\n        "Persistent encrypted memory, review, export and deletion controls must be implemented before storing personal data.")',
+            'Module("Personal Memory", "Opt-in encrypted local chat memory", "ENCRYPTED LOCAL MEMORY",\n        "Chat exchanges are saved only when selected, encrypted on this device, retrieved by keyword for relevant private prompts, and can be individually or fully deleted.")'
+        ),
+        (
+            'Module("Knowledge Engine", "Research, files and document understanding", "NOT CONNECTED",\n        "Local document indexing and optional online research need separate connectors and source tracking.")',
+            'Module("Knowledge Engine", "Offline capability catalogue and local metadata retrieval", "LOCAL CATALOGUE",\n        "The bundled catalogue can provide keyword-matched module metadata to the brain. It contains no verified factual knowledge documents; planned modules are not active. Semantic retrieval and web research are not included.")'
+        ),
+        (
+            'if (runtime.brain.health().canGenerateModelResponses) "Gemini provider configured · online chat available" else "AI provider not connected · open AI setup to configure",',
+            'when {\n                runtime.brain.health().localModelReady && runtime.brain.health().optionalOnlineModelReady -> "LOCAL AI READY · GEMINI OPTIONAL"\n                runtime.brain.health().localModelReady -> "LOCAL AI READY · OFFLINE"\n                runtime.brain.health().optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"\n                else -> "NO MODEL READY · IMPORT GGUF OR CONNECT OPTIONAL GEMINI"\n            },'
+        ),
+        (
+            'Text("This foundation build is not yet an operational AI assistant.", color = Color(0xFFFFC66D), fontSize = 11.sp)',
+            'Text(\n            "Core integration is connected. Offline chat requires a compatible GGUF model to be imported and loaded; on-device inference still needs testing on your phone.",\n            color = Color(0xFFFFC66D), fontSize = 11.sp\n        )'
+        ),
+        (
+            '    val onlineReady = runtime.brain.health().canGenerateModelResponses\n    val currentModules = modules.map { module ->\n        when (module.name) {\n            "Central AI Brain" -> if (onlineReady) module.copy(\n                state = "ONLINE PROVIDER CONFIGURED",\n                detail = "Gemini is configured for online chat. Local/offline GGUF inference is a separate pending integration."\n            ) else module\n            "Knowledge Engine" -> module.copy(\n                state = "NOT CONNECTED",\n                detail = "Knowledge catalogue and retrieval are not yet wired into live model prompts."\n            )\n            else -> module\n        }\n    }',
+            '    val health = runtime.brain.health()\n    val brainState = when {\n        health.localModelReady && health.optionalOnlineModelReady -> "LOCAL AI READY · GEMINI OPTIONAL"\n        health.localModelReady -> "LOCAL AI READY · OFFLINE"\n        health.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"\n        else -> "MODEL NOT READY"\n    }\n    val currentModules = modules.map { module ->\n        when (module.name) {\n            "Central AI Brain" -> module.copy(\n                state = brainState,\n                detail = "The local GGUF provider is the primary independent brain. Gemini is optional and is added only when configured. Confidential prompts are routed to local AI only."\n            )\n            else -> module\n        }\n    }'
+        )
+    ]
+    for old, new in replacements:
+        if old in text:
+            text = text.replace(old, new, 1)
+        elif new not in text:
+            fail("MainActivity status copy did not match the expected source; refusing a partial integration patch.")
+    target.write_text(text, encoding="utf-8")
+    print("Synchronized Home and Modules status copy with the independent local-first integration.")
+
 def prepare(repo: Path, output: Path) -> None:
     existing = find_project(repo)
     if existing:
@@ -150,6 +191,7 @@ def prepare(repo: Path, output: Path) -> None:
     # Preserve the original ZIP. Apply reviewable tracked source changes only in the CI workspace.
     project = project.resolve()
     overlay_count = apply_overlay(repo, project)
+    apply_integration_ui_status(project)
     print(f"Applied {overlay_count} tracked source-overlay file(s).")
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("a", encoding="utf-8") as stream:
@@ -189,7 +231,32 @@ def validate(project: Path, repo: Path) -> None:
             json.loads(file.read_text(encoding="utf-8"))
         except Exception as exc:
             fail(f"Invalid JSON in {file}: {exc}")
-    print(f"Android project structure valid; checked {len(checked)} root JSON file(s).")
+    knowledge_dir = project / "app" / "src" / "main" / "assets" / "knowledge"
+    required_knowledge_assets = (
+        "knowledge_manifest.json",
+        "core_knowledge_catalog.json",
+        "knowledge_runtime_config.json",
+        "knowledge_document_schema.json",
+    )
+    for name in required_knowledge_assets:
+        asset = knowledge_dir / name
+        if not asset.is_file():
+            fail(f"Required bundled Knowledge asset is missing: {asset}")
+        try:
+            parsed = json.loads(asset.read_text(encoding="utf-8"))
+        except Exception as exc:
+            fail(f"Invalid Knowledge asset JSON in {asset}: {exc}")
+        if not isinstance(parsed, dict):
+            fail(f"Knowledge asset must contain a JSON object: {asset}")
+        checked.add(asset.resolve())
+
+    manifest = json.loads((knowledge_dir / "knowledge_manifest.json").read_text(encoding="utf-8"))
+    catalog = json.loads((knowledge_dir / "core_knowledge_catalog.json").read_text(encoding="utf-8"))
+    if not isinstance(manifest.get("categories"), list):
+        fail("Knowledge manifest must contain a categories array.")
+    if not isinstance(catalog.get("modules"), list):
+        fail("Knowledge catalogue must contain a modules array.")
+    print(f"Android project structure valid; checked {len(checked)} JSON files including bundled Knowledge assets.")
 
 def main() -> None:
     parser = argparse.ArgumentParser()
