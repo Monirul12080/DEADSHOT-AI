@@ -267,6 +267,7 @@ private fun SecurityScreen(
     val modelStatus = when {
         localModel.isModelLoaded -> "QWEN 3.5 READY · OFFLINE"
         localModel.isQwen35Downloaded -> "QWEN MODEL VERIFIED · NOT IN RAM"
+        localEngineState::class.simpleName == "Error" -> "QWEN ENGINE ERROR"
         else -> "QWEN 3.5 NOT DOWNLOADED"
     }
 
