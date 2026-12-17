@@ -30,21 +30,51 @@ fun DeadshotOrb(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val listening = state == "LISTENING"
+    val thinking = state == "THINKING"
+    val speaking = state == "SPEAKING"
     val motion = rememberInfiniteTransition(label = "deadshot-orb-motion")
     val rotation by motion.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (compact) 18000 else 12500, easing = LinearEasing),
+            animation = tween(
+                durationMillis = when {
+                    compact -> 18000
+                    thinking -> 5500
+                    listening -> 8500
+                    speaking -> 7200
+                    else -> 12500
+                },
+                easing = LinearEasing
+            ),
             repeatMode = RepeatMode.Restart
         ),
         label = "orb-rotation"
     )
     val pulse by motion.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.04f,
+        initialValue = when {
+            listening -> 0.88f
+            thinking -> 0.93f
+            speaking -> 0.91f
+            else -> 0.94f
+        },
+        targetValue = when {
+            listening -> 1.12f
+            thinking -> 1.08f
+            speaking -> 1.10f
+            else -> 1.04f
+        },
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (state == "THINKING") 900 else 1900, easing = LinearEasing),
+            animation = tween(
+                durationMillis = when {
+                    listening -> 1250
+                    thinking -> 620
+                    speaking -> 760
+                    else -> 1900
+                },
+                easing = LinearEasing
+            ),
             repeatMode = RepeatMode.Reverse
         ),
         label = "orb-pulse"
@@ -55,7 +85,12 @@ fun DeadshotOrb(
         val radius = size.minDimension * 0.43f
         val red = Color(0xFFD12C45)
         val silver = Color(0xFFD8DEE8)
-        val haloAlpha = if (state == "THINKING") 0.48f else 0.32f
+        val haloAlpha = when {
+            thinking -> 0.62f
+            listening -> 0.52f
+            speaking -> 0.58f
+            else -> 0.32f
+        }
 
         drawCircle(
             brush = Brush.radialGradient(
@@ -67,7 +102,7 @@ fun DeadshotOrb(
             center = center
         )
         drawCircle(
-            color = red.copy(alpha = 0.38f),
+            color = red.copy(alpha = if (listening || thinking || speaking) 0.58f else 0.38f),
             radius = radius * pulse,
             center = center,
             style = Stroke(width = 1.3.dp.toPx())
