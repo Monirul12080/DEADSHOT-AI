@@ -165,7 +165,7 @@ class BundledModelAssets(context: Context) {
             temporary.delete()
             throw IOException("Could not atomically install the verified model asset.")
         }
-        destination
+        return destination
     }
 
     private fun readManifest(): JSONObject? = runCatching {
