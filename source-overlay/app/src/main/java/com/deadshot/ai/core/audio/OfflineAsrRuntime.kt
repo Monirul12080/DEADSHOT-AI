@@ -46,7 +46,9 @@ class OfflineAsrRuntime(context: Context) {
     )
 
     val isInstalled: Boolean
-        get() = verifiedMarker.isFile && assets.all { spec ->
+        get() = verifiedMarker.isFile &&
+            runCatching { verifiedMarker.readText(Charsets.UTF_8) == MODEL_REVISION }.getOrDefault(false) &&
+            assets.all { spec ->
             val file = File(modelDirectory, spec.name)
             file.isFile && file.length() == spec.size
         }
@@ -59,6 +61,7 @@ class OfflineAsrRuntime(context: Context) {
         require(StatFs(modelDirectory.absolutePath).availableBytes >= totalBytes + MINIMUM_FREE_SPACE_BYTES) {
             "Not enough storage for offline speech recognition. Keep at least 512 MB free."
         }
+        verifiedMarker.delete()
         assets.forEach { downloadVerified(it) }
         verifiedMarker.writeText(MODEL_REVISION, Charsets.UTF_8)
         require(isInstalled) { "Offline ASR files were downloaded but the model pack is incomplete." }
@@ -259,7 +262,7 @@ class OfflineAsrRuntime(context: Context) {
     companion object {
         private const val MODEL_REVISION = "65176e2deb88badc814a94058666cadccc29b61c"
         private const val MODEL_BASE_URL =
-            "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/$MODEL_REVISION"
+            "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/65176e2deb88badc814a94058666cadccc29b61c"
         private const val SAMPLE_RATE = 16_000
         private const val FRAME_SAMPLES = 320
         private const val MAX_RECORD_SECONDS = 15
