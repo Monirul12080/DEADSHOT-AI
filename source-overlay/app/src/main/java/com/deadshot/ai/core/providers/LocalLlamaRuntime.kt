@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.providers
 
+import android.app.ActivityManager
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -111,6 +112,19 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     suspend fun loadSelectedModel() = withContext(Dispatchers.IO) {
         val model = selectedModel ?: throw IllegalStateException("Choose a GGUF file before loading a local model.")
+
+        // Disk size is only a rough proxy for runtime memory. Require a conservative
+        // amount of free RAM before native allocation to reduce OOM risk on 6 GB phones.
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
+        val estimatedRequiredRam = maxOf(
+            MINIMUM_AVAILABLE_RAM_BYTES,
+            model.length() + model.length() / 4L + MODEL_LOAD_HEADROOM_BYTES
+        )
+        require(memoryInfo.availMem >= estimatedRequiredRam) {
+            "Not enough free RAM to load this GGUF safely. Close other apps or choose a smaller quantized model."
+        }
+
         val initialized = withTimeout(90_000L) {
             engine.state.first {
                 it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error
@@ -154,6 +168,8 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MAX_MODEL_BYTES = 1_500L * 1024L * 1024L
         private const val MINIMUM_FREE_SPACE_BYTES = 1_000L * 1024L * 1024L
         private const val MINIMUM_USABLE_MODEL_BYTES = 128L * 1024L * 1024L
+        private const val MINIMUM_AVAILABLE_RAM_BYTES = 1_500L * 1024L * 1024L
+        private const val MODEL_LOAD_HEADROOM_BYTES = 512L * 1024L * 1024L
         private const val MAX_PROMPT_CHARACTERS = 6_000
         private const val DEFAULT_OUTPUT_TOKENS = 256
         private const val GENERATION_TIMEOUT_MS = 180_000L
