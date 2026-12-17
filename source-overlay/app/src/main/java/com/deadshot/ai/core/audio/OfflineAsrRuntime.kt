@@ -72,7 +72,7 @@ class OfflineAsrRuntime(context: Context) {
         val existing = partial.length()
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL("$MODEL_BASE_URL/\${spec.name}").openConnection() as HttpURLConnection).apply {
+            connection = (URL("$MODEL_BASE_URL/${spec.name}").openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 20_000
                 readTimeout = 45_000
@@ -83,7 +83,7 @@ class OfflineAsrRuntime(context: Context) {
             }
             val code = connection.responseCode
             require(code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL) {
-                "ASR model server returned HTTP $code for \${spec.name}."
+                "ASR model server returned HTTP $code for ${spec.name}."
             }
             val append = existing > 0L && code == HttpURLConnection.HTTP_PARTIAL
             if (existing > 0L && !append) partial.delete()
@@ -104,18 +104,18 @@ class OfflineAsrRuntime(context: Context) {
                         val read = input.read(buffer)
                         if (read < 0) break
                         total += read
-                        require(total <= spec.size) { "ASR model \${spec.name} exceeded its pinned size." }
+                        require(total <= spec.size) { "ASR model ${spec.name} exceeded its pinned size." }
                         output.write(buffer, 0, read)
                     }
                     output.flush()
                 }
             }
-            require(partial.length() == spec.size) { "ASR model \${spec.name} is incomplete. Retry to resume the download." }
+            require(partial.length() == spec.size) { "ASR model ${spec.name} is incomplete. Retry to resume the download." }
             require(sha256(partial).equals(spec.sha256, ignoreCase = true)) {
-                "ASR model \${spec.name} failed SHA-256 verification."
+                "ASR model ${spec.name} failed SHA-256 verification."
             }
-            if (destination.exists() && !destination.delete()) throw IOException("Could not replace \${spec.name}.")
-            if (!partial.renameTo(destination)) throw IOException("Could not install verified ASR model \${spec.name}.")
+            if (destination.exists() && !destination.delete()) throw IOException("Could not replace ${spec.name}.")
+            if (!partial.renameTo(destination)) throw IOException("Could not install verified ASR model ${spec.name}.")
         } finally {
             connection?.disconnect()
         }
