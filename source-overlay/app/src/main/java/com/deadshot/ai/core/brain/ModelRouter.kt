@@ -16,15 +16,25 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
         providers = next.toList()
     }
 
-    fun route(request: ModelRequest): ModelRouteResult {
+    /**
+     * Returns every provider permitted to process this request, in preference order.
+     * Local is registered first by the runtime and remains the primary provider.
+     * Fallback never widens the request's data-sensitivity permissions.
+     */
+    fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
-        val eligible = snapshot.firstOrNull { provider ->
+        return snapshot.filter { provider ->
             provider.isReady && when (request.sensitivity) {
                 DataSensitivity.PUBLIC -> true
                 DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
                 DataSensitivity.CONFIDENTIAL -> provider.isLocal
             }
         }
+    }
+
+    fun route(request: ModelRequest): ModelRouteResult {
+        val snapshot = providers
+        val eligible = candidates(request).firstOrNull()
         return eligible?.let { ModelRouteResult.Available(it) }
             ?: ModelRouteResult.Unavailable(
                 when {
@@ -41,4 +51,8 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
     fun configuredProviderIds(): List<String> = providers.map { it.id }
 
     fun hasReadyProvider(): Boolean = providers.any { it.isReady }
+
+    fun hasReadyLocalProvider(): Boolean = providers.any { it.isLocal && it.isReady }
+
+    fun hasReadyOnlineProvider(): Boolean = providers.any { !it.isLocal && it.isReady }
 }

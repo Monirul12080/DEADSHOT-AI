@@ -15,11 +15,8 @@
 #endif
 
 #ifndef LOG_MIN_LEVEL
-#if defined(NDEBUG)
-#define LOG_MIN_LEVEL ANDROID_LOG_INFO
-#else
-#define LOG_MIN_LEVEL ANDROID_LOG_VERBOSE
-#endif
+// Avoid writing token text or prompt-adjacent debug details to normal device logs.
+#define LOG_MIN_LEVEL ANDROID_LOG_WARN
 #endif
 
 static inline int ai_should_log(int prio) {

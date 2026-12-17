@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.skills.SkillRegistry
+import kotlinx.coroutines.CancellationException
 
 /** Shared composition root for chat, skills and task orchestration. */
 class DeadshotBrain(
@@ -14,29 +15,51 @@ class DeadshotBrain(
         return BrainHealth(
             registeredSkills = skillRegistry.all().size,
             configuredModelProviders = ids,
-            canGenerateModelResponses = modelRouter.hasReadyProvider()
+            canGenerateModelResponses = modelRouter.hasReadyProvider(),
+            localModelReady = modelRouter.hasReadyLocalProvider(),
+            optionalOnlineModelReady = modelRouter.hasReadyOnlineProvider()
         )
     }
 
-    /** Every model call passes through privacy routing; confidential data is local-only. */
+    /**
+     * Tries eligible providers in preference order. Fallback may use only providers already
+     * permitted by the request's sensitivity policy.
+     */
     suspend fun generate(request: ModelRequest): Result<ModelResponse> {
-        return when (val route = modelRouter.route(request)) {
-            is ModelRouteResult.Unavailable -> Result.failure(IllegalStateException(route.reason))
-            is ModelRouteResult.Available -> {
-                route.provider.generate(request).mapCatching { response ->
-                    require(response.text.isNotBlank()) { "The model returned an empty response." }
-                    require(response.providerId == route.provider.id) {
-                        "The model provider returned an unexpected provider identity."
-                    }
-                    response
+        val candidates = modelRouter.candidates(request)
+        if (candidates.isEmpty()) {
+            val unavailable = modelRouter.route(request) as? ModelRouteResult.Unavailable
+            return Result.failure(IllegalStateException(
+                unavailable?.reason ?: "No provider is permitted to process this request."
+            ))
+        }
+
+        var lastFailure: Exception? = null
+        for (provider in candidates) {
+            try {
+                val response = provider.generate(request).getOrThrow()
+                require(response.text.isNotBlank()) { "The model returned an empty response." }
+                require(response.providerId == provider.id) {
+                    "The model provider returned an unexpected provider identity."
                 }
+                return Result.success(response)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                lastFailure = error
             }
         }
+        return Result.failure(IllegalStateException(
+            "All eligible AI providers failed: ${candidates.joinToString { it.id }}.",
+            lastFailure
+        ))
     }
 }
 
 data class BrainHealth(
     val registeredSkills: Int,
     val configuredModelProviders: List<String>,
-    val canGenerateModelResponses: Boolean
+    val canGenerateModelResponses: Boolean,
+    val localModelReady: Boolean,
+    val optionalOnlineModelReady: Boolean
 )

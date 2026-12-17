@@ -4,6 +4,7 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -26,8 +27,11 @@ class GeminiInteractionsProvider(
     override val supportsPersonalData: Boolean
         get() = allowPersonalData()
 
+    override val isReady: Boolean
+        get() = runCatching { !apiKey().isNullOrBlank() }.getOrDefault(false)
+
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> = withContext(Dispatchers.IO) {
-        runCatching {
+        val result = runCatching {
             require(request.sensitivity != DataSensitivity.CONFIDENTIAL) {
                 "Confidential data is never sent to an online provider."
             }
@@ -83,6 +87,10 @@ class GeminiInteractionsProvider(
                 connection.disconnect()
             }
         }
+        result.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+        }
+        result
     }
 
     private companion object {

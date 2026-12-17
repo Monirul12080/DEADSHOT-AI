@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class ModelRouterIntegrationTest {
 
@@ -83,6 +84,43 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun brainPrefersLocalProviderWhenBothAreReady() = runBlocking {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("cloud", supportsPersonalData = false)
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
+
+        val response = brain.generate(ModelRequest("public request", DataSensitivity.PUBLIC)).getOrThrow()
+
+        assertEquals("local", response.providerId)
+    }
+
+    @Test
+    fun brainFallsBackToOnlineProviderOnlyAfterLocalFailureForPublicData() = runBlocking {
+        val local = StubProvider(
+            "local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed"
+        )
+        val cloud = StubProvider("cloud", supportsPersonalData = false)
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
+
+        val response = brain.generate(ModelRequest("public request", DataSensitivity.PUBLIC)).getOrThrow()
+
+        assertEquals("cloud", response.providerId)
+    }
+
+    @Test
+    fun brainDoesNotWidenPersonalDataPermissionDuringFallback() = runBlocking {
+        val local = StubProvider(
+            "local", supportsPersonalData = true, isLocal = true, isReady = false
+        )
+        val cloud = StubProvider("cloud", supportsPersonalData = false)
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
+
+        val result = brain.generate(ModelRequest("personal request", DataSensitivity.PERSONAL))
+
+        assertTrue(result.isFailure)
+    }
+
+    @Test
     fun duplicateProviderIdsAreRejected() {
         val router = ModelRouter()
         val first = StubProvider("duplicate", supportsPersonalData = false)
@@ -100,9 +138,11 @@ class ModelRouterIntegrationTest {
         override val id: String,
         override val supportsPersonalData: Boolean,
         override val isLocal: Boolean = false,
-        override val isReady: Boolean = true
+        override val isReady: Boolean = true,
+        private val failureMessage: String? = null
     ) : ModelProvider {
         override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
-            Result.success(ModelResponse("stub response", id))
+            failureMessage?.let { Result.failure(IllegalStateException(it)) }
+                ?: Result.success(ModelResponse("stub response", id))
     }
 }
