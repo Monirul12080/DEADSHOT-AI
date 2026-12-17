@@ -2,6 +2,7 @@
 #include <jni.h>
 #include <iomanip>
 #include <cmath>
+#include <exception>
 #include <string>
 #include <unistd.h>
 #include <sampling.h>
@@ -290,8 +291,17 @@ static std::string chat_add_and_format(const std::string &role, const std::strin
     common_chat_msg new_msg;
     new_msg.role = role;
     new_msg.content = content;
-    auto formatted = common_chat_format_single(
-            g_chat_templates.get(), chat_msgs, new_msg, role == ROLE_USER, /* use_jinja */ false);
+    // Respect the model's embedded Jinja chat template (required by newer instruction models).
+    // Fall back to the legacy formatter if a third-party template cannot be evaluated.
+    std::string formatted;
+    try {
+        formatted = common_chat_format_single(
+                g_chat_templates.get(), chat_msgs, new_msg, role == ROLE_USER, /* use_jinja */ true);
+    } catch (const std::exception & error) {
+        LOGw("%s: Jinja chat formatting failed (%s); using legacy formatter.", __func__, error.what());
+        formatted = common_chat_format_single(
+                g_chat_templates.get(), chat_msgs, new_msg, role == ROLE_USER, /* use_jinja */ false);
+    }
     chat_msgs.push_back(new_msg);
     LOGi("%s: Added %s message (%zu chars)", __func__, role.c_str(), content.size());
     return formatted;

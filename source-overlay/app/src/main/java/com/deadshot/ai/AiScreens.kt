@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,7 +55,9 @@ import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.deadshot.ai.core.providers.RecommendedLocalModel
 import com.arm.aichat.InferenceEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -355,6 +358,7 @@ private fun LocalModelPanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val engineState by runtime.state.collectAsState()
+    val transfer by runtime.downloadProgress.collectAsState()
     val selected = runtime.selectedModel
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -403,7 +407,7 @@ private fun LocalModelPanel(
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(engineLabel, color = if (engineState is InferenceEngine.State.ModelReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Selected model: ${selected?.name ?: "none"}", color = AiText, fontSize = 12.sp)
+                Text("Selected model: ${selected?.let { runtime.selectedModelDisplayName } ?: "none"}", color = AiText, fontSize = 12.sp)
                 if (selected != null) {
                     Text("File size: ${selected.length() / (1024L * 1024L)} MB", color = AiMuted, fontSize = 11.sp)
                 }
@@ -412,6 +416,50 @@ private fun LocalModelPanel(
                     enabled = !busy && engineState !is InferenceEngine.State.LoadingModel && engineState !is InferenceEngine.State.Generating,
                     onClick = { picker.launch(arrayOf("*/*")) }
                 ) { Text("IMPORT GGUF FILE") }
+                Text("RECOMMENDED ON-DEVICE MODEL", color = AiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("${RecommendedLocalModel.NAME} · approximately 563 MB · ${RecommendedLocalModel.LICENSE}", color = AiText, fontSize = 12.sp)
+                Text("Published by ${RecommendedLocalModel.SOURCE}. Download once; chat runs offline after the model is loaded. Model weights stay in private app storage; the APK remains small.", color = AiMuted, fontSize = 11.sp)
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && !transfer.isDownloading &&
+                        engineState !is InferenceEngine.State.ModelReady &&
+                        engineState !is InferenceEngine.State.LoadingModel &&
+                        engineState !is InferenceEngine.State.Generating,
+                    onClick = {
+                        scope.launch {
+                            onBusyChange(true)
+                            onStatusChange("Downloading and verifying ${RecommendedLocalModel.NAME}…")
+                            try {
+                                runtime.downloadRecommendedModel()
+                                onStatusChange("${RecommendedLocalModel.NAME} downloaded and SHA-256 verified. Tap LOAD LOCAL MODEL to start offline AI.")
+                            } catch (cancelled: CancellationException) {
+                                onStatusChange("Download paused. Saved bytes can be resumed next time.")
+                                throw cancelled
+                            } catch (error: Exception) {
+                                onStatusChange("Model download failed: ${error.message ?: "check internet and retry; partial downloads can resume"}")
+                            } finally {
+                                onBusyChange(false)
+                            }
+                        }
+                    }
+                ) { Text(if (transfer.downloadedBytes > 0L && !transfer.isDownloading) "RESUME / DOWNLOAD RECOMMENDED MODEL" else "DOWNLOAD RECOMMENDED MODEL") }
+                if (transfer.isDownloading) {
+                    if (transfer.totalBytes != null) {
+                        LinearProgressIndicator(
+                            progress = transfer.percent / 100f,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    Text(
+                        if (transfer.totalBytes != null) "${transfer.percent}% · ${transfer.downloadedBytes / (1024L * 1024L)} / ${transfer.totalBytes / (1024L * 1024L)} MB"
+                        else "${transfer.downloadedBytes / (1024L * 1024L)} MB downloaded",
+                        color = AiMuted,
+                        fontSize = 10.sp
+                    )
+                }
+                if (transfer.message.isNotBlank()) Text(transfer.message, color = AiMuted, fontSize = 10.sp)
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy && selected != null &&
@@ -450,7 +498,7 @@ private fun LocalModelPanel(
             }
         }
         Text(
-            "Storage safety: imports are limited to 1.5 GB and the app keeps at least 1 GB free. " +
+            "Storage safety: imports and downloads are limited to 1.5 GB and the app keeps at least 1 GB free. " +
                 "Use a small Q4 GGUF model; larger models may exceed this phone's available RAM. " +
                 "The model stays in app-private storage and is never bundled into the APK.",
             color = AiMuted,
