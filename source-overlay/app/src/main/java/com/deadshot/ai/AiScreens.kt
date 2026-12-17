@@ -231,7 +231,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
                     lines += ChatLine(nextId++, true, prompt)
                     busy = true
                     scope.launch {
-                        val result = runCatching {
+                        val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatching {
                             val relevantMemory = if (sensitivity == DataSensitivity.PERSONAL) {
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
@@ -252,17 +252,17 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit) {
                                 $prompt
                                 """.trimIndent()
                             }
-                            brain.generate(ModelRequest(contextualPrompt, sensitivity))
+                            brain.generate(ModelRequest(contextualPrompt, sensitivity)).getOrThrow()
                         }
 
                         result.fold(
                             onSuccess = { response ->
-                                lines += ChatLine(nextId++, false, response.getOrThrow().text)
+                                lines += ChatLine(nextId++, false, response.text)
                                 if (rememberExchange) {
                                     runCatching {
                                         withContext(Dispatchers.IO) {
                                             memoryStore.saveBounded(
-                                                text = "User: $prompt\nAssistant: ${response.getOrThrow().text}",
+                                                text = "User: $prompt\nAssistant: ${response.text}",
                                                 category = "chat_exchange"
                                             )
                                         }
