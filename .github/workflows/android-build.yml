@@ -127,6 +127,21 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" validate \
             --project-root "$PWD"
 
+      - name: Upload source snapshot for Brain integration audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: DEADSHOT-AI-source-audit-${{ github.run_number }}
+          path: |
+            ${{ steps.prepare.outputs.project_root }}/app/src/
+            ${{ steps.prepare.outputs.project_root }}/app/build.gradle.kts
+            ${{ steps.prepare.outputs.project_root }}/build.gradle.kts
+            ${{ steps.prepare.outputs.project_root }}/settings.gradle.kts
+            ${{ steps.prepare.outputs.project_root }}/gradle.properties
+            ${{ steps.prepare.outputs.project_root }}/gradle/wrapper/gradle-wrapper.properties
+            ${{ steps.prepare.outputs.project_root }}/README.md
+          if-no-files-found: warn
+          retention-days: 1
+
       - name: Run unit tests and assemble debug APK
         shell: bash
         working-directory: ${{ steps.prepare.outputs.project_root }}
