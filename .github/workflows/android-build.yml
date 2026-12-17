@@ -32,6 +32,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
 
       - name: Prepare incoming files and locate Android project
         id: prepare
@@ -178,9 +180,8 @@ jobs:
               echo "::error::Gradle is unavailable and the source archive has no complete Gradle Wrapper."
               exit 1
             fi
-            WRAPPER_VERSION="$(sed -n 's/^distributionUrl=.*gradle-\\([0-9.]*\\)-.*$/\\1/p' gradle/wrapper/gradle-wrapper.properties | head -n1)"
-            if [ -z "$WRAPPER_VERSION" ]; then WRAPPER_VERSION="8.11.1"; fi
-            gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin
+            # AGP 9.3.0 requires Gradle 9.5.0; keep wrapper generation aligned.
+            gradle wrapper --gradle-version "9.5.0" --distribution-type bin
           fi
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
