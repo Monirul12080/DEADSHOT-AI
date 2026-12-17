@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.domain.ActionRisk
 
 enum class TaskStatus { QUEUED, NEEDS_APPROVAL, RUNNING, SUCCEEDED, FAILED, BLOCKED }
 
@@ -25,7 +26,21 @@ data class ModelRequest(
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
 )
 
-data class ModelResponse(val text: String, val providerId: String)
+data class PendingSkillApproval(
+    val id: String,
+    val skillId: String,
+    val skillName: String,
+    val instruction: String,
+    val actionKind: ActionKind,
+    val risk: ActionRisk,
+    val reason: String
+)
+
+data class ModelResponse(
+    val text: String,
+    val providerId: String,
+    val pendingApprovals: List<PendingSkillApproval> = emptyList()
+)
 
 sealed class ModelRouteResult {
     data class Available(val provider: ModelProvider) : ModelRouteResult()
