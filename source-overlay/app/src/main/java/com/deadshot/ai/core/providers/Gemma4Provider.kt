@@ -18,9 +18,15 @@ class Gemma4Provider(
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         return try {
             require(isReady) { "Download and load Gemma 4 E2B before using local AI." }
-            val answer = runtime.generate(request.prompt)
-            require(answer.isNotBlank()) { "Gemma 4 returned an empty response." }
-            Result.success(ModelResponse(answer, id))
+            val generation = runtime.generate(request.prompt)
+            require(generation.text.isNotBlank()) { "Gemma 4 returned an empty response." }
+            Result.success(
+                ModelResponse(
+                    text = generation.text,
+                    providerId = id,
+                    pendingApprovals = generation.pendingApprovals
+                )
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
