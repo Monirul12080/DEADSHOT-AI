@@ -1,5 +1,6 @@
 package com.deadshot.ai
 
+import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
@@ -121,6 +122,20 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun failedLocalConfidentialRequestNeverFallsBackToCloud() = runBlocking {
+        val local = StubProvider(
+            "local", supportsPersonalData = true, isLocal = true, failureMessage = "local inference failed"
+        )
+        val cloud = StubProvider("cloud", supportsPersonalData = true)
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
+
+        val result = brain.generate(ModelRequest("confidential request", DataSensitivity.CONFIDENTIAL))
+
+        assertTrue(result.isFailure)
+        assertEquals(0, cloud.generateCalls)
+    }
+
+    @Test
     fun duplicateProviderIdsAreRejected() {
         val router = ModelRouter()
         val first = StubProvider("duplicate", supportsPersonalData = false)
@@ -141,8 +156,13 @@ class ModelRouterIntegrationTest {
         override val isReady: Boolean = true,
         private val failureMessage: String? = null
     ) : ModelProvider {
-        override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
-            failureMessage?.let { Result.failure(IllegalStateException(it)) }
+        var generateCalls: Int = 0
+            private set
+
+        override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
+            generateCalls += 1
+            return failureMessage?.let { Result.failure(IllegalStateException(it)) }
                 ?: Result.success(ModelResponse("stub response", id))
+        }
     }
 }
