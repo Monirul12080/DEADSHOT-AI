@@ -341,8 +341,8 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val DOWNLOAD_BUFFER_BYTES = 128 * 1024
         private const val HASH_BUFFER_BYTES = 256 * 1024
         private const val QWEN35_DISPLAY_NAME = "Qwen3.5-2B Q4_K_M"
-        private const val QWEN35_SHA256 = "9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d"
-        private const val QWEN35_MODEL_URL = "https://huggingface.co/gguf/Qwen3.5-2B-GGUF/resolve/19bb3a8fe3d2976d563e3c61e69c75e61806f2bc/qwen3.5-2b-Q4_K_M.gguf"
+        private const val QWEN35_SHA256 = "a8b50de00b780c0f3c16f07cb041a1ecd678b6e22fd8cde91e57fe4b5031523b"
+        private const val QWEN35_MODEL_URL = "https://huggingface.co/SoAIHQ/Qwen3.5-2B-GGUF/resolve/377fa65bb36aa83414de1ab3b40f6f15b0324cdc/Qwen3.5-2B-Q4_K_M.gguf"
 
         @Volatile
         private var instance: LocalLlamaRuntime? = null
