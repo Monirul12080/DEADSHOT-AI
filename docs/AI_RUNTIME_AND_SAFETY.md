@@ -1,56 +1,66 @@
 # DEADSHOT AI Runtime and Safety Contract
 
-## Selected Master Brain
+## Two-model design
 
-- Model: Qwen3.5-2B, Q4_K_M GGUF.
-- Runtime: the app's existing Android llama.cpp JNI engine; the pinned llama.cpp source revision already includes the Qwen3.5 `qwen35` architecture.
-- Model revision: `SoAIHQ/Qwen3.5-2B-GGUF@377fa65bb36aa83414de1ab3b40f6f15b0324cdc`.
-- Expected model SHA-256: `a8b50de00b780c0f3c16f07cb041a1ecd678b6e22fd8cde91e57fe4b5031523b`.
-- The approximately 1.31 GB Q4_K_M model is downloaded only after an owner action, stored in app-private storage, and verified before loading. It is intentionally not bundled in the APK.
-- The downloader preserves partial files for HTTP Range resume, rejects malformed GGUF files, verifies SHA-256, and keeps at least 1 GiB free.
-- The runtime starts with the CPU backend. GPU acceleration is not enabled until it has been independently validated on the target Mali-G52 GPU.
+### Qwen3.5-2B — Master Brain
+- Quantization: Q4_K_M GGUF.
+- Source: `SoAIHQ/Qwen3.5-2B-GGUF@377fa65bb36aa83414de1ab3b40f6f15b0324cdc`.
+- SHA-256: `a8b50de00b780c0f3c16f07cb041a1ecd678b6e22fd8cde91e57fe4b5031523b`.
+- License: Apache-2.0; the APK bundle includes the Apache 2.0 licence text and source attribution.
+- This is the only local provider registered as the primary Master Brain. It handles Bengali-first interaction and local reasoning.
+
+### LFM3-Omni-2B — Multimodal Specialist
+- Quantization: Q4_K_M GGUF plus its required `mmproj-LFM3-Omni-2B-Q4_K_M.gguf` projector.
+- Source revision: `LiquidAI/LFM3-Omni-2B-GGUF@d508b88f08a5b4286f2d2805a6a8d69a0ff44c72`.
+- Model SHA-256: `9f8d30e9d4fd7a9349d586e077988229b3ca0a0e4ad730897563d1eccc9893e2`.
+- Projector SHA-256: `0a746c0794782a16d4456b230c2a0b5888a2d94a6677211edbed7d7a4177a39a`.
+- The projector contains the model's vision/audio encoders and speech-generation pathway. It is bundled alongside the GGUF.
+- License: LFM Open License v1.0. The APK includes the original license. Redistribution must include the license and preserve notices. Commercial use is subject to the license's $10,000,000 annual-revenue threshold; legal use must be reviewed against the exact licence terms.
+- The model card lists English, Arabic, Chinese, French, German, Italian, Japanese, Korean, Portuguese, Spanish, Vietnamese, Thai, Indonesian, Hindi, Russian and Polish for text, and a separate speech-locale list. Bengali is not listed; use Qwen for Bengali-first tasks.
+
+## APK packaging and model storage
+
+- The CI model-bundler streams all three GGUF payloads to `app/src/main/assets/models`, checks pinned SHA-256 values and writes a manifest. GGUF entries are packaged without recompression.
+- Both model families and the LFM3 projector are contained in one APK build. The combined payload is approximately 2.7 GB before APK/native-code overhead; Android packaging, signing, direct sideload installation and Play distribution must be validated separately.
+- The source-audit artifact deliberately excludes the large `assets/models` payload to avoid creating a second multi-gigabyte archive.
+- The user selects which model to extract from the APK. Only that selected model is copied into app-private storage, and at least 1 GiB of free storage is preserved.
+- Only one large model is loaded at a time. Qwen remains the Master Brain; LFM3 is a secondary model and does not replace Qwen in chat routing.
+
+## Android inference and multimodal state
+
+- Qwen3.5 and LFM3 use the pinned llama.cpp JNI build on CPU as the baseline. The app's default native context is 2,048 tokens; the much larger context values in model cards are not enabled in this mobile build.
+- The Android native build now includes llama.cpp `libmtmd` with video decoding disabled. A JNI adapter initializes the LFM3 projector and accepts a single image or audio file (WAV/MP3/FLAC) as multimodal input, returning bounded text.
+- The current LFM3 Android bridge does not yet implement video-with-sound decoding, realtime/full-duplex speech, or conversion of generated LFM3 audio tokens into playable PCM/WAV. Chat speech output remains the installed Android TextToSpeech service; input recognition remains the selected Android speech-recognition service.
+- The LFM3 UI labels its current model load as a text-only smoke test until image/audio adapter tests on Android pass. It does not advertise unavailable video or speech synthesis.
+- GPU acceleration is disabled until a capability probe and stable benchmark demonstrate support on the target Mali-G52.
 
 ## Target-device safeguards
 
-The target device is an Android 11 Infinix HOT 11S with 6 GB RAM. Model loading must be treated as experimental until a physical-device test is completed.
+The target device is an Android 11 Infinix HOT 11S with 6 GB RAM, Helio G88 and Mali-G52 MC2. Full compatibility is not established without physical-device testing.
 
-- Never download or load the language model automatically.
-- Require a live free-RAM check before native allocation. Block loading when the conservative memory threshold is not met.
-- Keep the context and output budgets bounded for the mobile device; do not infer the runtime context from the model card's native maximum.
-- On allocation or inference failure, close native resources and return a recoverable error. Never retry in an OOM loop.
-- Observe memory pressure and thermal conditions before enabling larger context, extra threads, vision or audio sidecars.
-- Physical-device inference, memory-pressure and sustained-thermal testing remain mandatory before production readiness.
-
-## Speech model assets bundled with the APK
-
-The build workflow fetches pinned public model assets at build time and inserts them into `app/src/main/assets/tts`. The user does not need to download these small speech assets after installing an APK built by that workflow.
-
-- tiny-swara INT8: Bengali, two fixed voices (BF/BM), Apache-2.0 model metadata. The ONNX model SHA-256 is pinned in the asset bundler. Its text frontend depends on Bengali phonemization through eSpeak NG; the native Android phonemizer and ONNX inference adapter are not yet activated.
-- Mithi Tiny: Bengali and English among 11 supported languages, two fixed voices, Apache-2.0. The APK bundle contains its published weights and compressed ONNX browser-demo assets. The published ONNX folder is explicitly documented as browser-demo files; a native Android inference adapter is still required.
-- The signed APK asset manifest records each bundled file's size and SHA-256. `BundledTtsAssets` can materialize and verify an asset before a future native runtime uses it.
-- Asset presence is not treated as speech-engine readiness. Until the native adapters and device tests pass, chat voice output remains the Android TextToSpeech service and voice recognition remains the selected Android speech-recognition service. Their offline availability depends on the device's installed services.
-- Keep upstream licence files, model credits and source revisions with redistributed assets. eSpeak NG is a separate GPL-3.0 component and must be included with its corresponding source/compliance obligations if it is later linked into DEADSHOT.
+- No model downloads or loads automatically; the owner must select Extract and Load.
+- The runtime checks available RAM before native allocation; the UI estimates memory using both LFM3 GGUF and projector sizes.
+- If native load or generation fails, return a recoverable error and release the runtime. Never retry in an OOM loop.
+- Only one large model can be active at a time. LFM3 media operations are owner-triggered, bounded to 100 MB per input, and support image/audio only.
+- Do not infer GPU support, thermal stability, 32K context availability, or sustained generation speed from desktop/server benchmarks.
 
 ## Master Brain and skill execution
 
-- Qwen3.5-2B is the primary local provider and precedes the optional online provider in routing.
-- The Master Brain, backend SkillRegistry, orchestrator and approval boundary are separate components.
-- No new specialist skills are introduced in this foundation step. The existing read-only local knowledge lookup remains the only registered skill.
-- A text response from Qwen is not an executed action. No generated response can approve itself, call a device action, or bypass the owner-approval boundary.
-- Future skills must be added only after the owner supplies the skill scope; each skill needs a bounded input/output contract, explicit permission class, failure path, tests and rollback plan.
+- Qwen3.5 is first in model routing and is the only local provider allowed to mark the Master Brain as ready.
+- LFM3 is a multimodal specialist invoked only by the explicit media workflow; it does not become the Master Brain.
+- Skills remain backend-only in the central SkillRegistry. The only registered capability at this stage is the read-only local knowledge catalogue lookup.
+- No device action, file modification, messaging, payment, publishing or channel management is performed by an LLM response alone. Owner approval and an independently registered tool adapter are required.
+- Model weights are not being trained by adding skills. Any future fine-tuning is a separate training task and requires a suitable dataset, compute budget and evaluation.
 
-## Current readiness gates
+## Remaining release gates
 
-A passing CI build is necessary but not sufficient. Release checks still require:
+1. CI Kotlin and C++ compilation, unit tests, debug APK assembly and signing/ZIP verification on the exact current branch head.
+2. APK inspection confirming the three GGUF entries, two license files and manifest are present with expected sizes/checksums.
+3. Install the full multi-gigabyte APK on Android 11 / 6 GB Infinix HOT 11S and verify install success and storage usage.
+4. Qwen load/unload, Bengali and English prompt tests, response quality, context limits, repeated inference and OOM recovery.
+5. LFM3 load, image question answering, WAV/MP3/FLAC transcription/understanding, multimodal memory pressure and correct model cleanup.
+6. Separate implementation and tests for LFM3 speech generation and video-with-sound support before those capabilities are enabled in UI.
+7. Microphone permission grant/denial, selected Android ASR service offline behavior, and Android TTS playback tests.
+8. Thermal and foreground/background stress tests on the physical target phone.
 
-1. CI source validation, unit tests and APK assembly on the exact branch head.
-2. APK inspection proving that both TTS packs and their manifest are present.
-3. Installation and smoke tests on the exact Android 11 / 6 GB device.
-4. Qwen download, SHA verification, load/unload, Bengali/English prompts and bounded generation benchmark.
-5. Memory pressure, repeated generation, background/foreground and thermal tests.
-6. Native tiny-swara phonemizer/ONNX integration and Mithi native runtime integration tests before either is displayed as an active offline TTS engine.
-7. Microphone permission grant/denial, offline ASR availability and local/system TTS playback tests.
-
-## Scope of this foundation
-
-This step changes the local Master Brain foundation and bundles compact speech-model assets. It does not add the future specialist skill catalogue, train Qwen weights, or claim that Android voice features are fully offline today. Skill development begins only after the owner provides the requested skill list.
+Passing CI is not proof of target-phone compatibility. Do not remove the experimental labels until every relevant device test passes.
