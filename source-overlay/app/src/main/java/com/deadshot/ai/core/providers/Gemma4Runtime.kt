@@ -580,14 +580,14 @@ class Gemma4Runtime(
     }
 
     companion object {
-        const val MODEL_SIZE_BYTES = 2_588_147_712L
-        const val MODEL_SHA256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
+        const val MODEL_SIZE_BYTES = 2_481_831_936L
+        const val MODEL_SHA256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415"
         const val RECOMMENDED_TOTAL_RAM_BYTES = 8L * 1024L * 1024L * 1024L
         private const val GIB = 1024L * 1024L * 1024L
         private const val MINIMUM_AVAILABLE_RAM_TO_LOAD_BYTES = 2_200L * 1024L * 1024L
         private const val MINIMUM_FREE_SPACE_BYTES = 1L * 1024L * 1024L * 1024L
         private const val MODEL_FILE_NAME = "gemma-4-E2B-it.litertlm"
-        private const val MODEL_REVISION = "6e5c4f1e395deb959c494953478fa5cec4b8008f"
+        private const val MODEL_REVISION = "ee5aff3ceb300961612fa38b314dd4ff8dfabea0"
         private const val MODEL_REPOSITORY = "litert-community/gemma-4-E2B-it-litert-lm"
         private const val MODEL_DOWNLOAD_URL =
             "https://huggingface.co/" + MODEL_REPOSITORY + "/resolve/" + MODEL_REVISION + "/" + MODEL_FILE_NAME + "?download=true"
