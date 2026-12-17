@@ -20,6 +20,7 @@ TINY_REPO = "Xeven7/tiny-swara"
 TINY_REV = "9432a340c46249c8acae4ff4b062d46b9cbd1991"
 TINY_FILES = [
     "onnx/tiny-swara-int8.onnx",
+    "LICENSE",
     "config.json",
     "inventory.json",
     "lexicon.json",
@@ -96,15 +97,6 @@ def main() -> None:
         entry["source_revision"] = TINY_REV
         files.append(entry)
         total += entry["size_bytes"]
-
-    # Include the canonical Apache-2.0 text for the tiny-swara model metadata.
-    tiny_license = assets / "tiny-swara" / "APACHE-2.0.txt"
-    entry = fetch("https://www.apache.org/licenses/LICENSE-2.0.txt", tiny_license)
-    entry["path"] = tiny_license.relative_to(assets).as_posix()
-    entry["model"] = "tiny-swara"
-    entry["source_revision"] = TINY_REV
-    files.append(entry)
-    total += entry["size_bytes"]
 
     for relative in MITHI_ROOT_FILES:
         url = f"https://huggingface.co/{MITHI_REPO}/resolve/{MITHI_ROOT_REV}/{relative}"
