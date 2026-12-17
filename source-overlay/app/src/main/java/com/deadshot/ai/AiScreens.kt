@@ -64,8 +64,7 @@ import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
-import com.deadshot.ai.core.providers.Gemma4Runtime
-import com.deadshot.ai.core.providers.Gemma4Phase
+import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,8 +84,9 @@ private data class ChatLine(val id: Int, val isUser: Boolean, val text: String)
 fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt: String? = null) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
-    val gemmaRuntime = remember(context) { Gemma4Runtime.getInstance(context.applicationContext) }
-    val gemmaStatus by gemmaRuntime.status.collectAsState()
+    val qwenRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
+    val qwenEngineState by qwenRuntime.state.collectAsState()
+    val qwenEngineStateName = qwenEngineState::class.simpleName ?: "LOCAL ENGINE"
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
@@ -245,10 +245,10 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     val connected = brainHealth.canGenerateModelResponses
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "GEMMA 4 E2B READY · GEMINI OPTIONAL"
-        brainHealth.localModelReady -> "GEMMA 4 E2B READY · OFFLINE"
+            "QWEN 3.5-2B READY · GEMINI OPTIONAL"
+        brainHealth.localModelReady -> "QWEN 3.5-2B READY · OFFLINE"
         brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
-        else -> "GEMMA 4 E2B NOT LOADED · OPEN SECURITY"
+        else -> "QWEN 3.5-2B NOT LOADED · OPEN SECURITY"
     }
 
     LaunchedEffect(lines.size, busy) {
@@ -361,15 +361,14 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
             }
             Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
-            if (gemmaStatus.phase == Gemma4Phase.DOWNLOADING ||
-                gemmaStatus.phase == Gemma4Phase.INITIALIZING) {
-                Text(gemmaStatus.message, color = AiMuted, fontSize = 10.sp)
+            if (!qwenRuntime.isModelLoaded) {
+                Text("Qwen engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
             }
             if (!connected) {
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to download and load Gemma 4 E2B, or configure the optional online provider. The 2.59 GB model is never bundled in the APK.", color = AiMuted, fontSize = 12.sp)
+                        Text("Open Security to download and load Qwen3.5-2B (about 1.31 GB), or configure the optional online provider. The main language model is stored privately on the phone, not inside the APK.", color = AiMuted, fontSize = 12.sp)
                         Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
                     }
                 }
@@ -436,7 +435,8 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                                         scope.launch {
                                             busy = true
                                             val result = runCatching {
-                                                gemmaRuntime.resolvePendingSkillApproval(approval.id, ownerApproved = true)
+                                                pendingApprovals.removeAll { it.id == approval.id }
+                                                "No tool was executed: this Qwen foundation build has no registered action adapter yet."
                                             }
                                             lines += ChatLine(
                                                 nextId++,
@@ -458,7 +458,8 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                                     onClick = {
                                         scope.launch {
                                             val result = runCatching {
-                                                gemmaRuntime.resolvePendingSkillApproval(approval.id, ownerApproved = false)
+                                                pendingApprovals.removeAll { it.id == approval.id }
+                                                "Task request declined. No skill was executed."
                                             }
                                             lines += ChatLine(
                                                 nextId++,
@@ -595,13 +596,13 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
             Text(
-                "Voice input uses the Android speech-recognition service selected on this phone. Its offline support and audio privacy depend on that service; use the keyboard for confidential text unless you trust the provider.",
+                "Voice input currently uses the Android speech-recognition service selected on this phone; offline availability depends on that service. Bundled TTS assets do not make speech recognition offline.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
             )
             Text(
-                "Ready: ${if (brainHealth.localModelReady) "Gemma 4 E2B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
+                "Ready: ${if (brainHealth.localModelReady) "Qwen3.5-2B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
                     "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
                 color = AiMuted,
                 fontSize = 10.sp
