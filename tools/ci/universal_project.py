@@ -44,8 +44,15 @@ def safe_extract(archive: Path, destination: Path) -> None:
 def find_project(search_root: Path) -> Path | None:
     if is_project(search_root):
         return search_root
+    overlay_root = (search_root / "source-overlay").resolve()
     for settings in list(search_root.rglob("settings.gradle")) + list(search_root.rglob("settings.gradle.kts")):
         candidate = settings.parent
+        resolved_candidate = candidate.resolve()
+        # The tracked overlay is copied into the extracted project; it is not
+        # itself the source project. Do not mistake its Gradle settings overlay
+        # for the project root when the source ZIP is still to be extracted.
+        if resolved_candidate == overlay_root or overlay_root in resolved_candidate.parents:
+            continue
         if is_project(candidate):
             return candidate
     return None
