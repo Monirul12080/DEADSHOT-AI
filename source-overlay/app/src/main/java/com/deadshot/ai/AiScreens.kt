@@ -67,7 +67,6 @@ import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
-import com.deadshot.ai.core.models.BundledModelAssets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -808,7 +807,6 @@ fun ConversationHistoryScreen() {
 fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val runtime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
-    val bundledAssets = remember(context) { BundledModelAssets(context.applicationContext) }
     val engineState by runtime.state.collectAsState()
     val engineStateName = engineState::class.simpleName ?: "LOCAL ENGINE"
     val scope = rememberCoroutineScope()
@@ -824,40 +822,27 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     var operationMessage by remember { mutableStateOf("") }
 
     val selectedFile = remember(refresh) { runtime.selectedModel }
-    val selectedProjector = remember(refresh) { runtime.selectedProjector }
     val selectedId = remember(refresh) { runtime.selectedModelId }
     val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
-    val lfmInstalled = remember(refresh) { runtime.isLfm3OmniInstalled }
     val loaded = runtime.isModelLoaded
     val qwenLoaded = runtime.isQwen35Loaded
-    val lfmLoaded = runtime.isLfm3OmniLoaded
-    val qwenInfo = remember { bundledAssets.modelInfo("qwen35") }
-    val lfmInfo = remember { bundledAssets.modelInfo("lfm3_omni") }
-    val qwenBytes = qwenInfo?.let { info ->
-        val m = bundledAssets.models()
-        info.modelAsset.let { path ->
-            // Exact payload sizes are shown in the signed manifest's total only;
-            // each extracted file's actual size is displayed after installation.
-            if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
-        }
-    } ?: 0L
-    val qwenRequiredRam = maxOf(1_500L * 1024L * 1024L, qwenBytes + qwenBytes / 4L + 512L * 1024L * 1024L)
-    val lfmBytes = (if (lfmInstalled && selectedId == "lfm3_omni") selectedFile?.length() ?: 0L else 0L) +
-        (if (lfmInstalled && selectedId == "lfm3_omni") selectedProjector?.length() ?: 0L else 0L)
-    val lfmRequiredRam = maxOf(1_500L * 1024L * 1024L, lfmBytes + lfmBytes / 4L + 512L * 1024L * 1024L)
-    val hasBundledPack = bundledAssets.isBundled
+    val qwenBytes = if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
+    val qwenRequiredRam = maxOf(
+        1_500L * 1024L * 1024L,
+        qwenBytes + qwenBytes / 4L + 512L * 1024L * 1024L
+    )
 
-    fun installModel(id: String) {
+    fun downloadQwenModel() {
         scope.launch {
             busy = true
-            operationMessage = "Extracting and verifying " + (if (id == "qwen35") "Qwen3.5 Master Brain" else "LFM3-Omni model and projector") + " from the APK…"
-            val result = runCatching { runtime.installBundledModel(bundledAssets, id) }
+            operationMessage = "Downloading the pinned Qwen3.5-2B model. The download can resume after a network interruption; keep at least 1 GiB free."
+            val result = runCatching { runtime.downloadQwen35() }
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
-                    "Model asset(s) extracted and SHA-256 verified in app-private storage. No network download was used."
+                    "Qwen3.5 download completed. GGUF header and SHA-256 verified; model saved in app-private storage."
                 },
-                onFailure = { it.message ?: "Could not install the bundled model." }
+                onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
             )
             busy = false
         }
@@ -866,14 +851,11 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     fun loadModel() {
         scope.launch {
             busy = true
-            operationMessage = "Checking available RAM, then initializing the selected model…"
+            operationMessage = "Checking available RAM, then initializing Qwen3.5 on CPU…"
             val result = runCatching { runtime.loadSelectedModel() }
             operationMessage = result.fold(
-                onSuccess = {
-                    if (selectedId == "qwen35") "Qwen3.5 loaded. The Master Brain is ready for local text reasoning."
-                    else "LFM3-Omni language model loaded for a text-only smoke test. Image/audio/video and speech output remain unavailable until the native mtmd adapter is validated."
-                },
-                onFailure = { it.message ?: "The selected model could not be loaded." }
+                onSuccess = { "Qwen3.5 loaded. The Master Brain is ready for local text reasoning." },
+                onFailure = { it.message ?: "The local model could not be loaded." }
             )
             busy = false
             refresh++
@@ -887,7 +869,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("LOCAL MODEL CORE", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Qwen Master Brain + LFM3 Omni specialist · APK-bundled", color = AiMuted, fontSize = 10.sp)
+                Text("Qwen3.5-2B · single local Master Brain", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = onBack) { Text("BACK") }
         }
@@ -898,21 +880,28 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 Text(
                     when {
                         qwenLoaded -> "QWEN READY · OFFLINE"
-                        qwenInstalled -> "MODEL EXTRACTED · NOT IN RAM"
-                        else -> "MODEL BUNDLED IN APK"
+                        qwenInstalled -> "MODEL VERIFIED · NOT IN RAM"
+                        else -> "NOT INSTALLED · OWNER DOWNLOAD REQUIRED"
                     },
                     color = if (qwenLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Text("Q4_K_M · about 1.31 GB · text reasoning · Bengali-first interaction", color = AiMuted, fontSize = 11.sp)
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && hasBundledPack && !qwenInstalled,
-                    onClick = { installModel("qwen35") }
-                ) { Text(if (busy) "PLEASE WAIT…" else "EXTRACT QWEN FROM APK") }
+                Text(
+                    "Q4_K_M · about 1.31 GB · Bengali-first multilingual text reasoning. The weights are not embedded in the APK; download once from this screen.",
+                    color = AiMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
+                if (!qwenInstalled) {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = { downloadQwenModel() }
+                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD QWEN3.5-2B") }
+                }
                 if (qwenInstalled && selectedId == "qwen35") {
-                    Text("Installed file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
+                    Text("Verified model file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
                 }
                 if (qwenInstalled && !qwenLoaded && selectedId == "qwen35") {
                     Button(
@@ -921,7 +910,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         onClick = { loadModel() }
                     ) { Text("LOAD QWEN MASTER BRAIN") }
                     if (availableRamBytes < qwenRequiredRam) {
-                        Text("Not enough free RAM for the safe load estimate. Close other apps and retry.", color = Color(0xFFFFC66D), fontSize = 10.sp)
+                        Text("Not enough free RAM for the conservative load estimate. Close other apps and retry.", color = Color(0xFFFFC66D), fontSize = 10.sp)
                     }
                 }
                 if (qwenLoaded) {
@@ -932,44 +921,24 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("LFM3-OMNI-2B · MULTIMODAL SPECIALIST", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("OFFLINE VOICE FOUNDATION", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    when {
-                        lfmLoaded -> "LFM3 TEXT SMOKE TEST LOADED"
-                        lfmInstalled -> "MODEL + PROJECTOR EXTRACTED"
-                        else -> "MODEL + PROJECTOR BUNDLED IN APK"
+                    if (runtime.ttsAssets.isBundled) {
+                        val sizeMb = runtime.ttsAssets.bundledSizeBytes() / (1024L * 1024L)
+                        "tiny-swara and Mithi Tiny assets are bundled in the APK ($sizeMb MB). Their native Android phonemizer/inference adapters are not yet active, so they are not presented as working offline voices."
+                    } else {
+                        "Bengali TTS model assets are not present in this APK."
                     },
-                    color = if (lfmInstalled) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text("Q4_K_M · about 1.1 GB model + 292 MB projector · image/audio/video and speech output architecture", color = AiMuted, fontSize = 11.sp)
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && hasBundledPack && !lfmInstalled,
-                    onClick = { installModel("lfm3_omni") }
-                ) { Text("EXTRACT LFM3 MODEL + PROJECTOR") }
-                if (lfmInstalled && selectedId == "lfm3_omni") {
-                    Text("Model: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) +
-                        " MB · Projector: " + (selectedProjector?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
-                }
-                if (lfmInstalled && !lfmLoaded && selectedId == "lfm3_omni") {
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy && availableRamBytes >= lfmRequiredRam,
-                        onClick = { loadModel() }
-                    ) { Text("LOAD LFM3 · EXPERIMENTAL MEDIA TEST") }
-                    if (availableRamBytes < lfmRequiredRam) {
-                        Text("Not enough free RAM for the safe model-plus-projector estimate. Close other apps and retry.", color = Color(0xFFFFC66D), fontSize = 10.sp)
-                    }
-                }
-                Text(
-                    "Important: the APK contains the multimodal projector, but the Android mtmd media adapter and speech-output bridge are not yet validated. Until they pass tests, this is only a text-only load test—not working Omni voice or vision.",
-                    color = Color(0xFFFFC66D),
-                    fontSize = 10.sp,
+                    color = AiMuted,
+                    fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                Text("Language note: Bengali is not listed in the published LFM3 text/speech language lists. Keep Qwen3.5 as the Bengali-first Master Brain.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
+                Text(
+                    "Offline speech recognition is a separate ASR component and is still being integrated. Until it passes tests, voice input uses the Android speech-recognition service selected on the phone.",
+                    color = Color(0xFFFFC66D),
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp
+                )
             }
         }
 
@@ -982,25 +951,24 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         busy = true
                         val result = runCatching { runtime.unloadModel() }
                         operationMessage = result.fold(
-                            onSuccess = { "Selected local model unloaded from RAM. Verified files remain in app-private storage." },
-                            onFailure = { it.message ?: "Could not unload the selected model." }
+                            onSuccess = { "Qwen unloaded from RAM. The verified model file remains in app-private storage." },
+                            onFailure = { it.message ?: "Could not unload the local model." }
                         )
                         busy = false
                         refresh++
                     }
                 }
-            ) { Text("UNLOAD ACTIVE MODEL FROM RAM") }
+            ) { Text("UNLOAD MASTER BRAIN FROM RAM") }
         }
 
         Text("Device RAM: %.2f GB".format(totalRamGb) + " · currently available: " + (availableRamBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
-        Text("The APK embeds approximately 2.7 GB of model files. First use extracts only the selected model and keeps at least 1 GiB free. Only one large model is loaded at a time.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
+        Text("The APK keeps large GGUF weights out of the installer. Qwen is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
-        if (operationMessage.isNotBlank()) {
-            Text(operationMessage, color = AiMuted, fontSize = 10.sp)
-        }
+        if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
         Text("Engine: $engineStateName", color = AiMuted, fontSize = 9.sp)
     }
 }
+
 @Composable
 fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var apiKey by remember { mutableStateOf("") }
