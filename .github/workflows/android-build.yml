@@ -37,22 +37,6 @@ jobs:
         with:
           gradle-version: '9.5.0'
 
-      - name: Reclaim disk space for the multi-gigabyte APK build
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo 'Disk space before cleanup:'
-          df -h /
-          # Keep Java, Python, Node and the Android SDK/NDK. Remove runner tools not used by this build.
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost
-          sudo rm -rf /opt/hostedtoolcache/CodeQL /usr/local/share/chromium /usr/local/share/powershell
-          sudo rm -rf /usr/local/lib/android/sdk/system-images /usr/local/lib/android/sdk/emulator
-          sudo apt-get clean || true
-          sudo rm -rf /var/lib/apt/lists/*
-          docker image prune --all --force >/dev/null 2>&1 || true
-          mkdir -p "$RUNNER_TEMP/deadshot-ai-tmp"
-          echo 'Disk space after cleanup:'
-          df -h /
       - name: Prepare incoming files and locate Android project
         id: prepare
         shell: bash
