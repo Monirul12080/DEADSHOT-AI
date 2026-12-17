@@ -293,7 +293,7 @@ static std::string chat_add_and_format(const std::string &role, const std::strin
     auto formatted = common_chat_format_single(
             g_chat_templates.get(), chat_msgs, new_msg, role == ROLE_USER, /* use_jinja */ false);
     chat_msgs.push_back(new_msg);
-    LOGi("%s: Formatted and added %s message: \n%s\n", __func__, role.c_str(), formatted.c_str());
+    LOGi("%s: Added %s message (%zu chars)", __func__, role.c_str(), content.size());
     return formatted;
 }
 
@@ -363,7 +363,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processSystemPrompt(
 
     // Obtain system prompt from JEnv
     const auto *system_prompt = env->GetStringUTFChars(jsystem_prompt, nullptr);
-    LOGd("%s: System prompt received: \n%s", __func__, system_prompt);
+    LOGd("%s: System prompt received (%zu chars)", __func__, strlen(system_prompt));
     std::string formatted_system_prompt(system_prompt);
 
     // Format system prompt if applicable
@@ -412,7 +412,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
 
     // Obtain and tokenize user prompt
     const auto *const user_prompt = env->GetStringUTFChars(juser_prompt, nullptr);
-    LOGd("%s: User prompt received: \n%s", __func__, user_prompt);
+    LOGd("%s: User prompt received (%zu chars)", __func__, strlen(user_prompt));
     std::string formatted_user_prompt(user_prompt);
 
     // Format user prompt if applicable
@@ -424,17 +424,14 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
 
     // Decode formatted user prompts
     auto user_tokens = common_tokenize(g_context, formatted_user_prompt, has_chat_template, has_chat_template);
-    for (auto id: user_tokens) {
-        LOGv("token: `%s`\t -> `%d`", common_token_to_piece(g_context, id).c_str(), id);
-    }
-
-    // Ensure user prompt doesn't exceed the context size by truncating if necessary.
+    // Reserve room for the system prompt, this user message, and the requested
+    // response. Reject oversized input rather than silently truncating private context.
     const int user_prompt_size = (int) user_tokens.size();
-    const int max_batch_size = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM;
-    if (user_prompt_size > max_batch_size) {
-        const int skipped_tokens = user_prompt_size - max_batch_size;
-        user_tokens.resize(max_batch_size);
-        LOGw("%s: User prompt too long! Skipped %d tokens!", __func__, skipped_tokens);
+    const int remaining_context = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - current_position - n_predict;
+    if (remaining_context <= 0 || user_prompt_size > remaining_context) {
+        LOGe("%s: Prompt exceeds available context (input=%d, remaining=%d, output=%d)",
+             __func__, user_prompt_size, remaining_context, n_predict);
+        return 3;
     }
 
     // Decode user tokens in batches
@@ -443,8 +440,8 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_processUserPrompt(
         return 2;
     }
 
-    // Update position
-    current_position += user_prompt_size;
+    // Update position using exactly the tokens decoded above.
+    current_position += (int) user_tokens.size();
     stop_generation_position = current_position + n_predict;
     return 0;
 }

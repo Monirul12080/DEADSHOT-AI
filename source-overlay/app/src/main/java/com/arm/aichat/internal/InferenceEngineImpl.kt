@@ -233,8 +233,15 @@ internal class InferenceEngineImpl private constructor(
 
             processUserPrompt(message, predictLength).let { result ->
                 if (result != 0) {
-                    Log.e(TAG, "Failed to process user prompt: $result")
-                    return@flow
+                    val error = IllegalArgumentException(
+                        when (result) {
+                            3 -> "Prompt exceeds the local model context. Shorten the message or reduce saved context."
+                            else -> "The local model could not process this prompt (native code $result)."
+                        }
+                    )
+                    Log.e(TAG, error.message ?: "Failed to process user prompt")
+                    _state.value = InferenceEngine.State.ModelReady
+                    throw error
                 }
             }
 
