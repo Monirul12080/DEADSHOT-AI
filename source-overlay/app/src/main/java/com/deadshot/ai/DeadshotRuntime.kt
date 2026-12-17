@@ -9,8 +9,8 @@ import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import com.deadshot.ai.core.providers.GeminiInteractionsProvider
-import com.deadshot.ai.core.providers.Gemma4Provider
-import com.deadshot.ai.core.providers.Gemma4Runtime
+import com.deadshot.ai.core.providers.LocalLlamaProvider
+import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 
@@ -22,14 +22,11 @@ class DeadshotRuntime(context: Context) {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
-    val gemmaModel = Gemma4Runtime.getInstance(
-        context.applicationContext,
-        skillRegistry,
-        taskOrchestrator
-    )
+    /** Qwen3.5-2B is the only selected on-device Master Brain. */
+    val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
-    private val gemmaProvider = KnowledgeAugmentingProvider(
-        Gemma4Provider(gemmaModel), localKnowledge
+    private val localModelProvider = KnowledgeAugmentingProvider(
+        LocalLlamaProvider(localModel), localKnowledge
     )
     private val geminiProvider = KnowledgeAugmentingProvider(
         GeminiInteractionsProvider(
@@ -64,9 +61,8 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // Gemma 4 E2B is the selected on-device model and is always the first provider.
-        // The old GGUF provider is intentionally no longer part of model routing.
-        add(gemmaProvider)
+        // Qwen3.5-2B via the app's pinned llama.cpp build is the primary local provider.
+        add(localModelProvider)
         if (configuration.hasApiKey()) add(geminiProvider)
     }
 }
