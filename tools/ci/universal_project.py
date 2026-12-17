@@ -129,6 +129,9 @@ def apply_integration_ui_status(project: Path) -> None:
     if "SectionHeading(\"SYSTEM SHORTCUTS\"" in text and "DeadshotOrb(state = if (ready)" in text:
         print("Premium DEADSHOT UI overlay detected; legacy status-copy patch is not required.")
         return
+    if 'startDestination = "chat"' in text and "ConversationHistoryScreen()" in text and "CreatorStudioScreen(" in text:
+        print("Four-screen DEADSHOT shell detected; legacy module/home status patch is not required.")
+        return
     replacements = [
         (
             'Module("Central AI Brain", "Reasoning, planning and model routing", "ENGINE NOT CONNECTED",\n        "The orchestration interfaces are reserved. A real local or online model runtime must be integrated and tested before this module can answer requests.")',
