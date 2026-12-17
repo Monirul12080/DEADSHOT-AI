@@ -263,6 +263,9 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MODEL_ID_QWEN35 = "qwen35"
         private const val MODEL_ID_LFM3 = "lfm3_omni"
         private const val COPY_BUFFER_BYTES = 64 * 1024
+        private const val MAX_MODEL_BYTES = 1_500L * 1024L * 1024L
+        private const val MINIMUM_FREE_SPACE_BYTES = 1_000L * 1024L * 1024L
+        private const val MINIMUM_USABLE_MODEL_BYTES = 128L * 1024L * 1024L
         private const val MINIMUM_FREE_SPACE_BYTES = 1_000L * 1024L * 1024L
         private const val MINIMUM_USABLE_MODEL_BYTES = 128L * 1024L * 1024L
         private const val MINIMUM_AVAILABLE_RAM_BYTES = 1_500L * 1024L * 1024L
