@@ -13,11 +13,11 @@ class LocalLlamaProvider(
     override val isLocal: Boolean = true
     override val supportsPersonalData: Boolean = true
     override val isReady: Boolean
-        get() = runtime.isModelLoaded
+        get() = runtime.isQwen35Loaded
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         return try {
-            require(isReady) { "Load a local GGUF model before using offline AI." }
+            require(isReady) { "Load Qwen3.5-2B before using the local Master Brain." }
             val answer = runtime.generate(request.prompt)
             require(answer.isNotBlank()) { "The local model returned an empty response." }
             Result.success(ModelResponse(answer, id))
