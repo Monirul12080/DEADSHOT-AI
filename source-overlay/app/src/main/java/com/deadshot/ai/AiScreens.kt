@@ -359,7 +359,11 @@ private fun LocalModelPanel(
     val scope = rememberCoroutineScope()
     val engineState by runtime.state.collectAsState()
     val transfer by runtime.downloadProgress.collectAsState()
+    // Snapshot delegated state into stable locals for Kotlin smart-cast safety.
+    val transferTotalBytes = transfer.totalBytes
     val selected = runtime.selectedModel
+    val recommendedModelAlreadyInstalled = selected != null &&
+        runtime.selectedModelDisplayName == RecommendedLocalModel.NAME
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
@@ -421,7 +425,7 @@ private fun LocalModelPanel(
                 Text("Published by ${RecommendedLocalModel.SOURCE}. Download once; chat runs offline after the model is loaded. Model weights stay in private app storage; the APK remains small.", color = AiMuted, fontSize = 11.sp)
                 Button(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && !transfer.isDownloading &&
+                    enabled = !busy && !transfer.isDownloading && !recommendedModelAlreadyInstalled &&
                         engineState !is InferenceEngine.State.ModelReady &&
                         engineState !is InferenceEngine.State.LoadingModel &&
                         engineState !is InferenceEngine.State.Generating,
@@ -442,9 +446,13 @@ private fun LocalModelPanel(
                             }
                         }
                     }
-                ) { Text(if (transfer.downloadedBytes > 0L && !transfer.isDownloading) "RESUME / DOWNLOAD RECOMMENDED MODEL" else "DOWNLOAD RECOMMENDED MODEL") }
+                ) { Text(when {
+                    recommendedModelAlreadyInstalled -> "MODEL DOWNLOADED · READY TO LOAD"
+                    transfer.downloadedBytes > 0L && !transfer.isDownloading -> "RESUME MODEL DOWNLOAD"
+                    else -> "DOWNLOAD RECOMMENDED MODEL"
+                }) }
                 if (transfer.isDownloading) {
-                    if (transfer.totalBytes != null) {
+                    if (transferTotalBytes != null) {
                         LinearProgressIndicator(
                             progress = transfer.percent / 100f,
                             modifier = Modifier.fillMaxWidth()
@@ -453,7 +461,7 @@ private fun LocalModelPanel(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     Text(
-                        if (transfer.totalBytes != null) "${transfer.percent}% · ${transfer.downloadedBytes / (1024L * 1024L)} / ${transfer.totalBytes / (1024L * 1024L)} MB"
+                        if (transferTotalBytes != null) "${transfer.percent}% · ${transfer.downloadedBytes / (1024L * 1024L)} / ${transferTotalBytes / (1024L * 1024L)} MB"
                         else "${transfer.downloadedBytes / (1024L * 1024L)} MB downloaded",
                         color = AiMuted,
                         fontSize = 10.sp
