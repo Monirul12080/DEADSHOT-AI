@@ -766,6 +766,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val selectedFile = remember(refresh) { runtime.selectedModel }
     val selectedId = remember(refresh) { runtime.selectedModelId }
     val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
+    val asrInstalled = remember(refresh) { runtime.offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
     val qwenLoaded = runtime.isQwen35Loaded
     val qwenBytes = if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
@@ -785,6 +786,22 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     "Qwen3.5 download completed. GGUF header and SHA-256 verified; model saved in app-private storage."
                 },
                 onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
+            )
+            busy = false
+        }
+    }
+
+    fun downloadAsrModel() {
+        scope.launch {
+            busy = true
+            operationMessage = "Downloading multilingual Whisper Tiny ASR files (about 99 MB). Downloads resume after network interruptions and each file is SHA-256 verified."
+            val result = runCatching { runtime.offlineAsr.downloadModel() }
+            operationMessage = result.fold(
+                onSuccess = {
+                    refresh++
+                    "Offline speech recognition model installed and verified. Bengali and English transcription can now run locally."
+                },
+                onFailure = { it.message ?: "Offline ASR download failed. Partial files are retained for resume." }
             )
             busy = false
         }
@@ -881,6 +898,34 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontSize = 10.sp,
                     lineHeight = 14.sp
                 )
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("OFFLINE SPEECH RECOGNITION · WHISPER TINY", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (asrInstalled) "OFFLINE ASR INSTALLED · BENGALI + ENGLISH"
+                    else "NOT INSTALLED · ONE-TIME DOWNLOAD REQUIRED",
+                    color = if (asrInstalled) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Multilingual Whisper Tiny INT8 via sherpa-onnx · about 99 MB · CPU only · automatic language detection. The model stays in app-private storage and works without internet after download.",
+                    color = AiMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
+                if (!asrInstalled) {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = { downloadAsrModel() }
+                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD OFFLINE SPEECH MODEL") }
+                } else {
+                    Text("Installed model files: " + (runtime.offlineAsr.installedSizeBytes / (1024L * 1024L)) + " MB. The MIC button now uses local ASR first.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                }
             }
         }
 
