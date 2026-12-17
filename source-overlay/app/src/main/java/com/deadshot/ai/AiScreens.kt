@@ -1,5 +1,15 @@
 package com.deadshot.ai
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,7 +37,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateListOf
@@ -53,14 +65,15 @@ import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
-import com.deadshot.ai.core.providers.LocalLlamaRuntime
-import com.arm.aichat.InferenceEngine
+import com.deadshot.ai.core.providers.Gemma4Runtime
+import com.deadshot.ai.core.providers.Gemma4Phase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 private val AiPanel = Color(0xFF11151D)
 private val AiMuted = Color(0xFF9AA4B2)
@@ -73,8 +86,8 @@ private data class ChatLine(val id: Int, val isUser: Boolean, val text: String)
 fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt: String? = null) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
-    val localRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
-    val localEngineState by localRuntime.state.collectAsState()
+    val gemmaRuntime = remember(context) { Gemma4Runtime.getInstance(context.applicationContext) }
+    val gemmaStatus by gemmaRuntime.status.collectAsState()
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     var draft by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
@@ -83,9 +96,6 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     var busy by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
-    var showLocalModel by remember { mutableStateOf(false) }
-    var localModelBusy by remember { mutableStateOf(false) }
-    var localModelStatus by remember { mutableStateOf("") }
     var localOnlyPrompt by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
@@ -98,7 +108,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
             "LOCAL AI READY · GEMINI OPTIONAL"
         brainHealth.localModelReady -> "LOCAL AI READY · OFFLINE"
         brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
-        else -> "NO MODEL READY · IMPORT GGUF OR CONNECT OPTIONAL GEMINI"
+        else -> "GEMMA 4 E2B NOT LOADED · OPEN SECURITY"
     }
 
     LaunchedEffect(lines.size, busy) {
@@ -138,16 +148,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
         )
     }
 
-    if (showLocalModel) {
-        LocalModelPanel(
-            runtime = localRuntime,
-            busy = localModelBusy,
-            status = localModelStatus,
-            onStatusChange = { localModelStatus = it },
-            onBusyChange = { localModelBusy = it },
-            onBack = { showLocalModel = false }
-        )
-    } else if (showMemory) {
+    if (showMemory) {
         Column(
             Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -208,7 +209,12 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 DeadshotOrb(
-                    state = if (busy) "THINKING" else "READY",
+                    state = when {
+                        isListening -> "LISTENING"
+                        busy -> "THINKING"
+                        isSpeaking -> "SPEAKING"
+                        else -> "READY"
+                    },
                     compact = lines.isNotEmpty()
                 )
                 Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
@@ -219,7 +225,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to configure the optional online provider or manage the offline model. No API key is bundled.", color = AiMuted, fontSize = 12.sp)
+                        Text("Open Security to download and load Gemma 4 E2B, or configure the optional online provider. The 2.59 GB model is never bundled in the APK.", color = AiMuted, fontSize = 12.sp)
                         Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
                     }
                 }
@@ -235,6 +241,11 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                             Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
                             Text(line.text, color = AiText, fontSize = 13.sp)
+                            if (!line.isUser) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                                }
+                            }
                         }
                     }
                 }
@@ -258,16 +269,28 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
                 Text("Remember this exchange locally (encrypted)", color = AiMuted, fontSize = 11.sp)
             }
-            OutlinedTextField(
-                value = draft,
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = connected && !busy,
                 placeholder = { Text("Message DEADSHOT…") },
                 minLines = 2,
                 maxLines = 5,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
-            )
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            startVoiceInput()
+                        } else {
+                            recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    enabled = !busy && !isListening
+                ) { Text("MIC") }
+            }
             Button(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = connected && !busy && draft.isNotBlank(),
@@ -340,8 +363,11 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                     }
                 }
             ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
+            if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
+                Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
+            }
             Text(
-                "Ready: ${if (localEngineState is InferenceEngine.State.ModelReady) "local offline model" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model"}. " +
+                "Ready: ${if (brainHealth.localModelReady) "Gemma 4 E2B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
                     "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
                 color = AiMuted,
                 fontSize = 10.sp
