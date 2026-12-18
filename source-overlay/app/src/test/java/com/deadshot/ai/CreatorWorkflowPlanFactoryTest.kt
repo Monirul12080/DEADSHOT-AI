@@ -1,7 +1,10 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
+import com.deadshot.ai.core.workflow.WorkflowPlan
+import com.deadshot.ai.core.workflow.WorkflowStepSpec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
