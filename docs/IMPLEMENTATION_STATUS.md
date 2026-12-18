@@ -1,7 +1,7 @@
 # DEADSHOT AI implementation status
 
 Status is based on source inspection and GitHub Actions evidence, not roadmap labels alone.
-Last reviewed: 2026-12-18.
+Last reviewed: 2026-12-19.
 
 ## Partial work completed in this integration
 
@@ -16,6 +16,15 @@ Last reviewed: 2026-12-18.
 - The identified selection board provides only a small composite thumbnail for Background #6, not a standalone high-resolution wallpaper asset. The background is therefore still not packaged or displayed. Exact integration remains pending locating the original asset; do not use the full-screen UI mock-up as wallpaper or fabricate a Canvas approximation.
 - Creator History encrypts project records and snapshots, bounds retained projects/versions, and provides save, archive, restore, soft delete, permanent delete and version restore. It stores text workflow artefacts, not rendered video assets.
 - Creator Studio now writes each completed/blocked/failed/approval-pending workflow step into the encrypted project record, so History retains the latest completed checkpoint if the app process is interrupted. Automatic workflow resumption and durable background execution are still not implemented.
+
+## Audio integration readiness — 2026-12-19
+
+- The shared audio path is present in source: the owner-started microphone foreground service publishes one 16 kHz mono stream to AudioFrameBus; DeadshotRuntime supplies the service's AudioIntelligenceSessionFactory; the factory constructs the coordinator and routes post-wake Whisper transcripts and opted-in AudioSet events to the Master Brain.
+- Chat observes AudioUiStateStore through Compose state. Security observes the same microphone recorder state through AudioCaptureController.activeState, so the UI is based on recorder activation rather than a screen-local "start requested" flag.
+- The service remains owner-started, foreground-notified and permission-gated. It does not auto-start at boot and does not persist raw PCM.
+- The model archive can be downloaded and its assets checked, but the upstream KWS sample keyword list is not proof that the configured phrase is "DEADSHOT". The new DeadshotWakeWordKeywordValidator accepts only one BPE-tokenized entry tagged @DEADSHOT whose pieces all exist in that model's tokens.txt. The KWS factory remains disabled until such a file exists.
+- Generating the correct BPE sequence with the pinned upstream bpe.model remains a blocker. The official sherpa-onnx workflow uses text2token with tokens.txt and bpe.model; plain text "deadshot" must not be passed as a BPE keyword file.
+- The AudioSet installer and processor exist, but environmental monitoring still depends on the service factory/session prerequisites and owner opt-in. No detection precision/recall or target-device resource claims are made yet.
 
 ## Implemented but not yet proven on the target phone
 
