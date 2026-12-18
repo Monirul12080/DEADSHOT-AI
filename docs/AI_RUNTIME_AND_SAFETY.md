@@ -12,13 +12,33 @@
 - The model card's 262,144-token context is not enabled in the mobile build. The app uses a conservative 2,048-token context profile.
 - The runtime checks available storage and RAM before model installation/loading. Keep at least 1 GiB of free storage.
 
+## Qwen3.5 local vision
+
+### Qwen3.5-2B Q8_0 vision projector
+- This is the selected Qwen Master Brain's vision companion, not a separate AI model or replacement brain.
+- Repository: wsjwong/Qwen3.5-2B-mmproj-Q8_0-GGUF at immutable revision dc8eebd31d8ca65eacc57fd94f1e9828fa7946b8.
+- File: mmproj-Qwen3.5-2B-Q8_0.gguf, approximately 362 MB.
+- SHA-256: 3dc9c77a3323342e6a08b85cf715bf8d8d20704fb50723ba2458487703cb9c24.
+- License: Apache-2.0. The model card explicitly pairs this projector with Qwen3.5-2B GGUF, including Q4_K_M.
+- Download is owner-triggered, resumable and stored in app-private storage. GGUF header, bounded size, byte-range response and SHA-256 are checked before selection.
+- The projector is never bundled in the APK. Local image inference requires the Qwen text model and this verified projector to be loaded together.
+- One-shot screenshots stay in memory for preview. An explicitly selected local analysis uses a short-lived JPEG cache file that is deleted after inference. Local-only requests never fall back to cloud.
+
+### Optional online Qwen vision
+- Online requests use Alibaba Cloud Model Studio's OpenAI-compatible multimodal Chat Completions endpoint, defaulting to qwen3.5-flash.
+- Other supported Qwen3.5 vision models are restricted to the documented model IDs in QwenCloudConfigurationStore.
+- Online Qwen is a larger Qwen-family cloud model; it is not the same 2B GGUF weights running on the phone. The on-device Qwen3.5-2B remains the sole local Master Brain.
+- The API key is encrypted using Android Keystore. Workspace ID and region are required. Public prompts may use the configured cloud provider; personal text/images require a separate opt-in. Confidential data is never sent to cloud.
+- Screenshot analysis defaults to the local Qwen path. Sending an image to Qwen Cloud requires a separate cloud action and the personal-data opt-in. There is no Gemini provider or automatic cloud-image fallback.
+- Model Studio access, free quotas and billing depend on the owner's Alibaba Cloud account and region; the app does not promise free cloud inference.
+
 ## APK payload policy
 
-- The APK embeds no Qwen or LFM3 GGUF payloads. This keeps the installer small and avoids forcing a multi-gigabyte download into every install.
+- The APK embeds no large GGUF model weights. The Qwen text model and vision projector are downloaded separately on owner request. This keeps the installer small and avoids forcing large downloads into every install.
 - The APK bundles the compact tiny-swara and Mithi Tiny TTS assets (approximately 31.8 MB in the verified source snapshot), including their source revisions, SHA-256 manifest and licence notices.
 - The APK includes the sherpa-onnx Android runtime for offline ASR. The Whisper Tiny model weights are downloaded on owner request (approximately 99 MiB) and verified file-by-file before use.
 - The CI source-audit artifact is separate from the APK and is not a release package.
-- LFM3-Omni is not bundled or exposed in the current lean build. It may be reconsidered only after a separate device, license, memory and multimodal-runtime review.
+- The selected multimodal design is Qwen3.5-2B plus its matching vision projector. No alternate multimodal brain is bundled or exposed.
 
 ## Offline speech recognition
 
@@ -50,7 +70,7 @@
 
 The target device is an Android 11 Infinix HOT 11S with 6 GB RAM, Helio G88 and Mali-G52 MC2. Full compatibility is not established without physical-device testing.
 
-- Qwen uses the pinned llama.cpp Android JNI runtime. CPU is the safe baseline; GPU acceleration remains disabled until independently validated on Mali-G52.
+- Qwen3.5 text and vision use the pinned llama.cpp Android JNI/libmtmd runtime. CPU is the safe baseline; GPU acceleration remains disabled until independently validated on Mali-G52.
 - ASR uses sherpa-onnx CPU inference with a bounded microphone capture and two threads.
 - Only one large LLM is intended to be loaded at a time. ASR is a short-lived separate inference operation and should release native resources after each utterance.
 - No model downloads or loads automatically. The owner must start each download and load action.
@@ -69,12 +89,13 @@ The target device is an Android 11 Infinix HOT 11S with 6 GB RAM, Helio G88 and 
 ## Remaining release gates
 
 1. Current-head CI: Gradle dependency resolution, Kotlin compilation, unit tests, C++ compilation and debug APK assembly.
-2. Inspect the generated APK and verify that no Qwen/LFM3 GGUF weights are embedded, while the two TTS asset folders and their manifest are present with expected hashes.
+2. Inspect the generated APK and verify that no large GGUF weights are embedded, while the two TTS asset folders and their manifest are present with expected hashes.
 3. Install the APK on Android 11 / 6 GB Infinix HOT 11S and verify installation, storage usage and permission behavior.
-4. Download Qwen from Security, interrupt/resume a download, verify SHA-256, load/unload it, and test Bengali/English prompts, memory pressure and OOM recovery.
-5. Download Whisper Tiny, verify all three hashes, test microphone permission grant/denial, Bengali/English transcription, silence handling and CPU/RAM/thermal behavior.
-6. Test tiny-swara and Mithi Tiny native Android adapters after implementation. Until then, do not label either bundled asset set as an active local TTS engine.
-7. Test the Android TextToSpeech fallback and offline voice availability.
-8. Perform sustained foreground/background and thermal tests on the physical target phone.
+4. Download Qwen text and the matching Q8_0 vision projector from Security, interrupt/resume both downloads, verify their SHA-256 values, load/unload them, then test text and image prompts in airplane mode, memory pressure and OOM recovery.
+5. Connect Qwen Cloud using an owner-provided Model Studio key/workspace, verify a Qwen3.5-flash image request and confirm that personal images are not sent without the separate opt-in.
+6. Download Whisper Tiny, verify all three hashes, test microphone permission grant/denial, Bengali/English transcription, silence handling and CPU/RAM/thermal behavior.
+7. Test tiny-swara and Mithi Tiny native Android adapters after implementation. Until then, do not label either bundled asset set as an active local TTS engine.
+8. Test the Android TextToSpeech fallback and offline voice availability.
+9. Perform sustained foreground/background and thermal tests on the physical target phone.
 
 Passing CI is not proof of target-phone compatibility. Do not claim full offline speech generation or device compatibility until the corresponding native adapters and physical-device tests pass.
