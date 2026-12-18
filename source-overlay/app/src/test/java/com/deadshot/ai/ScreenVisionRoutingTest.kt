@@ -7,6 +7,7 @@ import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.ModelRouteResult
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.providers.buildGeminiInteractionInput
 import kotlinx.coroutines.runBlocking
@@ -18,14 +19,47 @@ import java.util.Base64
 
 class ScreenVisionRoutingTest {
     @Test
-    fun imageRequestsRouteOnlyToImageCapableProviders() {
-        val local = StubProvider("qwen-local", isLocal = true, supportsImages = false)
+    fun imageRequestsPreferVerifiedLocalQwenVision() {
+        val local = StubProvider("qwen-local", isLocal = true, supportsImages = true)
         val cloud = StubProvider("gemini", supportsImages = true)
         val router = ModelRouter(listOf(local, cloud))
         val request = ModelRequest("Describe this screen", DataSensitivity.PERSONAL, ModelImage("image/jpeg", byteArrayOf(1, 2, 3)))
 
+        assertEquals(listOf("qwen-local", "gemini"), router.candidates(request).map { it.id })
+        assertEquals("qwen-local", (router.route(request) as ModelRouteResult.Available).provider.id)
+    }
+
+    @Test
+    fun localOnlyVisionNeverFallsBackToGemini() {
+        val local = StubProvider("qwen-local", isLocal = true, supportsImages = true, fail = true)
+        val cloud = StubProvider("gemini", supportsImages = true)
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
+        val request = ModelRequest(
+            "Describe",
+            DataSensitivity.PERSONAL,
+            ModelImage("image/jpeg", byteArrayOf(1, 2, 3)),
+            ProviderMode.LOCAL_ONLY
+        )
+        val result = brain.generate(request)
+
+        assertTrue(result.isFailure)
+        assertEquals(1, local.calls)
+        assertEquals(0, cloud.calls)
+    }
+
+    @Test
+    fun cloudVisionRequiresExplicitCloudOnlyMode() {
+        val local = StubProvider("qwen-local", isLocal = true, supportsImages = true)
+        val cloud = StubProvider("gemini", supportsImages = true)
+        val router = ModelRouter(listOf(local, cloud))
+        val request = ModelRequest(
+            "Describe",
+            DataSensitivity.PERSONAL,
+            ModelImage("image/jpeg", byteArrayOf(1, 2, 3)),
+            ProviderMode.CLOUD_ONLY
+        )
+
         assertEquals(listOf("gemini"), router.candidates(request).map { it.id })
-        assertEquals("gemini", (router.route(request) as ModelRouteResult.Available).provider.id)
     }
 
     @Test
