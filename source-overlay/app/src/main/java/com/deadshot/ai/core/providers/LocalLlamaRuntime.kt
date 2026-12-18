@@ -562,6 +562,9 @@ class LocalLlamaRuntime private constructor(context: Context) {
     }
 
     suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String = withContext(Dispatchers.IO) {
+        require(isQwen35Loaded) {
+            "Qwen3.5 is not loaded. Select the Bengali-first Master Brain for normal chat; LFM3 is reserved for local media analysis."
+        }
         require(prompt.isNotBlank()) { "Local prompt cannot be blank." }
         require(prompt.length <= MAX_PROMPT_CHARACTERS) {
             "This prompt is too long for the current mobile context profile. Shorten it or reduce saved context."
