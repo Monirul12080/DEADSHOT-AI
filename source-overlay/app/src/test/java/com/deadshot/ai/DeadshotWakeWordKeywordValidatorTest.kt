@@ -16,65 +16,67 @@ class DeadshotWakeWordKeywordValidatorTest {
         EV 6
     """.trimIndent()
 
+    private val deadshotPieces = listOf("▁DE", "AD", "SH", "OT")
+
     @Test
-    fun acceptsOnlySpaceSeparatedBpePiecesFromThePinnedVocabulary() {
+    fun acceptsTheManifestBoundDeadshotBpeSequence() {
         assertTrue(
-            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
-                "▁DE AD SH OT",
-                tokens
+            DeadshotWakeWordKeywordValidator.isExpectedDeadshotBpeKeywordFile(
+                keywordText = "▁DE AD SH OT\n",
+                tokenText = tokens,
+                manifestPhrase = "DEADSHOT",
+                manifestPieces = deadshotPieces,
             )
         )
     }
 
     @Test
-    fun rejectsUpstreamSampleKeywordInsteadOfTreatingItAsDeadshot() {
+    fun rejectsAnotherStructurallyValidPhraseWhenManifestSaysDeadshot() {
         assertFalse(
-            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
-                "▁FOR EV",
-                tokens
+            DeadshotWakeWordKeywordValidator.isExpectedDeadshotBpeKeywordFile(
+                keywordText = "▁FOR EV\n",
+                tokenText = tokens,
+                manifestPhrase = "DEADSHOT",
+                manifestPieces = deadshotPieces,
             )
         )
     }
 
     @Test
-    fun rejectsPlainTextAndNonBpeOriginalPhraseSuffix() {
+    fun rejectsUnexpectedPhraseOrMissingManifestPieces() {
         assertFalse(
-            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
-                "DEADSHOT",
-                tokens
+            DeadshotWakeWordKeywordValidator.isExpectedDeadshotBpeKeywordFile(
+                keywordText = "▁DE AD SH OT\n",
+                tokenText = tokens,
+                manifestPhrase = "FOREVER",
+                manifestPieces = deadshotPieces,
             )
         )
         assertFalse(
-            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
-                "▁DE AD SH OT @DEADSHOT",
-                tokens
+            DeadshotWakeWordKeywordValidator.isExpectedDeadshotBpeKeywordFile(
+                keywordText = "▁DE AD SH OT\n",
+                tokenText = tokens,
+                manifestPhrase = "DEADSHOT",
+                manifestPieces = emptyList(),
             )
         )
     }
 
     @Test
-    fun rejectsPiecesThatDoNotExistInTheModelVocabulary() {
-        assertFalse(
-            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
-                "▁DE AD NOT_A_TOKEN",
-                tokens
-            )
-        )
+    fun rejectsPlainTextNonBpeSuffixAndUnknownTokens() {
+        assertFalse(DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile("DEADSHOT\n", tokens))
+        assertFalse(DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile("▁DE AD SH OT @DEADSHOT\n", tokens))
+        assertFalse(DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile("▁DE AD UNKNOWN\n", tokens))
     }
 
     @Test
     fun rejectsMultipleKeywordEntriesAndMissingWordBoundary() {
         assertFalse(
             DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
-                "▁DE AD SH OT\n▁FOR EV",
+                "▁DE AD SH OT\n▁FOR EV\n",
                 tokens
             )
         )
-        assertFalse(
-            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
-                "DE AD",
-                tokens
-            )
-        )
+        assertFalse(DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile("DE AD", tokens))
     }
 }
