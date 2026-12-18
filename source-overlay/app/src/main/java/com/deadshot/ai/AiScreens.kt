@@ -159,7 +159,7 @@ fun AssistantChatScreen(
                     }
                     privateCopy = copied
                     val answer = withContext(Dispatchers.IO) {
-                        qwenRuntime.analyzeMedia(copied, requestPrompt)
+                        qwenRuntime.analyzeImage(copied, requestPrompt)
                     }
                     lines += ChatLine(nextId++, false, answer.ifBlank { "Qwen returned an empty response." })
                 } catch (error: Exception) {
