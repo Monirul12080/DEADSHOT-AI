@@ -578,7 +578,11 @@ private fun SecurityScreen(
                         audioInstallStatus = "Downloading and verifying the English Wake Word model…"
                         audioInstallScope.launch {
                             try {
-                                runtime.audioModelInstaller.installWakeWordPack()
+                                if (wakeWordModelPackInstalled) {
+                                    runtime.audioModelInstaller.configureInstalledWakeWordPack()
+                                } else {
+                                    runtime.audioModelInstaller.installWakeWordPack()
+                                }
                                 wakeWordModelPackInstalled = runtime.audioModelInstaller.isWakeWordModelPackInstalled()
                                 wakeWordModelInstalled = runtime.audioModelInstaller.isWakeWordInstalled()
                                 audioInstallStatus = when {
