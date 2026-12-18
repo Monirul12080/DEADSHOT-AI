@@ -146,8 +146,7 @@ fun AssistantChatScreen(
         if (uri != null) {
             val requestPrompt = draft.trim().ifBlank {
                 val mime = context.contentResolver.getType(uri).orEmpty()
-                if (mime.startsWith("image/")) "Describe this image and explain the important details."
-                else "Transcribe and summarize this audio."
+                "Describe this image and explain the important details."
             }.take(2_000)
             draft = ""
             lines += ChatLine(nextId++, true, "Local LFM3 media request: " + requestPrompt)
@@ -914,7 +913,7 @@ fun AssistantChatScreen(
                 OutlinedButton(
                     onClick = {
                         if (qwenRuntime.isLfm3OmniLoaded) {
-                            lfmMediaPicker.launch(arrayOf("image/*", "audio/wav", "audio/x-wav", "audio/mpeg", "audio/flac", "audio/x-flac"))
+                            lfmMediaPicker.launch(arrayOf("image/*"))
                         }
                     },
                     enabled = qwenRuntime.isLfm3OmniLoaded && !busy
@@ -942,7 +941,7 @@ fun AssistantChatScreen(
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
             Text(
-                "MIC uses local Bengali/English Whisper ASR after its one-time download. LFM3 MEDIA sends selected images or WAV/MP3/FLAC audio to the local LFM3 specialist only when it is loaded. Video understanding and native LFM3 speech generation are not enabled in this Android build.",
+                "MIC uses local Bengali/English Whisper ASR after its one-time download. LFM3 MEDIA sends selected images to the local LFM3 specialist only when it is loaded. Audio/video preprocessing and native LFM3 speech generation are not enabled in this Android build.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
@@ -957,31 +956,21 @@ fun AssistantChatScreen(
     }
 }
 
-/** Copies an owner-selected image or supported audio file into short-lived private cache. */
+/** Copies an owner-selected image into short-lived private cache. */
 private fun copyLfm3MediaToPrivateCache(context: Context, uri: android.net.Uri): File {
     val resolver = context.contentResolver
     val mime = resolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
     val displayName = runCatching {
         resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            }
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
     }.getOrNull().orEmpty()
     val extension = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
     val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
-    val audioExtensions = setOf("wav", "mp3", "flac")
-    val isImage = mime.startsWith("image/") || extension in imageExtensions
-    val isAudio = mime in setOf("audio/wav", "audio/x-wav", "audio/wave", "audio/mpeg", "audio/mp3", "audio/flac", "audio/x-flac") ||
-        extension in audioExtensions
-    require(isImage || isAudio) {
-        "Choose an image or WAV/MP3/FLAC audio file. Other media formats are not enabled in this build."
+    require(mime.startsWith("image/") || extension in imageExtensions) {
+        "Choose an image file. Audio and video preprocessing are not enabled in this Android build."
     }
-
     val safeExtension = when {
-        extension in imageExtensions || extension in audioExtensions -> extension
-        mime == "audio/mpeg" || mime == "audio/mp3" -> "mp3"
-        mime == "audio/flac" || mime == "audio/x-flac" -> "flac"
-        mime.startsWith("audio/") -> "wav"
+        extension in imageExtensions -> extension
         mime == "image/png" -> "png"
         mime == "image/webp" -> "webp"
         mime == "image/bmp" -> "bmp"
@@ -989,9 +978,7 @@ private fun copyLfm3MediaToPrivateCache(context: Context, uri: android.net.Uri):
         else -> "jpg"
     }
     val directory = File(context.cacheDir, "lfm3-media")
-    if (!directory.isDirectory && !directory.mkdirs()) {
-        throw java.io.IOException("Could not create private media cache.")
-    }
+    if (!directory.isDirectory && !directory.mkdirs()) throw java.io.IOException("Could not create private media cache.")
     val target = File(directory, UUID.randomUUID().toString() + "." + safeExtension)
     val maximumBytes = 100L * 1024L * 1024L
     try {
@@ -1003,15 +990,13 @@ private fun copyLfm3MediaToPrivateCache(context: Context, uri: android.net.Uri):
                     val read = input.read(buffer)
                     if (read < 0) break
                     copied += read
-                    require(copied <= maximumBytes) {
-                        "Selected media exceeds the 100 MB on-device processing limit."
-                    }
+                    require(copied <= maximumBytes) { "Selected image exceeds the 100 MB on-device processing limit." }
                     output.write(buffer, 0, read)
                 }
                 output.flush()
-                require(copied > 0L) { "Selected media file is empty." }
+                require(copied > 0L) { "Selected image file is empty." }
             }
-        } ?: throw java.io.IOException("Android could not open the selected media.")
+        } ?: throw java.io.IOException("Android could not open the selected image.")
         return target
     } catch (error: Throwable) {
         target.delete()
@@ -1387,7 +1372,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             operationMessage = result.fold(
                 onSuccess = {
                     if (runtime.isLfm3OmniLoaded) {
-                        "LFM3-Omni loaded. Local image and WAV/MP3/FLAC analysis is ready; Qwen remains the Bengali-first Master Brain when selected."
+                        "LFM3-Omni loaded. Local image analysis is ready; Qwen remains the Bengali-first Master Brain when selected."
                     } else {
                         "Qwen3.5 loaded. The Bengali-first Master Brain is ready for local text reasoning."
                     }
@@ -1482,7 +1467,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     lineHeight = 15.sp
                 )
                 Text(
-                    "Current Android input: images and WAV/MP3/FLAC audio. Video and native speech generation are not wired in this build. Bengali is not in the published LFM3 language list, so keep Qwen selected for Bengali-first chat. Only one model can be loaded in RAM at a time.",
+                    "Current Android input: images only. Audio/video preprocessing and native speech generation are not wired in this build. Bengali is not in the published LFM3 language list, so keep Qwen selected for Bengali-first chat. Only one model can be loaded in RAM at a time.",
                     color = Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     lineHeight = 14.sp
