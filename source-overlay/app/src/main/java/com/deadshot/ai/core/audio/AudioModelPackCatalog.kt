@@ -9,8 +9,8 @@ package com.deadshot.ai.core.audio
 data class VerifiedAudioAsset(
     val fileName: String,
     val url: String,
-    val sizeBytes: Long,
-    val sha256: String,
+    val sizeBytes: Long?,
+    val sha256: String?,
 )
 
 data class AudioModelPack(
@@ -55,6 +55,12 @@ object AudioModelPackCatalog {
         displayName = "Environmental Sound Detection (AudioSet INT8)",
         language = null,
         assets = listOf(
+            VerifiedAudioAsset(
+                fileName = "class_labels_indices.csv",
+                url = "https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/e4247f89ed94da978e043b3d98a409a32bcbbd34/class_labels_indices.csv",
+                sizeBytes = null,
+                sha256 = null,
+            ),
             VerifiedAudioAsset(
                 fileName = "model.int8.onnx",
                 url = "https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/e4247f89ed94da978e043b3d98a409a32bcbbd34/model.int8.onnx",
