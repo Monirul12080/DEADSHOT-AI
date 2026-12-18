@@ -635,7 +635,7 @@ Java_com_deadshot_ai_core_providers_Lfm3OmniNative_processMediaPrompt(
     env->ReleaseStringUTFChars(jmedia_path, media_path);
     if (!bitmap_result.bitmap) {
         env->ReleaseStringUTFChars(jprompt, prompt);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Unsupported or unreadable image. This Android adapter currently accepts image files only; audio-file understanding is not implemented.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Unsupported or unreadable media. Supported inputs are images and audio files (WAV, MP3 or FLAC); video is not enabled in this Android build.");
     }
 
     const std::string media_marker = mtmd_default_marker();
