@@ -1152,7 +1152,7 @@ fun ConversationHistoryScreen() {
         }
         if (status.isNotBlank()) Text(status, color = AiMuted, fontSize = 10.sp)
         Text(
-            if (showProjects) "Creator project records are stored in app-private storage. Up to eight prior text snapshots are kept per project. This history does not imply rendered video files exist."
+            if (showProjects) "Creator project records and up to eight prior text snapshots are encrypted at rest with an Android Keystore AES-GCM key in app-private storage. This history does not imply rendered video files exist."
             else "Saved conversations are encrypted locally. Creator projects use separate app-private project storage.",
             color = AiMuted,
             fontSize = 10.sp,

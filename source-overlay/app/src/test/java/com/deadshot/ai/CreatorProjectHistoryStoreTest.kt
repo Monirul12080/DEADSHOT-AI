@@ -2,7 +2,6 @@ package com.deadshot.ai
 
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.AesGcmCreatorProjectDataProtector
-import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

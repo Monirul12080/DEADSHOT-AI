@@ -559,6 +559,10 @@ private fun SecurityScreen(
             "Qwen3.5-2B GGUF weights are not embedded in the APK. The owner starts a one-time resumable download; the completed file is checked against its pinned SHA-256 and kept in app-private storage. Keep at least 1 GiB free."
         )
         SecurityNote(
+            "CREATOR PROJECT PRIVACY",
+            "Creator scripts, project metadata and version snapshots are encrypted at rest using an Android Keystore AES-GCM key. The raw encryption key is not stored in project files."
+        )
+        SecurityNote(
             "NO ROOT",
             "DEADSHOT uses supported Android APIs and does not attempt to bypass the device's security boundaries."
         )
