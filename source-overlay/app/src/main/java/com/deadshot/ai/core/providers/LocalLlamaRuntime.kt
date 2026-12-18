@@ -470,12 +470,17 @@ class LocalLlamaRuntime private constructor(context: Context) {
     }
 
     private fun saveQwenSelection(file: File) {
-        val saved = preferences.edit()
+        val editor = preferences.edit()
             .putString(KEY_MODEL_PATH, file.name)
             .putString(KEY_MODEL_ID, MODEL_ID_QWEN35)
             .putString(KEY_MODEL_DISPLAY_NAME, "Qwen3.5-2B Q4_K_M")
-            .commit()
-        if (!saved) throw IOException("Qwen is verified, but its model selection could not be saved.")
+        // Keep only the exact Qwen3.5 projector; never carry an LFM3 or imported mmproj across model switches.
+        if (selectedProjector?.name != QWEN_VISION_PROJECTOR_FILE) {
+            editor.remove(KEY_PROJECTOR_PATH)
+        }
+        if (!editor.commit()) {
+            throw IOException("Qwen is verified, but its model selection could not be saved.")
+        }
     }
 
     /** Extracts one model from the signed APK asset pack and records the selected role. */
