@@ -941,7 +941,7 @@ fun AssistantChatScreen(
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
             Text(
-                "MIC uses local Bengali/English Whisper ASR after its one-time download. QWEN VISION sends selected images to the same local Qwen3.5 Master Brain. Audio/video preprocessing and native LFM3 speech generation are not enabled in this Android build.",
+                "MIC uses local Bengali/English Whisper ASR after its one-time download. QWEN VISION sends selected images to the same local Qwen3.5 Master Brain. Audio/video perception is not enabled in this Android build.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
@@ -1404,59 +1404,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     } else {
                         Text("Qwen is active as the single Master Brain for text and image understanding.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
                     }
-                }
-            }
-        }
-
-        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("LFM3-OMNI-2B · MULTIMODAL SPECIALIST", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    when {
-                        lfmLoaded -> "LFM3 READY · LOCAL IMAGE/AUDIO INPUT"
-                        lfmInstalled && selectedId == "lfm3_omni" -> "BOTH FILES VERIFIED · SELECTED · NOT IN RAM"
-                        lfmInstalled -> "BOTH FILES VERIFIED · INSTALLED · NOT SELECTED"
-                        else -> "OPTIONAL · NOT INSTALLED"
-                    },
-                    color = if (lfmLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Optional download: LFM3-Omni-2B Q4_K_M (1.10 GB) + matching projector (292 MB). Both files are pinned, resumable, SHA-256 checked and stored privately; no weights are added to the APK.",
-                    color = AiMuted,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp
-                )
-                Text(
-                    "Current Android input: images only. Audio/video preprocessing and native speech generation are not wired in this build. Bengali is not in the published LFM3 language list, so keep Qwen selected for Bengali-first chat. Only one model can be loaded in RAM at a time.",
-                    color = Color(0xFFFFC66D),
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp
-                )
-                if (!lfmInstalled) {
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy,
-                        onClick = { downloadLfmModel() }
-                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD LFM3-OMNI + PROJECTOR") }
-                } else if (selectedId != "lfm3_omni") {
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy,
-                        onClick = { selectLfm() }
-                    ) { Text("SELECT LFM3 MEDIA SPECIALIST") }
-                } else if (!lfmLoaded) {
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy && availableRamBytes >= lfmRequiredRam,
-                        onClick = { loadModel() }
-                    ) { Text("LOAD LFM3 MEDIA SPECIALIST") }
-                    if (availableRamBytes < lfmRequiredRam) {
-                        Text("Not enough free RAM for the conservative model + projector estimate. Close other apps and retry; the app will never force-load it.", color = Color(0xFFFFC66D), fontSize = 10.sp)
-                    }
-                } else {
-                    Text("LFM3 media specialist is active. Return to the chat and use LFM3 MEDIA.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
                 }
             }
         }
