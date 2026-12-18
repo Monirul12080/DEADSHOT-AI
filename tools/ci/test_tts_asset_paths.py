@@ -12,7 +12,7 @@ class AaptSafeAssetPathTests(unittest.TestCase):
         self.assertEqual("README.md", apk_safe_asset_path("README.md"))
 
     def test_only_terminal_gz_suffix_is_rewritten(self):
-        self.assertEqual("folder/name.gzasset.backup",
+        self.assertEqual("folder/name.gz.backup",
                          apk_safe_asset_path("folder/name.gz.backup"))
 
 if __name__ == "__main__":
