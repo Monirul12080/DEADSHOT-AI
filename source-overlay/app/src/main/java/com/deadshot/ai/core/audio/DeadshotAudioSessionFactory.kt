@@ -163,7 +163,7 @@ class SileroVadCommandTranscriber(
                 if (!closed.get()) onError(error)
             } finally {
                 processing.set(false)
-                if (!closed.get()) onCommandComplete()
+                if (!closed.get()) completeCommand()
             }
         }
     }
