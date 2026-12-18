@@ -1,8 +1,9 @@
 package com.deadshot.ai.core.skills
 
 /**
- * Backend-only specialist contracts. Profiles are deliberately not executable
- * DeadshotSkill registrations until their real engines and tests exist.
+ * Backend-only specialist contracts. Runtime readiness distinguishes bounded
+ * text/planning adapters from the narrow live scholarly metadata connector;
+ * neither status implies a complete production media engine.
  */
 enum class SkillReadiness {
     SPECIFIED_ONLY, MODEL_ASSISTED_TEXT_ONLY, ENGINE_INTEGRATION_IN_PROGRESS,
@@ -330,6 +331,22 @@ object ProfessionalSkillCatalog {
     )
 
     fun all(): List<ProfessionalSkillProfile> = profiles.toList()
+
+    /**
+     * Runtime status for the currently wired adapters:
+     * - research_verification has a live Crossref/Europe PMC metadata connector,
+     *   but still lacks general-web research and independent claim verification.
+     * - the other specialist roles have bounded model-assisted text/planning
+     *   adapters only; their real production engines are not integrated.
+     */
+    fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
+        if (profile.id == "research_verification") {
+            profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
+        } else {
+            profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+        }
+    }
+
     fun find(id: String): ProfessionalSkillProfile? = profiles.firstOrNull { it.id == id }
     fun ids(): List<String> = profiles.map { it.id }
 }

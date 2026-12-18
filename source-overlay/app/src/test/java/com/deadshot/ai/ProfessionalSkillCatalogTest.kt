@@ -27,6 +27,17 @@ class ProfessionalSkillCatalogTest {
     }
 
     @Test
+    fun runtimeProfilesDistinguishTheNarrowLiveResearchConnectorFromTextOnlyRoles() {
+        val profiles = ProfessionalSkillCatalog.runtimeProfiles()
+        assertEquals(15, profiles.size)
+        val research = profiles.single { it.id == "research_verification" }
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, research.readiness)
+        assertEquals(14, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertTrue(profiles.filterNot { it.id == "research_verification" }
+            .all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+    }
+
+    @Test
     fun soundAndVideoRolesHaveProductionAcceptanceGates() {
         val sound = ProfessionalSkillCatalog.find("sound_designer")
         val editor = ProfessionalSkillCatalog.find("professional_video_editor")

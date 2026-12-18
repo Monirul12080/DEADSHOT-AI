@@ -25,7 +25,7 @@ CI success is not physical-device validation. Installation, permission flows, th
 
 ## Text/planning adapters versus production engines
 
-The backend specialist catalogue and orchestration protocol do not by themselves provide media production. Model-assisted text/planning adapters can draft scripts, research plans, storyboards and checklists. The scholarly research connector retrieves public bibliographic metadata from Crossref and Europe PMC; it is not general-web research and does not independently verify every source claim.
+The backend specialist catalogue and orchestration protocol do not by themselves provide media production. Fourteen specialists are registered as bounded model-assisted text/planning adapters. The research specialist is separately marked as an integrated-but-not-device-verified connector: it retrieves public bibliographic metadata from Crossref and Europe PMC only; it is not general-web research and does not independently verify every source claim.
 
 The following remain production integrations until the corresponding engine exists and passes tests: native Bengali/English TTS, voice-profile selection and direction, audio mixing/mastering, timeline generation, motion-graphics rendering, FFmpeg/Remotion export, visual coverage and narration-sync analysis, asset licensing verification, YouTube analytics access, competitor monitoring and publishing/channel-management connectors.
 

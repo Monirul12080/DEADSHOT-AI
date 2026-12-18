@@ -39,14 +39,11 @@ class DeadshotRuntime(context: Context) {
      * analytics, persistent project operations and device control remain blocked
      * until their real integrations are installed and independently validated.
      */
-    private val modelAssistedTextSkillIds = ProfessionalSkillCatalog.all()
+    val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
+    private val modelAssistedTextSkillIds = professionalSkillProfiles
+        .filter { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }
         .map { it.id }
         .toSet()
-    val professionalSkillProfiles = ProfessionalSkillCatalog.all().map { profile ->
-        if (profile.id in modelAssistedTextSkillIds) {
-            profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
-        } else profile
-    }
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
