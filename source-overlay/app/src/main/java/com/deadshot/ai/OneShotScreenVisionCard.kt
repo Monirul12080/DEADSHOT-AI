@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.device.OneShotScreenCaptureService
 import com.deadshot.ai.core.device.OneShotScreenCaptureSession
 import kotlinx.coroutines.launch
@@ -108,8 +109,44 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
         onDispose { preview?.recycle() }
     }
 
-    val imageReady = runtime.brain.health().optionalOnlineModelReady &&
+    val localVisionReady = runtime.localModel.isQwen35VisionLoaded
+    val geminiReady = runtime.brain.health().optionalOnlineModelReady &&
         runtime.configuration.allowPersonalData()
+
+    fun analyzeCapturedImage(mode: ProviderMode) {
+        val bytes = capturedBytes?.copyOf()
+        if (bytes == null) {
+            status = "Capture a fresh screen frame first."
+            return
+        }
+        val providerLabel = if (mode == ProviderMode.LOCAL_ONLY) "LOCAL QWEN" else "GEMINI CLOUD"
+        analysisBusy = true
+        status = if (mode == ProviderMode.LOCAL_ONLY) {
+            "Analyzing this image locally with Qwen3.5. The screenshot stays on this device."
+        } else {
+            "Sending only this approved image to Gemini. Personal-data transfer is separately enabled."
+        }
+        scope.launch {
+            val result = runCatching {
+                runtime.brain.generate(
+                    ModelRequest(
+                        prompt = "Analyze this owner-approved Android screen capture. Describe only what is visible and explain likely next steps. Do not reproduce passwords, one-time codes, payment details, private identifiers or other secrets; warn if sensitive content is visible. Clearly state uncertainty.",
+                        sensitivity = DataSensitivity.PERSONAL,
+                        image = ModelImage("image/jpeg", bytes),
+                        providerMode = mode
+                    )
+                ).getOrThrow()
+            }
+            bytes.fill(0)
+            capturedBytes?.fill(0)
+            capturedBytes = null
+            analysisBusy = false
+            status = result.fold(
+                onSuccess = { "$providerLabel SCREEN ANALYSIS\\n" + it.text },
+                onFailure = { "$providerLabel SCREEN ANALYSIS FAILED\\n" + (it.message ?: "No permitted image-capable provider.") }
+            )
+        }
+    }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF17191F)),
@@ -144,35 +181,19 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                 Text("Preview only. This image has not been uploaded.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
                 Button(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !analysisBusy && imageReady,
-                    onClick = {
-                        val bytes = capturedBytes?.copyOf()
-                        if (bytes == null) {
-                            status = "Capture a fresh screen frame first."
-                        } else {
-                            analysisBusy = true
-                            status = "Sending only this approved image to Gemini. It is not sent to local Qwen."
-                            scope.launch {
-                                val result = runCatching {
-                                    runtime.brain.generate(
-                                        ModelRequest(
-                                            prompt = "Analyze this owner-approved Android screen capture. Describe only what is visible and explain likely next steps. Do not reproduce passwords, one-time codes, payment details, private identifiers or other secrets; warn if sensitive content is visible. Clearly state uncertainty.",
-                                            sensitivity = DataSensitivity.PERSONAL,
-                                            image = ModelImage("image/jpeg", bytes)
-                                        )
-                                    ).getOrThrow()
-                                }
-                                bytes.fill(0)
-                                capturedBytes?.fill(0)
-                                capturedBytes = null
-                                analysisBusy = false
-                                status = result.fold(
-                                    onSuccess = { "GEMINI SCREEN ANALYSIS\n" + it.text },
-                                    onFailure = { "SCREEN ANALYSIS FAILED\n" + (it.message ?: "No permitted image-capable provider.") }
-                                )
-                            }
-                        }
-                    }
+                    enabled = !analysisBusy && localVisionReady,
+                    onClick = { analyzeCapturedImage(ProviderMode.LOCAL_ONLY) }
+                ) { Text(if (analysisBusy) "ANALYZING…" else "ANALYZE LOCALLY WITH QWEN") }
+                if (!localVisionReady) {
+                    Text(
+                        "Local Qwen vision needs the separately installed Q8_0 mmproj. Open Security → Local Model Core to install it.",
+                        color = Color(0xFFFFC66D), fontSize = 10.sp
+                    )
+                }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !analysisBusy && geminiReady,
+                    onClick = { analyzeCapturedImage(ProviderMode.CLOUD_ONLY) }
                 ) { Text(if (analysisBusy) "ANALYZING…" else "SEND SCREENSHOT TO GEMINI") }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
@@ -183,9 +204,9 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                         status = "Capture discarded locally. Nothing was uploaded."
                     }
                 ) { Text("DISCARD CAPTURE") }
-                if (!imageReady) {
+                if (!geminiReady) {
                     Text(
-                        "Connect Gemini and separately enable personal-data transfer before sending a screen image.",
+                        "Gemini cloud analysis requires a connected key and separately enabled personal-data transfer. Local Qwen analysis does not need either.",
                         color = Color(0xFFFFC66D), fontSize = 10.sp
                     )
                     TextButton(onClick = onProviderSettings) { Text("OPEN ONLINE PROVIDER SETTINGS") }
