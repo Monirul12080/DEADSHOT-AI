@@ -14,20 +14,22 @@
     },
     "home_background": {
       "selected": "Background #6",
-      "motif": "Moonlit hooded sentinel before an icy-blue full moon, blue-violet cliffs, mist and luminous water",
-      "state": "selected_reference_only_exact_runtime_asset_not_yet_integrated"
+      "motif": "A dark futuristic blue-violet technology chamber with a luminous cyan holographic Earth suspended above a circular projection platform and surrounded by transparent interface panels.",
+      "reference": "User-approved Background #6 panel on the DEADSHOT identity selection board.",
+      "state": "selection_verified_reference_thumbnail_only_standalone_full_resolution_asset_not_yet_located_or_packaged"
     },
     "mobile_home": {
-      "selected": "Existing DEADSHOT Home Screen UI",
-      "motif": "Four-screen shell is implemented; the selected Background #6 composition must be integrated as the exact approved background asset without adding extra top-level destinations or replacing Orb #10.",
-      "state": "four_screen_shell_integrated_background_6_pending"
+      "selected": "Home Screen UI #6",
+      "motif": "A portrait home-screen concept with a hooded sentinel silhouette before a glowing full moon, blue-violet cliffs and mist, the selected Orb #10 at center, and a bottom navigation bar.",
+      "reference": "User-approved bottom-left portrait option #6 on the mobile home-screen design board.",
+      "state": "selection_verified_reference_only_four_screen_shell_integrated_exact_screen_composition_pending"
     }
   },
   "target": {
     "platform": "Android",
     "min_api": 30,
     "interaction": "touch-first portrait smartphone UI",
-    "memory_strategy": "Logo #4 and Orb #10 are exact packaged assets; Background #6 is selected but not currently packaged or displayed. Do not substitute a generated Canvas approximation."
+    "memory_strategy": "Logo #4 and Orb #10 are exact packaged assets. Background #6 is a distinct holographic-Earth technology chamber, currently verified only from a composite-board thumbnail and not packaged or displayed. Home Screen UI #6 is a separate hooded-sentinel portrait mock-up. Do not conflate these selections, use the full UI mock-up as a wallpaper, or substitute a generated Canvas approximation."
   },
   "created_utc": "2026-12-18"
 }
