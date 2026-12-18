@@ -185,7 +185,6 @@ class SileroVadCommandTranscriber(
                 if (!closed.get()) onError(error)
                 if (!closed.get() && !processing.get()) {
                     vad.reset()
-                    vad.reset()
                     completeCommand()
                 }
             }
