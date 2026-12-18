@@ -2,7 +2,7 @@ name: DEADSHOT AI - Universal Android CI
 
 on:
   push:
-    branches: [main, 'ui/**', 'ai/**']
+    branches: [main, 'ui/**', 'ai/**', 'audio/**']
   pull_request:
     branches: [main, 'ui/**', 'ai/**']
   workflow_dispatch:
