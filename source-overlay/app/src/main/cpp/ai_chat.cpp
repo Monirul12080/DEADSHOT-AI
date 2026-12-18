@@ -601,7 +601,7 @@ Java_com_deadshot_ai_core_providers_Qwen35VisionNative_initializeMmproj(JNIEnv *
         LOGe("Failed to initialize Qwen3.5 vision projector");
         return -2;
     }
-    if (!mtmd_support_vision(g_mtmd) && !mtmd_support_audio(g_mtmd)) {
+    if (!mtmd_support_vision(g_mtmd)) {
         mtmd_free(g_mtmd);
         g_mtmd = nullptr;
         LOGe("Loaded mmproj does not advertise image or audio support");
