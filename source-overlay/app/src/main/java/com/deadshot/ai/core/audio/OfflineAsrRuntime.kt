@@ -137,11 +137,11 @@ class OfflineAsrRuntime(context: Context) {
             val append = existing > 0L && code == HttpURLConnection.HTTP_PARTIAL
             if (existing > 0L && !append) partial.delete()
             val offset = if (append) existing else 0L
-            if (append) {
+            if (code == HttpURLConnection.HTTP_PARTIAL) {
                 val range = ContentRangeParser.parse(connection.getHeaderField("Content-Range").orEmpty())
                     ?: throw IOException("ASR server returned an invalid Content-Range header.")
                 require(range.start == offset && range.total == spec.size) {
-                    "ASR model download could not resume at the expected offset or file size."
+                    "ASR model download did not start at the expected offset or pinned file size."
                 }
             }
 
