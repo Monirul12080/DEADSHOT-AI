@@ -94,18 +94,12 @@ def main() -> None:
             )
             if desktop_assets:
                 desktop_bytes = sum(archive.getinfo(name).file_size for name in desktop_assets)
-                # The Sherpa 1.13.5 AAR currently exposes these four desktop
-                # runtime folders as dependency assets. The Android packaging
-                # exclusion/prune hooks are best-effort across AGP versions;
-                # retain a hard size ceiling so an upstream AAR change cannot
-                # silently turn these inert files into unbounded APK bloat.
-                max_desktop_bytes = 64 * 1024 * 1024
-                if desktop_bytes > max_desktop_bytes:
-                    fail("Unexpected desktop Sherpa asset payload: " +
-                         f"{desktop_bytes:,} bytes exceeds {max_desktop_bytes:,}; " +
-                         ", ".join(desktop_assets[:12]))
-                print(f"APK note: {len(desktop_assets)} non-executable desktop Sherpa AAR assets remain " +
-                      f"({desktop_bytes:,} bytes; ceiling {max_desktop_bytes:,}). Android JNI payload remains arm64-v8a only.")
+                fail(
+                    "APK still contains desktop-only Sherpa assets: " +
+                    f"{len(desktop_assets)} files / {desktop_bytes:,} bytes. " +
+                    "Remove macOS .dylib and Windows .dll assets; only Android arm64 JNI libraries belong in this APK. " +
+                    ", ".join(desktop_assets[:12])
+                )
             native_abis = {name.split("/")[1] for name in names
                            if name.startswith("lib/") and len(name.split("/")) > 2}
             if native_abis != {"arm64-v8a"}:
