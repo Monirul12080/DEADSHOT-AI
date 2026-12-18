@@ -70,6 +70,7 @@ class AudioModelPackInstaller(
 
             try {
                 extractVerifiedKwsArchive(archive, staging)
+                installBundledDeadshotKeywordFile(staging, archiveSpec.sha256)
                 val required = requiredKwsFiles()
                 required.forEach { name ->
                     val file = File(staging, name)
@@ -223,6 +224,59 @@ class AudioModelPackInstaller(
             modelFile = File(directory, "model.int8.onnx"),
             labelsFile = File(directory, "class_labels_indices.csv"),
         )
+    }
+
+    private fun installBundledDeadshotKeywordFile(directory: File, expectedArchiveSha256: String?) {
+        require(!expectedArchiveSha256.isNullOrBlank()) {
+            "Pinned KWS archive hash is required before installing the Deadshot keyword file."
+        }
+        val manifestText = appContext.assets.open("audio/deadshot-keywords-manifest.json")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val manifest = org.json.JSONObject(manifestText)
+        require(manifest.optInt("schema_version") == 1 &&
+            manifest.optString("phrase") == "DEADSHOT" &&
+            manifest.optString("tokens_type") == "bpe" &&
+            manifest.optString("model_archive_sha256").equals(expectedArchiveSha256, true)
+        ) {
+            "Bundled Deadshot keyword manifest does not match the pinned KWS model."
+        }
+
+        val tokenFile = File(directory, "tokens.txt")
+        require(tokenFile.isFile && CancellableFileDigest.sha256(tokenFile)
+            .equals(manifest.optString("tokens_sha256"), true)
+        ) {
+            "Bundled Deadshot keyword asset was generated from a different tokens.txt file."
+        }
+        val keywordText = appContext.assets.open("audio/deadshot-keywords.txt")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        require(DeadshotWakeWordKeywordValidator.isConfiguredForDeadshot(
+            keywordText = keywordText,
+            tokenText = tokenFile.readText(Charsets.UTF_8),
+        )) {
+            "Bundled Deadshot keyword file failed BPE token and phrase validation."
+        }
+
+        val temporary = File(directory, "keywords.txt.part")
+        val target = File(directory, "keywords.txt")
+        temporary.writeText(keywordText, Charsets.UTF_8)
+        val expectedKeywordHash = manifest.optString("keyword_file_sha256")
+        require(expectedKeywordHash.matches(Regex("[0-9a-fA-F]{64}")) &&
+            CancellableFileDigest.sha256(temporary).equals(expectedKeywordHash, true)
+        ) {
+            temporary.delete()
+            throw IOException("Bundled Deadshot keyword file SHA-256 does not match its manifest.")
+        }
+        try {
+            java.nio.file.Files.move(
+                temporary.toPath(),
+                target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (error: Throwable) {
+            temporary.delete()
+            throw IOException("Could not atomically install the generated Deadshot keyword file.", error)
+        }
     }
 
     private fun installedWakeWordModel(directory: File): InstalledWakeWordModel {
