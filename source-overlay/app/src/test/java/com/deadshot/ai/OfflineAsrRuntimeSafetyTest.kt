@@ -3,6 +3,7 @@ package com.deadshot.ai
 import com.deadshot.ai.core.audio.ContentRangeParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OfflineAsrRuntimeSafetyTest {
@@ -31,11 +32,13 @@ class OfflineAsrRuntimeSafetyTest {
 
     @Test
     fun validModelResumeMustCoverTheRemainingTailOfThePinnedFile() {
-        val range = ContentRangeParser.parse("bytes 1024-11999/12000")
-        assertEquals(1_024L, range?.start)
-        assertEquals(11_999L, range?.end)
-        assertEquals(12_000L, range?.total)
-        assertTrue(range?.end == range.total - 1L)
+        val parsed = requireNotNull(ContentRangeParser.parse("bytes 1024-11999/12000")) {
+            "The valid Content-Range header must parse."
+        }
+        assertEquals(1_024L, parsed.start)
+        assertEquals(11_999L, parsed.end)
+        assertEquals(12_000L, parsed.total)
+        assertTrue(parsed.end == parsed.total - 1L)
     }
 
     @Test
