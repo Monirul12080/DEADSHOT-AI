@@ -16,7 +16,7 @@ import javax.crypto.spec.GCMParameterSpec
  * Each save uses a fresh AES-GCM IV and authentication tag; a wrong or lost key
  * fails closed rather than exposing partially decrypted content.
  */
-fun interface CreatorProjectDataProtector {
+interface CreatorProjectDataProtector {
     fun encrypt(plaintext: ByteArray): ByteArray
     fun decrypt(ciphertext: ByteArray): ByteArray
 }
