@@ -269,6 +269,6 @@ class CreatorProjectHistoryStore(
         const val MAX_PROJECTS = 60
         const val MAX_VERSIONS = 8
         const val MAX_CONTENT_CHARS = 60_000
-        const val MAX_STORAGE_FILE_BYTES = MAX_CONTENT_CHARS * 3L + 512L
+        const val MAX_STORAGE_FILE_BYTES = MAX_CONTENT_CHARS * 4L + 2_048L
     }
 }

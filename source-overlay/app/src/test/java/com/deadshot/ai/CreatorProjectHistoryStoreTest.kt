@@ -113,6 +113,21 @@ class CreatorProjectHistoryStoreTest {
         }
     }
 
+
+    @Test
+    fun encryptedProjectsCanBeReopenedWithSameKey() {
+        val root = Files.createTempDirectory("deadshot-project-reopen").toFile()
+        val key = SecretKeySpec(ByteArray(32) { (it + 9).toByte() }, "AES")
+        val protector = AesGcmCreatorProjectDataProtector { key }
+        try {
+            CreatorProjectHistoryStore(root, protector).save(project(content = "Persist between app sessions"))
+            val reopened = CreatorProjectHistoryStore(root, protector)
+            assertEquals("Persist between app sessions", reopened.get("creator-project01")?.content)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test
     fun wrongEncryptionKeyCannotReadProjectData() {
         val root = Files.createTempDirectory("deadshot-wrong-project-key").toFile()
