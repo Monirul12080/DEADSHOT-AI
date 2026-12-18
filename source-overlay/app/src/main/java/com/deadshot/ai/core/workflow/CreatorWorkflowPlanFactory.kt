@@ -32,6 +32,32 @@ object CreatorWorkflowPlanFactory {
      * that are absent from a model-proposed plan. The host uses this to replace
      * incomplete plans with a deterministic pipeline before execution.
      */
+
+    /**
+     * Binds the research step to the exact topic selected by the owner in Creator
+     * Studio. Model-authored topic labels are removed before the authoritative
+     * owner topic is appended, preventing a plan from silently changing the query.
+     */
+    fun attachOwnerSelectedTopic(plan: WorkflowPlan, topic: String): WorkflowPlan {
+        val normalizedTopic = topic.trim().take(180)
+        require(normalizedTopic.isNotBlank()) { "Owner-selected topic is required." }
+        val topicLine = "OWNER-SELECTED TOPIC: $normalizedTopic"
+        return plan.copy(
+            steps = plan.steps.map { step ->
+                if (step.skillId != "research_verification") {
+                    step
+                } else {
+                    val cleaned = step.instruction.lineSequence()
+                        .filterNot { it.trimStart().startsWith("OWNER-SELECTED TOPIC:", ignoreCase = true) }
+                        .joinToString("\n")
+                        .trimEnd()
+                    val prefixLimit = (3_000 - topicLine.length - 1).coerceAtLeast(1)
+                    step.copy(instruction = cleaned.take(prefixLimit) + "\n" + topicLine)
+                }
+            }
+        )
+    }
+
     fun missingRequiredSkillIds(format: String, plan: WorkflowPlan): List<String> {
         val required = when {
             format.equals("YouTube Documentary", ignoreCase = true) -> listOf(

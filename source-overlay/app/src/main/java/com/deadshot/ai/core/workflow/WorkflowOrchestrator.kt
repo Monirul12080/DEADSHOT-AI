@@ -25,7 +25,7 @@ data class WorkflowPlan(
 )
 
 enum class WorkflowStepStatus { PENDING, RUNNING, SUCCEEDED, FAILED, BLOCKED, NEEDS_APPROVAL, SKIPPED }
-enum class WorkflowStatus { COMPLETED, PAUSED_FOR_APPROVAL, BLOCKED, FAILED }
+enum class WorkflowStatus { COMPLETED, COMPLETED_WITH_TEXT_ONLY_STEPS, PAUSED_FOR_APPROVAL, BLOCKED, FAILED }
 
 data class WorkflowStepResult(
     val stepId: String,
@@ -47,10 +47,15 @@ data class WorkflowExecutionResult(
         val blocked = steps.count { it.status == WorkflowStepStatus.BLOCKED }
         val approval = steps.count { it.status == WorkflowStepStatus.NEEDS_APPROVAL }
         val skipped = steps.count { it.status == WorkflowStepStatus.SKIPPED }
-        return "WORKFLOW ${status.name} · $title · ${steps.size} processed steps: " +
+        val statusLabel = when (status) {
+            WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS ->
+                "TEXT/PLANNING STAGES COMPLETE · NOT FINAL MEDIA PRODUCTION"
+            else -> status.name.replace('_', ' ')
+        }
+        return "WORKFLOW $statusLabel · $title · ${steps.size} processed steps: " +
             "$completed completed, $failed failed, $blocked blocked, " +
             "$approval awaiting owner approval, $skipped skipped. " +
-            "Only registered, ready skill adapters can execute."
+            "A text-only workflow result does not mean a documentary video, Shorts or thumbnails were rendered."
     }
 }
 
@@ -210,6 +215,10 @@ class WorkflowOrchestrator(
                 WorkflowStatus.BLOCKED
             finalSteps.any { it.status == WorkflowStepStatus.PENDING } ->
                 WorkflowStatus.PAUSED_FOR_APPROVAL
+            finalSteps.any {
+                it.status == WorkflowStepStatus.SUCCEEDED &&
+                    profileById[it.skillId]?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
+            } -> WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS
             else -> WorkflowStatus.COMPLETED
         }
         return WorkflowExecutionResult(plan.id, plan.title, workflowStatus, finalSteps)

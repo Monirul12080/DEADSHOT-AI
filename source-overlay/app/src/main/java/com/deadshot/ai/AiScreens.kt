@@ -386,12 +386,17 @@ fun AssistantChatScreen(
                                 val creatorTopic = prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Owner-selected topic:") }
                                     ?.substringAfter(":")?.trim().orEmpty()
-                                val missingRequiredSkills = parsedWorkflow.plan?.let { plan ->
+                                val modelWorkflowPlan = parsedWorkflow.plan?.let { plan ->
+                                    if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
+                                        CreatorWorkflowPlanFactory.attachOwnerSelectedTopic(plan, creatorTopic)
+                                    } else plan
+                                }
+                                val missingRequiredSkills = modelWorkflowPlan?.let { plan ->
                                     CreatorWorkflowPlanFactory.missingRequiredSkillIds(creatorFormat, plan)
                                 }.orEmpty()
                                 val fallbackReason = when {
                                     !isCreatorStudioRun -> null
-                                    parsedWorkflow.plan == null ->
+                                    modelWorkflowPlan == null ->
                                         parsedWorkflow.warning ?: "The model did not provide a usable workflow plan."
                                     missingRequiredSkills.isNotEmpty() ->
                                         "The model plan omitted required specialists: ${missingRequiredSkills.joinToString()}."
@@ -406,7 +411,7 @@ fun AssistantChatScreen(
                                         )
                                     }.getOrNull()
                                 } else null
-                                val effectiveWorkflowPlan = fallbackPlan ?: parsedWorkflow.plan
+                                val effectiveWorkflowPlan = fallbackPlan ?: modelWorkflowPlan
                                 val parsedOutput = SkillInvocationParser.parse(
                                     parsedWorkflow.visibleText,
                                     brain.skillRegistry

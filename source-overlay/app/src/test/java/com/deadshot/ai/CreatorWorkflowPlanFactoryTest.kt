@@ -27,6 +27,28 @@ class CreatorWorkflowPlanFactoryTest {
         assertTrue(shorts.steps.all { it.actionKind.name == "CREATE_LOCAL_DRAFT" })
     }
 
+
+    @Test
+    fun creatorResearchStepUsesAuthoritativeOwnerSelectedTopic() {
+        val plan = WorkflowPlan(
+            id = "creator-test01",
+            title = "Documentary",
+            steps = listOf(
+                WorkflowStepSpec(
+                    id = "research",
+                    skillId = "research_verification",
+                    instruction = "Build a research ledger.\nOWNER-SELECTED TOPIC: model-invented topic"
+                )
+            )
+        )
+
+        val updated = CreatorWorkflowPlanFactory.attachOwnerSelectedTopic(plan, "Venus atmosphere")
+        val instruction = updated.steps.single().instruction
+        assertTrue(instruction.contains("OWNER-SELECTED TOPIC: Venus atmosphere"))
+        assertFalse(instruction.contains("model-invented topic"))
+        assertTrue(instruction.length <= 3_000)
+    }
+
     @Test
     fun documentaryPlanMissingCoreSpecialistIsDetected() {
         val complete = CreatorWorkflowPlanFactory.create("creator-test01", "YouTube Documentary", "Venus")

@@ -113,7 +113,8 @@ class WorkflowOrchestratorTest {
             )),
             sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PUBLIC
         )
-        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS, result.status)
+        assertTrue(result.summary().contains("NOT FINAL MEDIA PRODUCTION"))
         assertTrue(result.steps.single().message.contains("MODEL-ASSISTED TEXT OUTPUT ONLY"))
         assertTrue(result.steps.single().message.contains("No media was rendered"))
     }
