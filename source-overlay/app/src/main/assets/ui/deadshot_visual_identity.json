@@ -1,33 +1,67 @@
 {
   "product": "DEADSHOT AI",
+  "decision_status": "FINAL_USER_APPROVED_VISUAL_DIRECTION",
+  "supersedes": [
+    "previous Orb #10 artwork",
+    "previous Home Screen background #6 implementation",
+    "previous interim Home Screen mockups"
+  ],
   "visual_identity": {
-    "app_icon": {
-      "selected": "Logo #4",
-      "motif": "orbital eye / silver-blue-violet intelligence mark",
-      "state": "applied_to_launcher"
+    "app_logo": {
+      "selected": "DEADSHOT AI wordmark",
+      "treatment": "metallic white lettering with cyan-blue edge light and violet AI accent"
     },
-    "master_brain": {
-      "selected": "Orb #10",
-      "motif": "user-selected bottom-right artwork: dark blue-violet plasma vortex with silver-gold orbital shell and illuminated circular pedestal",
-      "asset": "res/drawable-nodpi/deadshot_orb10.jpg",
-      "state": "exact_selected_artwork_displayed_with_subtle_state_aware_pulse"
+    "ai_orb": {
+      "selected": "User-approved spiral emblem from the latest uploaded Home Screen reference",
+      "appearance": "metallic silver spiral blades around a luminous cyan-blue-violet core with blue and violet orbital energy trails",
+      "must_not_include": ["brain icon", "brain silhouette", "brain texture", "previous Orb #10 artwork"],
+      "interaction_states": ["IDLE", "LISTENING", "THINKING", "SPEAKING", "PROCESSING", "ERROR"],
+      "implementation": "native Compose state-aware spiral rendering; exact approved artwork can replace the native approximation when added as a drawable"
     },
     "home_background": {
-      "selected": "Background #6",
-      "motif": "Moonlit hooded sentinel before an icy-blue full moon, blue-violet cliffs, mist and luminous water",
-      "state": "native_compose_canvas_background_only"
+      "selected": "Latest user-uploaded DEADSHOT AI Home Screen reference",
+      "composition": [
+        "hooded sentinel centered in upper half",
+        "large luminous icy-blue full moon behind sentinel",
+        "dark futuristic city structures on both sides",
+        "deep black/navy atmosphere with electric blue and violet energy",
+        "illuminated circular platform beneath the AI Orb"
+      ],
+      "must_not_use": [
+        "earlier moonlit cliffs and water background",
+        "earlier forest or fantasy landscape backgrounds",
+        "unrelated alternate concept sheets"
+      ]
     },
-    "mobile_home": {
-      "selected": "Existing DEADSHOT Home Screen UI",
-      "motif": "Existing interactive Compose home screen retained; background artwork does not define or replace the UI layout",
-      "state": "existing_interactive_compose_layout_preserved"
+    "home_layout": {
+      "brand": "DEADSHOT AI",
+      "tagline": "YOUR ULTIMATE AI ASSISTANT",
+      "top_controls": ["settings", "online/offline state", "active model"],
+      "primary_action": "Tap to Talk",
+      "secondary_line": "Speak • Ask • Create",
+      "bottom_navigation": ["Home", "History", "Studio", "Security"]
     }
+  },
+  "runtime_contract": {
+    "orb_is_primary_interaction_surface": true,
+    "tap_orb_or_talk_button": "open voice conversation after microphone permission",
+    "listening": "orb uses a gentle active pulse",
+    "thinking": "orb rotation and pulse accelerate",
+    "speaking": "orb uses a steady voice-synchronized pulse where available",
+    "idle": "slow subtle rotation/pulse",
+    "status_source": "actual Master Brain, voice, and model runtime state; never hardcode READY or ONLINE",
+    "accessibility": "state-aware content description and a separate accessible Talk action"
   },
   "target": {
     "platform": "Android",
     "min_api": 30,
-    "interaction": "touch-first portrait smartphone UI",
-    "memory_strategy": "lightweight native Compose Canvas background; existing selected Orb #10 drawable retained"
+    "device_profile": "Android 11, 6 GB RAM",
+    "rendering": "native Jetpack Compose; avoid oversized always-loaded background bitmaps",
+    "network": "visual UI remains usable offline"
   },
-  "created_utc": "2026-12-18"
+  "implementation_notes": [
+    "The native Compose spiral is a lightweight implementation approximation, not a pixel-identical copy of the uploaded raster reference.",
+    "Pixel-identical background artwork requires the exact approved image asset to be added as an Android drawable resource.",
+    "Do not report APK build or device validation as complete until CI and physical-device tests pass."
+  ]
 }
