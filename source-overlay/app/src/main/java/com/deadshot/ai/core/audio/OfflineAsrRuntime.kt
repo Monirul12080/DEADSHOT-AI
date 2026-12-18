@@ -296,6 +296,54 @@ class OfflineAsrRuntime(context: Context) {
             }
         } }
 
+    /**
+     * Transcribes an utterance already captured by DeadshotAudioCaptureService.
+     * This path does not open a second AudioRecord, so Always-Ready mode keeps one mic owner.
+     */
+    suspend fun transcribeSamples(samples: FloatArray): OfflineTranscription =
+        modelAccessMutex.withLock { withContext(Dispatchers.IO) {
+            require(isInstalled) { "Download the offline Whisper Tiny speech model first." }
+            require(samples.size in (SAMPLE_RATE / 2)..(SAMPLE_RATE * MAX_RECORD_SECONDS)) {
+                "Speech utterance must be between 0.5 and 15 seconds."
+            }
+            ensureVerifiedAssets()
+            requireMemoryHeadroom()
+            recognizerMutex.withLock {
+                withContext(Dispatchers.Default) {
+                    val modelConfig = OfflineModelConfig(
+                        whisper = OfflineWhisperModelConfig(
+                            encoder = File(modelDirectory, assets[0].name).absolutePath,
+                            decoder = File(modelDirectory, assets[1].name).absolutePath,
+                            language = "",
+                            task = "transcribe",
+                            tailPaddings = 1000
+                        ),
+                        tokens = File(modelDirectory, assets[2].name).absolutePath,
+                        numThreads = INFERENCE_THREADS,
+                        provider = "cpu",
+                        modelType = "whisper"
+                    )
+                    val recognizer = OfflineRecognizer(
+                        config = OfflineRecognizerConfig(
+                            featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+                            modelConfig = modelConfig,
+                            decodingMethod = "greedy_search"
+                        )
+                    )
+                    val stream = recognizer.createStream()
+                    try {
+                        stream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
+                        recognizer.decode(stream)
+                        val result = recognizer.getResult(stream)
+                        OfflineTranscription(result.text.trim(), result.lang)
+                    } finally {
+                        stream.release()
+                        recognizer.release()
+                    }
+                }
+            }
+        } }
+
     private fun requireMemoryHeadroom() {
         val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo()
