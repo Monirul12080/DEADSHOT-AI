@@ -157,6 +157,9 @@ class DeadshotAudioCaptureService : Service() {
 
     override fun onDestroy() {
         stopCapture()
+        intelligenceSession?.close()
+        intelligenceSession = null
+        serviceScope.cancel()
         super.onDestroy()
     }
 
