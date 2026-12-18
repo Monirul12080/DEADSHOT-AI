@@ -29,7 +29,7 @@ def find_desktop_sherpa_assets(names: set[str]) -> list[str]:
         name for name in names
         if name.startswith("sherpa-onnx/native/")
         and len(PurePosixPath(name).parts) >= 4
-        and PurePosixPath(name).parts[2].lower().startswith(("osx-", "win-"))
+        and PurePosixPath(name).parts[2].lower().startswith(("osx-", "win-", "linux-"))
     )
 
 def fail(message: str) -> None:
@@ -52,7 +52,7 @@ def main() -> None:
             desktop_assets = find_desktop_sherpa_assets(names)
             if desktop_assets:
                 fail(
-                    "Desktop-only Windows/macOS sherpa native assets must not be packaged "
+                    "Non-Android Linux/Windows/macOS sherpa native assets must not be packaged "
                     "in the Android APK: " + ", ".join(desktop_assets[:12])
                 )
             if missing:
