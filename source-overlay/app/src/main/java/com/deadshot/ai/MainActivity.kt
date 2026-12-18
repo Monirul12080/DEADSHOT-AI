@@ -531,6 +531,7 @@ private fun SecurityScreen(
         val audioInstallScope = rememberCoroutineScope()
         var wakeWordModelInstalled by remember { mutableStateOf(false) }
         var audioInstallBusy by remember { mutableStateOf(false) }
+        var environmentMonitoringEnabled by remember { mutableStateOf(com.deadshot.ai.core.audio.AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) }
         var audioInstallStatus by remember { mutableStateOf("Audio model packs are stored privately and downloaded only when you request them.") }
         LaunchedEffect(runtime.audioModelInstaller) {
             wakeWordModelInstalled = runCatching {
@@ -582,6 +583,34 @@ private fun SecurityScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                 ) {
                     Text(if (audioInstallBusy) "INSTALLING…" else if (wakeWordModelInstalled) "WAKE WORD MODEL INSTALLED" else "DOWNLOAD & INSTALL WAKE WORD")
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("ENVIRONMENTAL SOUND MONITORING", color = Silver, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (environmentMonitoringEnabled) "Owner opt-in saved · restart audio service to apply"
+                            else "Off by default · no environmental sound analysis",
+                            color = Muted,
+                            fontSize = 8.sp,
+                            lineHeight = 12.sp
+                        )
+                    }
+                    Switch(
+                        checked = environmentMonitoringEnabled,
+                        onCheckedChange = { enabled ->
+                            environmentMonitoringEnabled = enabled
+                            com.deadshot.ai.core.audio.AudioMonitoringPreferences.setEnvironmentMonitoringEnabled(context, enabled)
+                            audioInstallStatus = if (enabled) {
+                                "Environmental monitoring preference saved. It will remain inactive until the sound model is hash-verified; restart the audio service after installation."
+                            } else {
+                                "Environmental monitoring disabled. Restart the audio service to apply the change."
+                            }
+                        }
+                    )
                 }
                 OutlinedButton(
                     onClick = {
