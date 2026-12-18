@@ -43,6 +43,7 @@ class DeadshotAudioCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopCapture()
+            AudioUiStateStore.idle("Microphone listening stopped by owner.")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -164,11 +165,14 @@ class DeadshotAudioCaptureService : Service() {
                 }
             } finally {
                 AudioCaptureController.markActive(false)
-                running.set(false)
+                val endedUnexpectedly = running.getAndSet(false)
                 runCatching { audioRecord.stop() }
                 audioRecord.release()
                 if (recorder === audioRecord) recorder = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
+                if (endedUnexpectedly) {
+                    AudioUiStateStore.error("Microphone capture ended unexpectedly. Start listening again when ready.")
+                }
                 stopSelf()
             }
         }, "Deadshot-AudioCapture").apply { start() }
