@@ -17,6 +17,14 @@ Last reviewed: 2026-12-19.
 - Creator History encrypts project records and snapshots, bounds retained projects/versions, and provides save, archive, restore, soft delete, permanent delete and version restore. It stores text workflow artefacts, not rendered video assets.
 - Creator Studio now writes each completed/blocked/failed/approval-pending workflow step into the encrypted project record, so History retains the latest completed checkpoint if the app process is interrupted. Automatic workflow resumption and durable background execution are still not implemented.
 
+## Screen vision integration readiness — 2026-12-19
+
+- The source now includes the owner-consented one-shot MediaProjection foreground service and Security preview/discard/action UI.
+- Local Qwen image inference is wired through the pinned llama.cpp `mtmd` path and a separate Q8_0 projector with a fixed SHA-256; projector download, resume, verification and load state remain on-device.
+- Qwen Cloud is optional. Credentials are encrypted with Android Keystore; workspace, region and model are validated. AUTO image requests stay local, CLOUD_ONLY requires a separate user action and personal-data opt-in, and confidential data is blocked.
+- Privacy-routing and screen-vision provider unit tests are present. Android CI and physical Android 11 / Infinix HOT 11S checks are still required for this combined Audio + Vision branch.
+- No continuous/background screen capture or automatic cloud upload is implemented.
+
 ## Audio integration readiness — 2026-12-19
 
 - The shared audio path is present in source: the owner-started microphone foreground service publishes one 16 kHz mono stream to AudioFrameBus; DeadshotRuntime supplies the service's AudioIntelligenceSessionFactory; the factory constructs the coordinator and routes post-wake Whisper transcripts and opted-in AudioSet events to the Master Brain.
