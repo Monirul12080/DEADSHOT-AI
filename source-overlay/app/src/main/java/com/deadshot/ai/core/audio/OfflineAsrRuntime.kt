@@ -184,6 +184,25 @@ class OfflineAsrRuntime(context: Context) {
         }
     }
 
+    /**
+     * Re-hashes every Whisper file before Security advertises the pack as ready.
+     * This runs off the main thread and serializes with model download/inference.
+     */
+    suspend fun verifyInstalled(): Boolean = modelAccessMutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (!isInstalled) return@withContext false
+            verifiedForProcess = false
+            try {
+                ensureVerifiedAssets()
+                true
+            } catch (_: Exception) {
+                verifiedForProcess = false
+                verifiedMarker.delete()
+                false
+            }
+        }
+    }
+
     private suspend fun ensureVerifiedAssets() = withContext(Dispatchers.IO) {
         if (verifiedForProcess) return@withContext
         assets.forEach { spec ->
