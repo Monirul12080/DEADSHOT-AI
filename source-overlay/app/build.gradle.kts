@@ -53,18 +53,15 @@ android {
 val pruneDesktopSherpaAssets by tasks.registering {
     dependsOn(tasks.named("mergeDebugAssets"))
     doLast {
-        val mergedAssets = layout.buildDirectory.dir("intermediates/merged_assets").get().asFile
-        if (!mergedAssets.isDirectory) {
-            throw GradleException("Merged Android asset directory was not produced: $mergedAssets")
+        val buildRoot = layout.buildDirectory.get().asFile
+        if (!buildRoot.isDirectory) {
+            throw GradleException("Android build directory was not produced: $buildRoot")
         }
-        val desktopPrefixes = listOf(
-            "sherpa-onnx/native/osx-x64/",
-            "sherpa-onnx/native/osx-aarch64/",
-            "sherpa-onnx/native/win-x64/",
-            "sherpa-onnx/native/win-arm64/"
-        )
-        val desktopFiles = fileTree(mergedAssets).matching {
-            desktopPrefixes.forEach { prefix -> include("**/$prefix**") }
+        val desktopFiles = fileTree(buildRoot).matching {
+            include("**/sherpa-onnx/native/osx-x64/**")
+            include("**/sherpa-onnx/native/osx-aarch64/**")
+            include("**/sherpa-onnx/native/win-x64/**")
+            include("**/sherpa-onnx/native/win-arm64/**")
         }.files
         var removed = 0
         desktopFiles.forEach { file ->
@@ -75,7 +72,7 @@ val pruneDesktopSherpaAssets by tasks.registering {
                 removed++
             }
         }
-        logger.lifecycle("DEADSHOT APK optimisation: removed $removed desktop-only Sherpa asset files.")
+        logger.lifecycle("DEADSHOT APK optimisation: removed $removed desktop-only Sherpa asset files from Android build intermediates.")
     }
 }
 
