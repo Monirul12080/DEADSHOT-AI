@@ -547,7 +547,7 @@ private fun SecurityScreen(
             }.getOrDefault(false)
             audioInstallStatus = when {
                 wakeWordModelInstalled -> "Deadshot BPE keyword file and model assets are verified. Install Whisper ASR, then start the microphone service to activate voice commands."
-                wakeWordModelPackInstalled -> "Model files are hash-verified, but the keyword file is not a validated BPE sequence tagged @DEADSHOT. Wake-word detection remains disabled; the upstream sample list will not be treated as your wake phrase."
+                wakeWordModelPackInstalled -> "Model files are hash-verified, but the upstream sample keyword list is not your Deadshot phrase. Tap APPLY DEADSHOT WAKE PHRASE below to install the CI-generated BPE file; detection remains disabled until validation passes."
                 else -> "Audio model packs are stored privately and downloaded only when you request them."
             }
         }
@@ -593,7 +593,7 @@ private fun SecurityScreen(
                             }
                         }
                     },
-                    enabled = !audioInstallBusy && !wakeWordModelPackInstalled,
+                    enabled = !audioInstallBusy && !wakeWordModelInstalled,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                 ) {
@@ -601,7 +601,7 @@ private fun SecurityScreen(
                         when {
                             audioInstallBusy -> "INSTALLING…"
                             wakeWordModelInstalled -> "DEADSHOT WAKE PHRASE VERIFIED"
-                            wakeWordModelPackInstalled -> "MODEL INSTALLED · KEYWORD SETUP REQUIRED"
+                            wakeWordModelPackInstalled -> "APPLY DEADSHOT WAKE PHRASE"
                             else -> "DOWNLOAD & INSTALL WAKE WORD"
                         }
                     )
