@@ -84,6 +84,8 @@ import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
+import com.deadshot.ai.core.audio.AudioUiStateStore
+import com.deadshot.ai.core.audio.AudioUiMode
 import com.deadshot.ai.core.audio.BundledTtsAssets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -617,7 +619,7 @@ fun AssistantChatScreen(
     DisposableEffect(tts) {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) {
-                mainHandler.post { isSpeaking = true }
+                mainHandler.post { isSpeaking = true; AudioUiStateStore.speaking() }
             }
             override fun onDone(utteranceId: String) {
                 mainHandler.post {
@@ -636,6 +638,23 @@ fun AssistantChatScreen(
             stopRecognition()
             runCatching { tts.stop() }
             runCatching { tts.shutdown() }
+        }
+    }
+
+    LaunchedEffect(sharedAudioState.interactionId, sharedAudioState.response) {
+        val eventId = sharedAudioState.interactionId
+        if (eventId > 0L) {
+            if (eventId != lastSharedAudioTranscriptId && sharedAudioState.transcript.isNotBlank()) {
+                lines += ChatLine(nextId++, true, sharedAudioState.transcript)
+                lastSharedAudioTranscriptId = eventId
+                voiceStatus = "Wake-word voice command received."
+            }
+            val reply = sharedAudioState.response
+            if (reply != null && eventId != lastSharedAudioResponseId) {
+                lines += ChatLine(nextId++, false, reply)
+                lastSharedAudioResponseId = eventId
+                speakResponse(reply)
+            }
         }
     }
 
@@ -761,9 +780,10 @@ fun AssistantChatScreen(
             ) {
                 DeadshotOrb(
                     state = when {
-                        isListening -> "LISTENING"
-                        busy -> "THINKING"
-                        isSpeaking -> "SPEAKING"
+                        isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
+                        busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
+                        isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
+                        sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
                         else -> "READY"
                     },
                     compact = lines.isNotEmpty()
