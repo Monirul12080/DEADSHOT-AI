@@ -15,7 +15,10 @@ This file is the source-of-truth for model selection. Model weights are download
   `https://huggingface.co/ipsilondev/sherpa-onnx-kws-zipformer`.
 - Keep only INT8 encoder, standard decoder, INT8 joiner, tokens and BPE support files. Do not retain test WAVs or FP32 duplicates.
 - Before shipping the installer, verify the downloaded archive hash, safe-extract into a temporary directory (reject absolute paths, '..', symlinks and unexpected expansion), verify the extracted files against the upstream model manifest, then atomically promote the model directory.
-- The keyword phrase must be encoded using the model's BPE vocabulary. Do not write plain "deadshot" as if it were a valid token sequence. Until tokenizer integration is complete, the KWS adapter must remain disabled and UI must say "model not configured".
+- The keyword phrase is generated during CI from this exact archive's `bpe.model` using pinned SentencePiece tooling; the generated text is validated against the same archive's `tokens.txt` and tagged `@DEADSHOT`.
+- CI bundles only the tiny generated keyword text and a provenance manifest into the APK; the tokenizer model is not bundled. At install time the app verifies that the manifest's archive hash and token-file hash match the downloaded model, then atomically replaces the upstream sample `keywords.txt`.
+- Runtime uses the validated keyword file through Sherpa `KeywordSpotter.createStream()`. Do not pass plain "deadshot" as an inline keyword override; inline keywords use the same tokenized text format.
+- The KWS adapter remains disabled unless the installed keyword file passes token vocabulary, phrase marker and recorded file-hash checks. Generated configuration is not proof of wake-word accuracy; positive/negative phrase tests and target-device false-accept evaluation remain release gates.
 
 ## 2. Environmental sound tagging
 
