@@ -99,7 +99,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
             return if (output.isBlank()) {
                 "No accessible text was exposed by the current window. This does not mean the screen is empty; secure surfaces, images and canvas-only content may not expose text."
             } else {
-                "OWNER-REQUESTED FOREGROUND SCREEN TEXT (local accessibility data; not a screenshot or OCR):\\n" +
+                "OWNER-REQUESTED FOREGROUND SCREEN TEXT (local accessibility data; not a screenshot or OCR):\n" +
                     output.toString().take(MAX_SCREEN_TEXT_CHARS)
             }
         }

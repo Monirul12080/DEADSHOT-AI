@@ -72,7 +72,8 @@ class CreatorDeliveryPackager {
         }
         try {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(temporary))).use { zip ->
-                // MP4 and image formats are already compressed; skip expensive recompression on mobile.\n                zip.setLevel(Deflater.NO_COMPRESSION)
+                // MP4 and image formats are already compressed; avoid expensive recompression on mobile.
+                zip.setLevel(Deflater.NO_COMPRESSION)
                 entries.forEach { (source, entryName) ->
                     currentCoroutineContext().ensureActive()
                     val entry = ZipEntry(entryName).apply { time = 0L }
