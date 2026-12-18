@@ -71,8 +71,9 @@ class LocalLlamaRuntime private constructor(context: Context) {
         get() = isModelLoaded && selectedModelId == MODEL_ID_QWEN35
 
     val isQwen35VisionInstalled: Boolean
-        get() = isQwen35Installed && selectedProjector?.length()?.let {
-            it in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES
+        get() = isQwen35Installed && selectedProjector?.let {
+            it.name == QWEN_VISION_PROJECTOR_FILE &&
+                it.length() in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES
         } == true
 
     val isQwen35VisionLoaded: Boolean
@@ -549,6 +550,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         if (initialized is InferenceEngine.State.Error) {
             throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
         }
+        initializedProjectorPath = null
         engine.loadModel(model.absolutePath)
         val systemPrompt = if (selectedModelId == MODEL_ID_LFM3) {
             "You are DEADSHOT's LFM3-Omni multimodal specialist. Qwen3.5 remains the Master Brain. " +
