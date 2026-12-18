@@ -5,7 +5,6 @@ import android.security.keystore.KeyProperties
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.KeyStore
-import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -22,13 +21,12 @@ interface CreatorProjectDataProtector {
 }
 
 class AesGcmCreatorProjectDataProtector(
-    private val secretKey: () -> SecretKey,
-    private val secureRandom: SecureRandom = SecureRandom()
+    private val secretKey: () -> SecretKey
 ) : CreatorProjectDataProtector {
     override fun encrypt(plaintext: ByteArray): ByteArray {
         require(plaintext.size <= MAX_PLAINTEXT_BYTES) { "Project data exceeds the encryption size limit." }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey(), secureRandom)
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val iv = cipher.iv ?: throw IOException("AES-GCM did not provide a fresh initialization vector.")
         require(iv.size == GCM_IV_BYTES) { "Unexpected AES-GCM initialization vector length." }
         val encrypted = cipher.doFinal(plaintext)

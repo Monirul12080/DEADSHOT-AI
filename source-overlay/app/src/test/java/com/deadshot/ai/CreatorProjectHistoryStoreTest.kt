@@ -113,6 +113,28 @@ class CreatorProjectHistoryStoreTest {
     }
 
 
+
+    @Test
+    fun aesGcmUsesFreshIvForRepeatedPlaintext() {
+        val key = SecretKeySpec(ByteArray(32) { (it + 11).toByte() }, "AES")
+        val protector = AesGcmCreatorProjectDataProtector { key }
+        val first = protector.encrypt("same script".toByteArray(Charsets.UTF_8))
+        val second = protector.encrypt("same script".toByteArray(Charsets.UTF_8))
+
+        assertFalse(first.contentEquals(second))
+        assertEquals("same script", String(protector.decrypt(first), Charsets.UTF_8))
+        assertEquals("same script", String(protector.decrypt(second), Charsets.UTF_8))
+    }
+
+    @Test(expected = javax.crypto.AEADBadTagException::class)
+    fun aesGcmDetectsCiphertextTampering() {
+        val key = SecretKeySpec(ByteArray(32) { (it + 13).toByte() }, "AES")
+        val protector = AesGcmCreatorProjectDataProtector { key }
+        val ciphertext = protector.encrypt("integrity protected".toByteArray(Charsets.UTF_8))
+        ciphertext[ciphertext.lastIndex] = (ciphertext.last().toInt() xor 0x01).toByte()
+        protector.decrypt(ciphertext)
+    }
+
     @Test
     fun encryptedProjectsCanBeReopenedWithSameKey() {
         val root = Files.createTempDirectory("deadshot-project-reopen").toFile()
