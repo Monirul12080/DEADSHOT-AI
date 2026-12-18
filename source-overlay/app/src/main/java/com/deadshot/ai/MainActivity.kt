@@ -645,7 +645,7 @@ private fun SecurityScreen(
             }
         }
 
-        var audioCaptureEnabled by remember { mutableStateOf(false) }
+        val audioCaptureEnabled by com.deadshot.ai.core.audio.AudioCaptureController.activeState.collectAsState()
         var audioCaptureStatus by remember { mutableStateOf("Microphone is off. No audio is being captured.") }
         val audioPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
             contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
@@ -653,14 +653,11 @@ private fun SecurityScreen(
             if (granted) {
                 runCatching {
                     com.deadshot.ai.core.audio.AudioCaptureController.start(context)
-                    audioCaptureEnabled = true
-                    audioCaptureStatus = "Microphone foreground service requested. The verified Wake Word + Whisper pipeline will arm if both packs are installed; environmental monitoring also requires owner opt-in and its verified model."
+                    audioCaptureStatus = "Microphone foreground service requested. The state above will change to ACTIVE only after Android initializes the recorder."
                 }.onFailure {
-                    audioCaptureEnabled = false
                     audioCaptureStatus = "Could not start microphone service: ${it.message ?: "Android rejected the request"}"
                 }
             } else {
-                audioCaptureEnabled = false
                 audioCaptureStatus = "Microphone permission was not granted."
             }
         }
@@ -675,7 +672,7 @@ private fun SecurityScreen(
             ) {
                 Text("DEADSHOT AUDIO INTELLIGENCE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (audioCaptureEnabled) "MICROPHONE SERVICE REQUESTED" else "MICROPHONE OFF",
+                    if (audioCaptureEnabled) "MICROPHONE ACTIVE · SHARED STREAM RUNNING" else "MICROPHONE OFF",
                     color = if (audioCaptureEnabled) Color(0xFF75D49B) else Muted,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
@@ -697,8 +694,7 @@ private fun SecurityScreen(
                     OutlinedButton(
                         onClick = {
                             com.deadshot.ai.core.audio.AudioCaptureController.stop(context)
-                            audioCaptureEnabled = false
-                            audioCaptureStatus = "Microphone service stopped by owner."
+                            audioCaptureStatus = "Microphone service stop requested by owner."
                         },
                         enabled = audioCaptureEnabled,
                         modifier = Modifier.weight(1f)
