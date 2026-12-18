@@ -35,6 +35,16 @@ class LocalLlamaRuntime private constructor(context: Context) {
         check(exists() || mkdirs()) { "Unable to create private model directory." }
     }
 
+    init {
+        // Free space left by the retired LFM3 specialist in older app installs.
+        listOf(
+            "LFM3-Omni-2B-Q4_K_M.gguf",
+            "LFM3-Omni-2B-Q4_K_M.gguf.part",
+            "mmproj-LFM3-Omni-2B-Q4_K_M.gguf",
+            "mmproj-LFM3-Omni-2B-Q4_K_M.gguf.part"
+        ).forEach { legacyName -> runCatching { File(modelDirectory, legacyName).delete() } }
+    }
+
     private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AiChat.getInferenceEngine(appContext)
     }
@@ -522,7 +532,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         if (engine.state.value.isModelLoaded) engine.cleanUp()
     }
 
-    suspend fun analyzeMedia(mediaFile: File, prompt: String, maxTokens: Int = 256): String = withContext(Dispatchers.IO) {
+    suspend fun analyzeImage(mediaFile: File, prompt: String, maxTokens: Int = 256): String = withContext(Dispatchers.IO) {
         require(isQwen35Loaded && selectedProjector != null) { "Load Qwen3.5 and its vision projector before analysing images." }
         require(mediaFile.isFile && mediaFile.length() in 1L..MAX_MEDIA_FILE_BYTES) {
             "Selected media file is missing or exceeds the 100 MB mobile safety limit."
