@@ -645,15 +645,17 @@ fun AssistantChatScreen(
         val eventId = sharedAudioState.interactionId
         if (eventId > 0L) {
             if (eventId != lastSharedAudioTranscriptId && sharedAudioState.transcript.isNotBlank()) {
-                lines += ChatLine(nextId++, true, sharedAudioState.transcript)
+                val isOwnerSpeech = sharedAudioState.source == "voice"
+                val visibleText = if (isOwnerSpeech) sharedAudioState.transcript else "Environmental sound detected: ${sharedAudioState.transcript}"
+                lines += ChatLine(nextId++, isOwnerSpeech, visibleText)
                 lastSharedAudioTranscriptId = eventId
-                voiceStatus = "Wake-word voice command received."
+                voiceStatus = if (isOwnerSpeech) "Wake-word voice command received." else "Environmental sound event received."
             }
             val reply = sharedAudioState.response
             if (reply != null && eventId != lastSharedAudioResponseId) {
                 lines += ChatLine(nextId++, false, reply)
                 lastSharedAudioResponseId = eventId
-                speakResponse(reply)
+                if (sharedAudioState.source == "voice") speakResponse(reply)
             }
         }
     }
