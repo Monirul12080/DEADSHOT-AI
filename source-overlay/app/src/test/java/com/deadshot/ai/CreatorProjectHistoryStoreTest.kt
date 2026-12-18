@@ -136,6 +136,23 @@ class CreatorProjectHistoryStoreTest {
     }
 
     @Test
+    fun encryptedProjectPersistsStructuredWorkflowCheckpointAcrossReopen() {
+        val root = Files.createTempDirectory("deadshot-project-checkpoint").toFile()
+        val key = SecretKeySpec(ByteArray(32) { (it + 21).toByte() }, "AES")
+        val protector = AesGcmCreatorProjectDataProtector { key }
+        val encodedState = """{"schema_version":1,"plan":{"workflow_id":"creator-project01","title":"Demo","steps":[]},"completed_steps":[]}"""
+        try {
+            CreatorProjectHistoryStore(root, protector).save(
+                project().copy(workflowStateJson = encodedState)
+            )
+            val restored = CreatorProjectHistoryStore(root, protector).get("creator-project01")
+            assertEquals(encodedState, restored?.workflowStateJson)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun encryptedProjectsCanBeReopenedWithSameKey() {
         val root = Files.createTempDirectory("deadshot-project-reopen").toFile()
         val key = SecretKeySpec(ByteArray(32) { (it + 9).toByte() }, "AES")

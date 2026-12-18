@@ -75,6 +75,8 @@ import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
+import com.deadshot.ai.core.workflow.WorkflowStepResult
+import com.deadshot.ai.core.workflow.WorkflowCheckpointCodec
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
@@ -454,6 +456,8 @@ fun AssistantChatScreen(
                                     }
                                     lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · ${plan.title} · ${plan.steps.size} steps")
                                     val stepTranscript = StringBuilder()
+                                    val completedStepResults = mutableListOf<WorkflowStepResult>()
+                                    val initialWorkflowState = WorkflowCheckpointCodec.encode(plan, emptyList())
                                     if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
                                         runCatchingCancellable {
                                             withContext(Dispatchers.IO) {

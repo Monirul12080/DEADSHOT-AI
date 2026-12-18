@@ -139,6 +139,58 @@ class WorkflowOrchestratorTest {
     }
 
     @Test
+    fun resumeSkipsSuccessfulStepsAndReusesTheirOutputs() = runBlocking {
+        var firstCalls = 0
+        var secondCalls = 0
+        val registry = SkillRegistry().apply {
+            register(testSkill("first") { firstCalls++; Result.success("unexpected repeat") })
+            register(testSkill("second") { task ->
+                secondCalls++
+                Result.success(if (task.instruction.contains("saved first output")) "resumed with saved output" else "missing checkpoint")
+            })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val plan = WorkflowPlan("resume-test01", "Resume test", listOf(
+            WorkflowStepSpec("first-step", "first", "First"),
+            WorkflowStepSpec("second-step", "second", "Second", listOf("first-step"))
+        ))
+        val result = runner.execute(
+            plan,
+            sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PUBLIC,
+            resumeResults = listOf(
+                com.deadshot.ai.core.workflow.WorkflowStepResult(
+                    "first-step", "first", WorkflowStepStatus.SUCCEEDED, "saved first output"
+                )
+            )
+        )
+        assertEquals(0, firstCalls)
+        assertEquals(1, secondCalls)
+        assertEquals(WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS, result.status)
+        assertTrue(result.steps.first { it.stepId == "first-step" }.message.contains("saved first output"))
+    }
+
+    @Test
+    fun invalidResumeCheckpointBlocksBeforeAnySkillRuns() = runBlocking {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("first") { invoked = true; Result.success("first") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val result = runner.execute(
+            WorkflowPlan("resume-test02", "Resume test", listOf(
+                WorkflowStepSpec("first-step", "first", "First")
+            )),
+            resumeResults = listOf(
+                com.deadshot.ai.core.workflow.WorkflowStepResult(
+                    "unknown-step", "first", WorkflowStepStatus.SUCCEEDED, "tampered"
+                )
+            )
+        )
+        assertEquals(WorkflowStatus.BLOCKED, result.status)
+        assertTrue(!invoked)
+    }
+
+    @Test
     fun suspendingProgressCheckpointIsAwaitedBeforeTheNextStepStarts() = runBlocking {
         var firstStepCheckpointSaved = false
         val registry = SkillRegistry().apply {

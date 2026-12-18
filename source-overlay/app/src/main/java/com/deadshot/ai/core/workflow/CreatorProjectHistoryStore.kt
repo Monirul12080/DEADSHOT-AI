@@ -18,7 +18,8 @@ data class CreatorProjectRecord(
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val updatedAtEpochMs: Long = createdAtEpochMs,
     val archived: Boolean = false,
-    val deletedAtEpochMs: Long? = null
+    val deletedAtEpochMs: Long? = null,
+    val workflowStateJson: String? = null
 )
 
 data class CreatorProjectVersion(
@@ -160,6 +161,9 @@ class CreatorProjectHistoryStore(
         require(project.topic.isNotBlank() && project.topic.length <= 300) { "Project topic is invalid." }
         require(project.status.length <= 40) { "Project status is too long." }
         require(project.content.length <= MAX_CONTENT_CHARS) { "Project content exceeds the storage limit." }
+        require(project.workflowStateJson == null || project.workflowStateJson.length <= MAX_WORKFLOW_STATE_CHARS) {
+            "Project workflow checkpoint exceeds the storage limit."
+        }
     }
 
     private fun hasMaterialChanges(old: CreatorProjectRecord, new: CreatorProjectRecord): Boolean =
@@ -168,6 +172,7 @@ class CreatorProjectHistoryStore(
             old.topic != new.topic ||
             old.status != new.status ||
             old.content != new.content ||
+            old.workflowStateJson != new.workflowStateJson ||
             old.archived != new.archived ||
             old.deletedAtEpochMs != new.deletedAtEpochMs
 
@@ -219,6 +224,7 @@ class CreatorProjectHistoryStore(
         .put("updated_at", project.updatedAtEpochMs)
         .put("archived", project.archived)
         .put("deleted_at", project.deletedAtEpochMs ?: JSONObject.NULL)
+        .put("workflow_state", project.workflowStateJson ?: JSONObject.NULL)
 
     private fun fromJson(json: JSONObject) = CreatorProjectRecord(
         id = json.getString("id"),
@@ -230,7 +236,8 @@ class CreatorProjectHistoryStore(
         createdAtEpochMs = json.getLong("created_at"),
         updatedAtEpochMs = json.getLong("updated_at"),
         archived = json.optBoolean("archived", false),
-        deletedAtEpochMs = if (json.isNull("deleted_at")) null else json.optLong("deleted_at")
+        deletedAtEpochMs = if (json.isNull("deleted_at")) null else json.optLong("deleted_at"),
+        workflowStateJson = if (json.isNull("workflow_state")) null else json.optString("workflow_state").takeIf { it.isNotBlank() }
     )
 
     private fun projectFile(id: String): File {
@@ -285,6 +292,7 @@ class CreatorProjectHistoryStore(
         const val MAX_PROJECTS = 60
         const val MAX_VERSIONS = 8
         const val MAX_CONTENT_CHARS = 60_000
+        const val MAX_WORKFLOW_STATE_CHARS = 48_000
         const val MAX_STORAGE_FILE_BYTES = MAX_CONTENT_CHARS * 4L + 2_048L
     }
 }
