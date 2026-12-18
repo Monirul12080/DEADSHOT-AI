@@ -29,6 +29,7 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -46,7 +47,7 @@ fun ProfessionalSkillTestPanel(
     var selectedId by remember { mutableStateOf(profiles.first().id) }
     var expanded by remember { mutableStateOf(false) }
     var task by remember { mutableStateOf("") }
-    var resultText by remember { mutableStateOf("") }
+    var resultsBySkill by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
     var publicTest by remember { mutableStateOf(false) }
     val selected = profiles.firstOrNull { it.id == selectedId } ?: profiles.first()
@@ -75,7 +76,6 @@ fun ProfessionalSkillTestPanel(
                             text = { Text(profile.displayName, fontSize = 11.sp) },
                             onClick = {
                                 selectedId = profile.id
-                                resultText = ""
                                 expanded = false
                             }
                         )
@@ -117,13 +117,15 @@ fun ProfessionalSkillTestPanel(
             )
             Button(
                 onClick = {
+                    val profile = selected
+                    val taskText = task.trim()
                     val request = buildString {
-                        appendLine("SPECIALIST ROLE TEST — ${selected.displayName} (${selected.id})")
-                        appendLine("Mission: ${selected.mission}")
-                        appendLine("Expected outputs: ${selected.expectedOutputs.joinToString("; ")}")
-                        appendLine("Required production engines (not automatically available in this test): ${selected.requiredEngines.joinToString("; ")}")
+                        appendLine("SPECIALIST ROLE TEST — ${profile.displayName} (${profile.id})")
+                        appendLine("Mission: ${profile.mission}")
+                        appendLine("Expected outputs: ${profile.expectedOutputs.joinToString("; ")}")
+                        appendLine("Required production engines (not automatically available in this test): ${profile.requiredEngines.joinToString("; ")}")
                         appendLine("Quality gates to self-check as a checklist, never as fabricated PASS evidence:")
-                        selected.qualityGates.forEach { appendLine("- ${it.id}: ${it.description}") }
+                        profile.qualityGates.forEach { appendLine("- ${it.id}: ${it.description}") }
                         appendLine()
                         appendLine("STRICT TEST RULES:")
                         appendLine("1. This is model-assisted test mode. Do not claim to have run tools, rendered media, accessed a device, verified licences, fetched live analytics, or performed external actions.")
@@ -135,18 +137,28 @@ fun ProfessionalSkillTestPanel(
                         appendLine("7. A PASS written by the model is only a proposed self-check and is not reproducible test evidence.")
                         appendLine()
                         appendLine("OWNER TEST TASK:")
-                        append(task.trim())
+                        append(taskText)
                     }.take(8_000)
                     busy = true
-                    resultText = "Running ${selected.displayName} test…"
+                    resultsBySkill = resultsBySkill + (profile.id to "Running ${profile.displayName} test…")
+                    val sensitivity = if (publicTest) DataSensitivity.PUBLIC else DataSensitivity.PERSONAL
                     scope.launch {
-                        val sensitivity = if (publicTest) DataSensitivity.PUBLIC else DataSensitivity.PERSONAL
-                        val response = brain.generate(ModelRequest(request, sensitivity))
-                        resultText = response.fold(
-                            onSuccess = { it.text },
-                            onFailure = { "Skill test failed: ${it.message ?: "model unavailable"}" }
-                        )
-                        busy = false
+                        try {
+                            val response = brain.generate(ModelRequest(request, sensitivity))
+                            val output = response.fold(
+                                onSuccess = { it.text },
+                                onFailure = { "Skill test failed: ${it.message ?: "model unavailable"}" }
+                            )
+                            resultsBySkill = resultsBySkill + (profile.id to output)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            resultsBySkill = resultsBySkill + (
+                                profile.id to "Skill test failed safely: ${error.message ?: "unexpected error"}"
+                            )
+                        } finally {
+                            busy = false
+                        }
                     }
                 },
                 enabled = !busy && task.isNotBlank(),
@@ -154,9 +166,16 @@ fun ProfessionalSkillTestPanel(
             ) {
                 Text(if (busy) "TEST RUNNING…" else "RUN SELECTED SKILL TEST")
             }
-            if (resultText.isNotBlank()) {
-                Text("TEST OUTPUT", color = Color(0xFFFF8999), fontSize = 9.sp)
-                Text(resultText, color = Color(0xFFE1E5EC), fontSize = 10.sp, lineHeight = 15.sp)
+            val selectedResult = resultsBySkill[selected.id].orEmpty()
+            if (selectedResult.isNotBlank()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("LAST TEST RESULT", color = Color(0xFFFF8999), fontSize = 9.sp)
+                    OutlinedButton(
+                        onClick = { resultsBySkill = resultsBySkill - selected.id },
+                        enabled = !busy
+                    ) { Text("CLEAR", fontSize = 9.sp) }
+                }
+                Text(selectedResult, color = Color(0xFFE1E5EC), fontSize = 10.sp, lineHeight = 15.sp)
             }
         }
     }
