@@ -36,19 +36,23 @@ class AudioIntelligenceCoordinatorTest {
             coordinator.onWakeWordDetected("deadshot")
             assertEquals(1, wakeCallbacks.get())
             AudioFrameBus.publish(FloatArray(1_600), 16_000)
-            assertEquals(2, wakeFrames.get())
+            assertEquals(1, wakeFrames.get())
             assertEquals(1, commandFrames.get())
             assertEquals(0, environmentFrames.get())
 
+            // A second wake callback during command capture must not restart the UI session.
+            coordinator.onWakeWordDetected("deadshot")
+            assertEquals(1, wakeCallbacks.get())
+
             coordinator.setEnvironmentMonitoring(true)
             AudioFrameBus.publish(FloatArray(1_600), 16_000)
-            assertEquals(3, wakeFrames.get())
+            assertEquals(1, wakeFrames.get())
             assertEquals(2, commandFrames.get())
             assertEquals(1, environmentFrames.get())
 
             coordinator.finishCommand()
             AudioFrameBus.publish(FloatArray(1_600), 16_000)
-            assertEquals(4, wakeFrames.get())
+            assertEquals(2, wakeFrames.get())
             assertEquals(2, commandFrames.get())
             assertEquals(2, environmentFrames.get())
         } finally {
@@ -57,6 +61,6 @@ class AudioIntelligenceCoordinatorTest {
 
         assertEquals(baseline, AudioFrameBus.processorCount())
         AudioFrameBus.publish(FloatArray(1_600), 16_000)
-        assertEquals(4, wakeFrames.get())
+        assertEquals(2, wakeFrames.get())
     }
 }
