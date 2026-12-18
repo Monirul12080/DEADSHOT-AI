@@ -18,8 +18,9 @@ class WakeWordCommandTranscriber(
     private val onCommandComplete: () -> Unit,
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
+    private val processing = AtomicBoolean(false)
     private val vad = SherpaSileroVadProcessor(modelPath) { samples, _ ->
-        if (!closed.get()) {
+        if (!closed.get() && processing.compareAndSet(false, true)) {
             scope.launch {
                 try {
                     val result = asr.transcribeSamples(samples)
@@ -27,6 +28,7 @@ class WakeWordCommandTranscriber(
                 } catch (error: Throwable) {
                     if (!closed.get()) onError(error)
                 } finally {
+                    processing.set(false)
                     if (!closed.get()) onCommandComplete()
                 }
             }
