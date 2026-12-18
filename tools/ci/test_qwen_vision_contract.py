@@ -46,7 +46,11 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
 
     def test_security_screen_shows_one_shot_vision_controls(self):
         main = self.read("app/src/main/java/com/deadshot/ai/MainActivity.kt")
+        card = self.read("app/src/main/java/com/deadshot/ai/OneShotScreenVisionCard.kt")
         self.assertIn("OneShotScreenVisionCard(runtime = runtime", main)
+        self.assertIn("downloadQwen35VisionProjector()", card)
+        self.assertIn("QWEN VISION PROJECTOR", card)
+        self.assertIn("projectorRefreshToken", card)
 
     def test_apk_remains_arm64_only_and_does_not_embed_gguf(self):
         gradle = self.read("app/build.gradle.kts")
