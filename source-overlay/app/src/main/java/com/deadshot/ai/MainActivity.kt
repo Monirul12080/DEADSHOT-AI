@@ -24,13 +24,13 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.deadshot.ai.core.device.DeviceProfileReader
 
-private val Obsidian = Color(0xFF07090D)
-private val Panel = Color(0xFF11151D)
-private val PanelRaised = Color(0xFF171C26)
-private val Crimson = Color(0xFFD12C45)
+private val Obsidian = Color(0xFF050916)
+private val Panel = Color(0xFF0B1424)
+private val PanelRaised = Color(0xCC0D1A2D)
+private val Crimson = Color(0xFF8B5CF6)
 private val Silver = Color(0xFFE1E5EC)
 private val Muted = Color(0xFF929CAB)
-private val Line = Color(0xFF292F3A)
+private val Line = Color(0xFF234B70)
 private val Navy = Obsidian
 
 class MainActivity : ComponentActivity() {
@@ -127,8 +127,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                         label = { Text(label, fontSize = 10.sp, letterSpacing = 0.2.sp) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color.White,
-                            selectedTextColor = Color(0xFFFF7185),
-                            indicatorColor = Color(0xFF35131C),
+                            selectedTextColor = Color(0xFF9CEBFF),
+                            indicatorColor = Color(0xFF122641),
                             unselectedIconColor = Muted,
                             unselectedTextColor = Muted
                         )
@@ -143,7 +143,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                     runtime = runtime,
                     onModules = { nav.navigate("modules") },
                     onChat = { nav.navigate("chat") },
-                    onSetup = { nav.navigate("ai-setup") }
+                    onSetup = { nav.navigate("ai-setup") },
+                    onDevice = { nav.navigate("device") }
                 )
             }
             composable("chat") { AssistantChatScreen(runtime.brain) { nav.navigate("ai-setup") } }
@@ -163,18 +164,18 @@ private fun Header() {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DeadshotOrb(compact = true)
+            DeadshotLogoIcon(Modifier.size(44.dp))
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("DEADSHOT", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Silver, letterSpacing = 2.1.sp)
                 Text("PERSONAL AI SYSTEM", fontSize = 8.sp, color = Muted, letterSpacing = 1.7.sp)
             }
         }
         Surface(
-            color = Color(0xFF21131A),
+            color = Color(0xFF0B1D33),
             shape = RoundedCornerShape(50),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF54212D))
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF27658B))
         ) {
-            Text("OWNER MODE", Modifier.padding(horizontal = 11.dp, vertical = 7.dp), color = Color(0xFFFF8999), fontSize = 9.sp, letterSpacing = 0.7.sp)
+            Text("OWNER MODE", Modifier.padding(horizontal = 11.dp, vertical = 7.dp), color = Color(0xFF9CEBFF), fontSize = 9.sp, letterSpacing = 0.7.sp)
         }
     }
 }
@@ -184,90 +185,16 @@ private fun HomeScreen(
     runtime: DeadshotRuntime,
     onModules: () -> Unit,
     onChat: () -> Unit,
-    onSetup: () -> Unit
+    onSetup: () -> Unit,
+    onDevice: () -> Unit
 ) {
-    val health = runtime.brain.health()
-    val ready = health.canGenerateModelResponses
-    val coreStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "LOCAL CORE READY · ONLINE OPTIONAL"
-        health.localModelReady -> "LOCAL CORE READY · OFFLINE"
-        health.optionalOnlineModelReady -> "ONLINE CORE READY · LOCAL MODEL NOT LOADED"
-        else -> "CORE STANDBY · MODEL SETUP REQUIRED"
-    }
-    Column(
-        Modifier.fillMaxSize().background(Obsidian).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 15.dp),
-        verticalArrangement = Arrangement.spacedBy(17.dp)
-    ) {
-        Header()
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = PanelRaised),
-            shape = RoundedCornerShape(28.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                Text("CENTRAL INTELLIGENCE", color = Color(0xFFFF8192), fontSize = 9.sp, letterSpacing = 2.2.sp, fontWeight = FontWeight.Bold)
-                DeadshotOrb(state = if (ready) "READY" else "STANDBY")
-                Text("I AM DEADSHOT", color = Silver, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                Text("Your personal intelligence system", color = Muted, fontSize = 12.sp)
-                Surface(
-                    color = if (ready) Color(0xFF14261F) else Color(0xFF2A1D13),
-                    shape = RoundedCornerShape(50),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (ready) Color(0xFF285640) else Color(0xFF65421F))
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Box(Modifier.size(6.dp).background(if (ready) Color(0xFF73D6A1) else Color(0xFFFFBD69), CircleShape))
-                        Text(coreStatus, color = if (ready) Color(0xFF9BE2B8) else Color(0xFFFFC985), fontSize = 8.sp, letterSpacing = 0.55.sp)
-                    }
-                }
-                Spacer(Modifier.height(3.dp))
-                Button(
-                    onClick = onChat,
-                    modifier = Modifier.fillMaxWidth().height(51.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White),
-                    shape = RoundedCornerShape(15.dp)
-                ) {
-                    Text("TALK TO DEADSHOT", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                }
-                OutlinedButton(
-                    onClick = onSetup,
-                    modifier = Modifier.fillMaxWidth().height(47.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Silver),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                    shape = RoundedCornerShape(15.dp)
-                ) {
-                    Text("AI CONNECTION & MODEL SETUP", fontSize = 11.sp, letterSpacing = 0.55.sp)
-                }
-            }
-        }
-
-        SectionHeading("SYSTEM SHORTCUTS", "Your main control points")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ShortcutCard("MODULES", "Explore capabilities", "▤", onModules, Modifier.weight(1f))
-            ShortcutCard("AI SETUP", "Connect intelligence", "⌘", onSetup, Modifier.weight(1f))
-        }
-
-        SectionHeading("CORE DIRECTIVES", "How DEADSHOT operates")
-        PrincipleCard("One central intelligence", "A single brain coordinates skills, tools and shared context.")
-        PrincipleCard("You stay in control", "Sensitive, external and irreversible actions require your approval.")
-        PrincipleCard("Honest system status", "A feature is shown as active only after implementation and testing.")
-        Text(
-            "Offline chat needs a compatible local model. Online intelligence is optional and depends on your configured provider.",
-            color = Muted,
-            fontSize = 10.sp,
-            lineHeight = 15.sp,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
-    }
+    DeadshotHomeScreen(
+        runtime = runtime,
+        onModules = onModules,
+        onChat = onChat,
+        onSetup = onSetup,
+        onDevice = onDevice
+    )
 }
 
 @Composable
@@ -288,7 +215,7 @@ private fun ShortcutCard(title: String, subtitle: String, glyph: String, onClick
         border = androidx.compose.foundation.BorderStroke(1.dp, Line)
     ) {
         Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(color = Color(0xFF2B141C), shape = RoundedCornerShape(11.dp)) {
+            Surface(color = Color(0xFF102338), shape = RoundedCornerShape(11.dp)) {
                 Text(glyph, Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = Color(0xFFFF8999), fontSize = 17.sp)
             }
             Text(title, color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
@@ -346,13 +273,13 @@ private fun ModulesScreen(runtime: DeadshotRuntime) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(module.name, color = Silver, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
                             Surface(
-                                color = if (active) Color(0xFF14261F) else Color(0xFF211820),
+                                color = if (active) Color(0xFF14261F) else Color(0xFF17152C),
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Text(
                                     module.state,
                                     Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                    color = if (active) Color(0xFF9BE2B8) else Color(0xFFFF9BA9),
+                                    color = if (active) Color(0xFF9BE2B8) else Color(0xFFD0A7FF),
                                     fontSize = 8.sp,
                                     letterSpacing = 0.3.sp
                                 )
