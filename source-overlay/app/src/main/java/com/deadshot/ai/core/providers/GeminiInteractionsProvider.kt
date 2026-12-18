@@ -2,6 +2,7 @@ package com.deadshot.ai.core.providers
 
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelProvider
+import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import kotlinx.coroutines.CancellationException
