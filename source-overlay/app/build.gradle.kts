@@ -35,6 +35,14 @@ android {
     androidResources {
         // .gzasset avoids AAPT's terminal .gz rewriting while retaining the upstream gzip bytes.
         noCompress += listOf("gguf", "gzasset")
+        // Sherpa's AAR also publishes desktop ONNX runtime binaries as assets.
+        // Keep Android arm64 JNI libraries under lib/arm64-v8a; exclude only desktop asset copies.
+        ignoreAssetsPatterns += listOf(
+            "sherpa-onnx/native/osx-x64/*",
+            "sherpa-onnx/native/osx-aarch64/*",
+            "sherpa-onnx/native/win-x64/*",
+            "sherpa-onnx/native/win-arm64/*"
+        )
     }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
