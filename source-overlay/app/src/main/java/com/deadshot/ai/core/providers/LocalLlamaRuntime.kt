@@ -30,7 +30,7 @@ import com.deadshot.ai.core.io.CancellableFileDigest
 
 /**
  * App-private GGUF import and llama.cpp engine lifecycle.
- * Model files are never bundled into the APK and are never sent to Gemini.
+ * Model files are downloaded on demand and remain on-device; only the explicit Qwen Cloud provider may receive owner-approved requests.
  */
 class LocalLlamaRuntime private constructor(context: Context) {
     private val appContext = context.applicationContext
