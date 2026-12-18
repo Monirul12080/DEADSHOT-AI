@@ -7,6 +7,7 @@ import android.content.Context
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
 /**
  * Owner-enabled bridge for supported, no-root Android accessibility actions.
@@ -14,7 +15,7 @@ import android.view.accessibility.AccessibilityEvent
  * understanding must be explicit, foreground-visible and owner-requested.
  * Android secure windows and protected surfaces remain inaccessible.
  */
-enum class AccessibilityDiagnosticAction { BACK, RECENTS }
+enum class AccessibilityDiagnosticAction { BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS }
 
 class DeadshotAccessibilityService : AccessibilityService() {
 
@@ -69,10 +70,75 @@ class DeadshotAccessibilityService : AccessibilityService() {
             val service = activeService ?: return false
             val globalAction = when (action) {
                 AccessibilityDiagnosticAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
+                AccessibilityDiagnosticAction.HOME -> AccessibilityService.GLOBAL_ACTION_HOME
                 AccessibilityDiagnosticAction.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
+                AccessibilityDiagnosticAction.NOTIFICATIONS -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+                AccessibilityDiagnosticAction.QUICK_SETTINGS -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
             }
             return runCatching { service.performGlobalAction(globalAction) }.getOrDefault(false)
         }
+
+ 
+        /**
+         * Reads only accessible text from the current foreground window after an
+         * exact owner command. Nothing is logged, saved or uploaded by this service.
+         * Password fields are always excluded; secure windows may expose no root.
+         */
+        fun inspectVisibleScreenText(context: Context): String? {
+            if (!isConnected(context)) return null
+            val root = activeService?.rootInActiveWindow ?: return
+                "The current window exposes no readable accessibility tree. Secure or protected screens may block access."
+            val output = StringBuilder()
+            val seen = LinkedHashSet<String>()
+            val count = intArrayOf(0)
+            try {
+                collectVisibleText(root, output, seen, count)
+            } finally {
+                runCatching { root.recycle() }
+            }
+            return if (output.isBlank()) {
+                "No accessible text was exposed by the current window. This does not mean the screen is empty; secure surfaces, images and canvas-only content may not expose text."
+            } else {
+                "OWNER-REQUESTED FOREGROUND SCREEN TEXT (local accessibility data; not a screenshot or OCR):\\n" +
+                    output.toString().take(MAX_SCREEN_TEXT_CHARS)
+            }
+        }
+
+        private fun collectVisibleText(
+            node: AccessibilityNodeInfo,
+            output: StringBuilder,
+            seen: MutableSet<String>,
+            count: IntArray
+        ) {
+            if (count[0] >= MAX_SCREEN_NODES || output.length >= MAX_SCREEN_TEXT_CHARS) return
+            count[0] += 1
+
+            if (!node.isPassword) {
+                val text = node.text?.toString()?.trim().orEmpty()
+                val description = node.contentDescription?.toString()?.trim().orEmpty()
+                listOf(text, description).forEach { value ->
+                    if (value.isNotBlank() && value.length <= MAX_NODE_TEXT_CHARS &&
+                        seen.add(value) && output.length < MAX_SCREEN_TEXT_CHARS
+                    ) {
+                        output.appendLine(value)
+                    }
+                }
+            }
+
+            for (index in 0 until node.childCount) {
+                if (count[0] >= MAX_SCREEN_NODES || output.length >= MAX_SCREEN_TEXT_CHARS) break
+                val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+                try {
+                    collectVisibleText(child, output, seen, count)
+                } finally {
+                    runCatching { child.recycle() }
+                }
+            }
+        }
+
+        private const val MAX_SCREEN_NODES = 180
+        private const val MAX_NODE_TEXT_CHARS = 700
+        private const val MAX_SCREEN_TEXT_CHARS = 6_000
 
         /** Android's installed-service inventory, independent of the enabled toggle. */
         fun isInstalled(context: Context): Boolean {

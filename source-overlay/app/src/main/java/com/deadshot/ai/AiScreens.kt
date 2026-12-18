@@ -74,6 +74,11 @@ import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.deadshot.ai.core.device.DeviceOwnerCommandParser
+import com.deadshot.ai.core.device.DeviceOwnerCommand
+import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
+import com.deadshot.ai.core.device.DeadshotAccessibilityService
+
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.BundledTtsAssets
 import kotlinx.coroutines.CoroutineScope
@@ -293,6 +298,34 @@ fun AssistantChatScreen(
                     } else ""
                     draft = ""
                     lines += ChatLine(nextId++, true, prompt)
+                    val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
+                    if (directDeviceCommand != null) {
+                        val connected = DeadshotAccessibilityService.isConnected(context)
+                        val deviceMessage = when {
+                            !connected ->
+                                "Phone Control is not connected. Open Security → Enable Phone Control, then enable DEADSHOT in Android Accessibility Settings. The app cannot enable it by itself."
+                            directDeviceCommand == DeviceOwnerCommand.INSPECT_SCREEN ->
+                                DeadshotAccessibilityService.inspectVisibleScreenText(context)
+                                    ?: "Screen inspection is unavailable because the Accessibility Service disconnected."
+                            else -> {
+                                val action = when (directDeviceCommand) {
+                                    DeviceOwnerCommand.BACK -> AccessibilityDiagnosticAction.BACK
+                                    DeviceOwnerCommand.HOME -> AccessibilityDiagnosticAction.HOME
+                                    DeviceOwnerCommand.RECENTS -> AccessibilityDiagnosticAction.RECENTS
+                                    DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
+                                    DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
+                                    DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen inspection is handled separately.")
+                                }
+                                if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
+                                    "Android accepted the owner-requested ${directDeviceCommand.name} navigation action."
+                                } else {
+                                    "Android did not accept the ${directDeviceCommand.name} action. Check Accessibility Service status and device restrictions."
+                                }
+                            }
+                        }
+                        lines += ChatLine(nextId++, false, deviceMessage)
+                        return
+                    }
                     busy = true
                     scope.launch {
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatching {
