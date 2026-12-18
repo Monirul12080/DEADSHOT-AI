@@ -221,7 +221,7 @@ class AudioModelPackInstaller(
     /**
      * A downloaded upstream sample keyword list is not proof that it listens for
      * "Deadshot". Only expose the KWS model to the service when the keyword file
-     * contains a valid BPE token sequence explicitly tagged with @DEADSHOT.
+     * contains the single BPE sequence generated for DEADSHOT and recorded in the CI provenance manifest.
      */
     suspend fun isWakeWordInstalled(): Boolean = withContext(Dispatchers.IO) {
         if (!isWakeWordModelPackInstalled()) return@withContext false
@@ -293,13 +293,6 @@ class AudioModelPackInstaller(
             .bufferedReader(Charsets.UTF_8).use { it.readText() }
         val tokenPieces = manifest.optJSONArray("token_pieces")
             ?: throw IOException("Bundled Deadshot keyword manifest is missing token pieces.")
-        val expectedKeywordText = buildString {
-            for (index in 0 until tokenPieces.length()) {
-                if (index > 0) append(' ')
-                append(tokenPieces.getString(index))
-            }
-            append('\n')
-        }
         val manifestPieces = (0 until tokenPieces.length()).map { index ->
             tokenPieces.getString(index)
         }
