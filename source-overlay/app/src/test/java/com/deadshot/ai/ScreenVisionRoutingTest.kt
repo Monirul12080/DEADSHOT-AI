@@ -63,15 +63,30 @@ class ScreenVisionRoutingTest {
     }
 
     @Test
-    fun failedVisionProviderDoesNotFallBackToTextOnlyQwen() = runBlocking {
+    fun automaticImageRequestsNeverUploadWhenLocalVisionIsUnavailable() = runBlocking {
         val local = StubProvider("qwen-local", isLocal = true, supportsImages = false)
-        val cloud = StubProvider("gemini", supportsImages = true, fail = true)
+        val cloud = StubProvider("gemini", supportsImages = true)
         val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
         val result = brain.generate(ModelRequest("Describe", DataSensitivity.PERSONAL, ModelImage("image/jpeg", byteArrayOf(1, 2, 3))))
 
         assertTrue(result.isFailure)
         assertEquals(0, local.calls)
-        assertEquals(1, cloud.calls)
+        assertEquals(0, cloud.calls)
+    }
+
+    @Test
+    fun confidentialImageNeverRoutesToCloudEvenWhenCloudOnlyIsRequested() {
+        val local = StubProvider("qwen-local", isLocal = true, supportsImages = true)
+        val cloud = StubProvider("gemini", supportsImages = true)
+        val router = ModelRouter(listOf(local, cloud))
+        val request = ModelRequest(
+            "Describe",
+            DataSensitivity.CONFIDENTIAL,
+            ModelImage("image/jpeg", byteArrayOf(1, 2, 3)),
+            ProviderMode.CLOUD_ONLY
+        )
+
+        assertTrue(router.candidates(request).isEmpty())
     }
 
     @Test
