@@ -291,11 +291,23 @@ class AudioModelPackInstaller(
         }
         val keywordText = appContext.assets.open("audio/deadshot-keywords.txt")
             .bufferedReader(Charsets.UTF_8).use { it.readText() }
-        require(DeadshotWakeWordKeywordValidator.isConfiguredForDeadshot(
+        val tokenPieces = manifest.optJSONArray("token_pieces")
+            ?: throw IOException("Bundled Deadshot keyword manifest is missing token pieces.")
+        val expectedKeywordText = buildString {
+            for (index in 0 until tokenPieces.length()) {
+                if (index > 0) append(' ')
+                append(tokenPieces.getString(index))
+            }
+            append('\n')
+        }
+        require(keywordText == expectedKeywordText) {
+            "Bundled DEADSHOT keyword text does not match the token sequence in its provenance manifest."
+        }
+        require(DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
             keywordText = keywordText,
             tokenText = tokenFile.readText(Charsets.UTF_8),
         )) {
-            "Bundled Deadshot keyword file failed BPE token and phrase validation."
+            "Bundled Deadshot keyword file failed BPE token vocabulary validation."
         }
 
         val temporary = File(directory, "keywords.txt.part")
