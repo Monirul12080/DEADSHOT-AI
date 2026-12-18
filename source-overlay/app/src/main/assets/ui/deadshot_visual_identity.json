@@ -8,8 +8,9 @@
     },
     "master_brain": {
       "selected": "Orb #10",
-      "motif": "dark quantum vortex with plasma spiral and armored orbit rails",
-      "state": "native_compose_canvas"
+      "motif": "user-selected bottom-right artwork: dark blue-violet plasma vortex with silver-gold orbital shell and illuminated circular pedestal",
+      "asset": "res/drawable-nodpi/deadshot_orb10.jpg",
+      "state": "exact_selected_artwork_displayed_with_subtle_state_aware_pulse"
     },
     "home_background": {
       "selected": "Background #6",
@@ -26,7 +27,7 @@
     "platform": "Android",
     "min_api": 30,
     "interaction": "touch-first portrait smartphone UI",
-    "memory_strategy": "native vector/canvas rendering; no full-screen bitmap background"
+    "memory_strategy": "compressed 192x319 orb artwork; native canvas background; no full-screen bitmap background"
   },
   "created_utc": "2026-12-18"
 }
