@@ -1,6 +1,11 @@
 package com.deadshot.ai
 
 import android.os.Bundle
+import android.content.Intent
+import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -20,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.deadshot.ai.core.device.DeviceProfileReader
+import com.deadshot.ai.core.device.DeadshotAccessibilityService
 
 private val Obsidian = Color(0xFF07090D)
 private val Panel = Color(0xFF11151D)
@@ -260,6 +266,21 @@ private fun SecurityScreen(
     onOfflineSettings: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
+    var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
+    DisposableEffect(context) {
+        val owner = context as? LifecycleOwner
+        val refresh = {
+            accessibilityEnabled = DeadshotAccessibilityService.isEnabled(context)
+            accessibilityConnected = DeadshotAccessibilityService.isConnected(context)
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh()
+        }
+        owner?.lifecycle?.addObserver(observer)
+        refresh()
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
     val providerStatus = when {
@@ -303,6 +324,44 @@ private fun SecurityScreen(
             if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the Qwen3.5-2B model for offline reasoning.",
             onOfflineSettings
         )
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (accessibilityEnabled && accessibilityConnected) Color(0xFF397B59) else Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("DEADSHOT PHONE CONTROL · ACCESSIBILITY", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        accessibilityEnabled && accessibilityConnected -> "ENABLED · SERVICE CONNECTED"
+                        accessibilityEnabled -> "ENABLED IN ANDROID · WAITING FOR SERVICE"
+                        else -> "NOT ENABLED · OWNER ACTION REQUIRED"
+                    },
+                    color = if (accessibilityEnabled && accessibilityConnected) Color(0xFF75D49B) else Color(0xFFFF8999),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Android Settings must list DEADSHOT AI Phone Control under installed accessibility services. Enable it there, then return to this screen to verify the connection.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Button(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                ) {
+                    Text(if (accessibilityEnabled) "OPEN ACCESSIBILITY SETTINGS" else "ENABLE PHONE CONTROL")
+                }
+            }
+        }
 
         SecurityNote(
             "OWNER APPROVAL",
