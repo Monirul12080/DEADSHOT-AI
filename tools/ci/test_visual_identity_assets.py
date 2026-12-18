@@ -27,6 +27,22 @@ class VisualIdentityAssetTests(unittest.TestCase):
         )
         self.assertEqual("Background #6", identity["home_background"]["selected"])
 
+    def test_background_and_mobile_home_selections_are_distinct(self):
+        manifest = APP / "assets" / "ui" / "deadshot_visual_identity.json"
+        identity = json.loads(manifest.read_text(encoding="utf-8"))["visual_identity"]
+
+        background = identity["home_background"]
+        mobile_home = identity["mobile_home"]
+
+        self.assertEqual("Background #6", background["selected"])
+        self.assertIn("holographic Earth", background["motif"])
+        self.assertIn("projection platform", background["motif"])
+        self.assertNotIn("asset", background)
+
+        self.assertEqual("Home Screen UI #6", mobile_home["selected"])
+        self.assertIn("hooded sentinel", mobile_home["motif"])
+        self.assertNotEqual(background["selected"], mobile_home["selected"])
+
     def test_launcher_uses_the_exact_logo4_resource(self):
         launcher = APP / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml"
         foreground = APP / "res" / "drawable" / "deadshot_launcher_foreground.xml"
