@@ -72,7 +72,7 @@ def validate_keyword_file(keyword_text: str, vocabulary: set[str]) -> bool:
     )
 
 
-def download_pinned_archive(destination: Path) -> None:
+def _download_pinned_archive_once(destination: Path) -> None:
     request = urllib.request.Request(
         ARCHIVE_URL,
         headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"},
@@ -106,6 +106,31 @@ def download_pinned_archive(destination: Path) -> None:
             f"size={total} (expected {ARCHIVE_SIZE_BYTES}), "
             f"sha256={actual_hash} (expected {ARCHIVE_SHA256})."
         )
+
+
+def download_pinned_archive(destination: Path) -> None:
+    """Retry transient network failures; never retry or accept an integrity mismatch."""
+    attempts = 5
+    for attempt in range(attempts):
+        try:
+            _download_pinned_archive_once(destination)
+            return
+        except RuntimeError as error:
+            # Checksum/size mismatch is deterministic and must fail closed.
+            if not str(error).startswith("Could not download pinned KWS archive:"):
+                raise
+            destination.unlink(missing_ok=True)
+            if attempt + 1 >= attempts:
+                raise RuntimeError(
+                    f"Pinned KWS archive download failed after {attempts} attempts: {error}"
+                ) from error
+            delay_seconds = min(30, 5 * (2 ** attempt))
+            print(
+                f"Transient KWS archive download error (attempt {attempt + 1}/{attempts}); "
+                f"retrying in {delay_seconds}s: {error}",
+                flush=True,
+            )
+            time.sleep(delay_seconds)
 
 
 def extract_tokenizer_files(archive_path: Path, destination: Path) -> tuple[Path, Path]:
