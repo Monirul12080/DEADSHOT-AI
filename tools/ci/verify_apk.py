@@ -63,7 +63,7 @@ def main() -> None:
                 fail("Bundled wake-word configuration is not a DEADSHOT BPE keyword.")
             if wake_manifest.get("model_archive_sha256") != expected_archive_sha256:
                 fail("Bundled DEADSHOT keyword was not generated from the pinned KWS archive.")
-            expected_keyword = " ".join(wake_manifest.get("token_pieces", [])) + " @DEADSHOT"
+            expected_keyword = " ".join(wake_manifest.get("token_pieces", []))
             if wake_keywords.strip() != expected_keyword:
                 fail("Bundled DEADSHOT keyword text does not match its generation manifest.")
             if hashlib.sha256(wake_keywords.encode("utf-8")).hexdigest() != wake_manifest.get("keyword_file_sha256"):
