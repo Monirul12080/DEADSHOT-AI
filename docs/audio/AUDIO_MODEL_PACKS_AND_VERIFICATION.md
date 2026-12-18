@@ -37,11 +37,15 @@ This file is the source-of-truth for model selection. Model weights are download
 
 ## 3. Voice activity detection
 
-- Runtime: sherpa-onnx `Vad` with Silero VAD, 16 kHz, CPU, one thread.
-- Upstream source: sherpa-onnx ASR model release; supported model variants are documented at
-  `https://k2-fsa.github.io/sherpa/onnx/vad/silero-vad.html`.
-- Candidate int8 file is about 208 KB and supports 16 kHz. A pinned SHA-256 must be copied from the exact upstream release checksum before enabling downloads.
-- Until that hash is checked into code, keep the existing energy gate as a conservative fallback and do not report Silero as installed.
+- Runtime: sherpa-onnx `Vad` with the official Silero VAD model at 16 kHz, CPU, one thread.
+- Upstream release asset:
+  `https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx`
+- File size: 643,854 bytes.
+- SHA-256: `9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6`.
+- The file and digest are pinned in `AudioModelPackCatalog.sileroVad`. The owner explicitly downloads it from Security; the installer verifies the byte count and SHA-256, stages the file privately, and checks it again before exposing a usable model path.
+- When installed and verified, post-wake voice commands are segmented by Silero VAD from the existing shared 16 kHz microphone stream before Whisper transcription. No second microphone or duplicate capture service is created.
+- Command capture has a 20-second hard timeout. If no complete speech segment is produced, the VAD is reset and the wake listener is re-armed. If Silero is absent or fails, the bounded energy/silence gate remains the fallback.
+- Model installation and CI verification do not prove speech segmentation accuracy. Positive, negative, short-speech, long-speech, noise and silence tests remain mandatory on the target device.
 
 ## 4. Storage and runtime policy
 
