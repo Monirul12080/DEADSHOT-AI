@@ -57,13 +57,13 @@ object AudioModelPackCatalog {
         assets = listOf(
             VerifiedAudioAsset(
                 fileName = "class_labels_indices.csv",
-                url = "https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/e4247f89ed94da978e043b3d98a409a32bcbbd34/class_labels_indices.csv",
+                url = "https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/c24f9d0fdf7d0b8c0c4f9733aa0cac51fda10c95/class_labels_indices.csv",
                 sizeBytes = null,
                 sha256 = null,
             ),
             VerifiedAudioAsset(
                 fileName = "model.int8.onnx",
-                url = "https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/e4247f89ed94da978e043b3d98a409a32bcbbd34/model.int8.onnx",
+                url = "https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/c24f9d0fdf7d0b8c0c4f9733aa0cac51fda10c95/model.int8.onnx",
                 sizeBytes = 27_038_066L,
                 sha256 = "69304b8a1b96bbe6b7d16c24079f0732c65faf3568a14cb82a8238c709afe76c",
             )
