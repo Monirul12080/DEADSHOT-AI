@@ -29,7 +29,7 @@ class SherpaWakeWordProcessor(
             keywordsThreshold = threshold,
         )
     )
-    private val stream: OnlineStream = spotter.createStream()
+    private val stream: OnlineStream = spotter.createStream(wakePhrase)
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
         if (closed.get() || sampleRate != 16_000 || samples.isEmpty()) return
