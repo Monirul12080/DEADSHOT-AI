@@ -253,7 +253,9 @@ jobs:
               echo "::error::Could not determine Gradle version from gradle/wrapper/gradle-wrapper.properties."
               exit 1
             fi
-            gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin
+            # The exact Gradle distribution is already provisioned by setup-gradle.
+            # Avoid an extra live URL probe here; the wrapper will use the configured pinned URL.
+            gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin --no-validate-url
           fi
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
