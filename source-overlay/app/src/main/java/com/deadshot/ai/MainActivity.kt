@@ -77,6 +77,8 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 private fun DeadshotApp(runtime: DeadshotRuntime) {
+    // App-root scope survives bottom-navigation destination changes.
+    val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
     val navItems = listOf(
@@ -133,7 +135,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                 AssistantChatScreen(
                     brain = runtime.brain,
                     onSetup = { nav.navigate("security") },
-                    initialPrompt = studioPrompt
+                    initialPrompt = studioPrompt,
+                    workflowScope = workflowScope,
+                    onInitialPromptConsumed = { studioPrompt = null }
                 )
             }
             composable("history") { ConversationHistoryScreen() }

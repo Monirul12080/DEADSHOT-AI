@@ -73,6 +73,7 @@ import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.BundledTtsAssets
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -92,7 +93,13 @@ private val AiAccent = Color(0xFFD12C45)
 private data class ChatLine(val id: Int, val isUser: Boolean, val text: String)
 
 @Composable
-fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt: String? = null) {
+fun AssistantChatScreen(
+    brain: DeadshotBrain,
+    onSetup: () -> Unit,
+    workflowScope: CoroutineScope,
+    initialPrompt: String? = null,
+    onInitialPromptConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val qwenRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
@@ -112,7 +119,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     var localOnlyPrompt by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
-    val scope = rememberCoroutineScope()
+    val scope = workflowScope
     val listState = rememberLazyListState()
     var isListening by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
@@ -455,6 +462,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
             publicPrompt = true
             localOnlyPrompt = false
             submitPrompt(projectPrompt)
+            onInitialPromptConsumed()
         }
     }
 
