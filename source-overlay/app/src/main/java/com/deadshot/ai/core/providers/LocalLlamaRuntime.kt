@@ -313,6 +313,15 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     suspend fun loadSelectedModel() = withContext(Dispatchers.IO) {
         val model = selectedModel ?: throw IllegalStateException("Choose a GGUF file before loading a local model.")
+        if (selectedModelId == MODEL_ID_QWEN35) {
+            require(model.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
+                "The installed Qwen model has an unexpected file size. Download it again from Security."
+            }
+            validateGgufHeader(model)
+            if (!sha256(model).equals(QWEN_SHA256, ignoreCase = true)) {
+                throw IOException("The installed Qwen model failed SHA-256 verification. Download it again from Security.")
+            }
+        }
 
         // Disk size is only a rough proxy for runtime memory. Require a conservative
         // amount of free RAM before native allocation to reduce OOM risk on 6 GB phones.
