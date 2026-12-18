@@ -554,9 +554,16 @@ private fun SecurityScreen(
                 runtime.audioModelInstaller.installedSileroVadModelOrNull() != null
             }.getOrDefault(false)
             audioInstallStatus = when {
-                wakeWordModelInstalled -> "Deadshot BPE keyword file and model assets are verified. Install Whisper ASR, then start the microphone service to activate voice commands."
-                wakeWordModelPackInstalled -> "Model files are hash-verified, but the upstream sample keyword list is not your Deadshot phrase. Tap APPLY DEADSHOT WAKE PHRASE below to install the CI-generated BPE file; detection remains disabled until validation passes."
-                else -> "Audio model packs are stored privately and downloaded only when you request them."
+                wakeWordModelInstalled && whisperAsrInstalled ->
+                    "DEADSHOT wake phrase and Whisper Tiny are both installed and verified. Start or restart the microphone service to arm on-device voice commands."
+                wakeWordModelInstalled ->
+                    "Deadshot BPE keyword file and model assets are verified. Install Whisper Tiny, then start or restart the microphone service to activate voice commands."
+                wakeWordModelPackInstalled ->
+                    "Model files are hash-verified, but the upstream sample keyword list is not your Deadshot phrase. Tap APPLY DEADSHOT WAKE PHRASE below to install the CI-generated BPE file; detection remains disabled until validation passes."
+                whisperAsrInstalled ->
+                    "Whisper Tiny is installed and verified. Install the DEADSHOT Wake Word model and apply its generated BPE phrase to enable wake-word voice commands."
+                else ->
+                    "Audio model packs are stored privately and downloaded only when you request them."
             }
         }
         Card(
