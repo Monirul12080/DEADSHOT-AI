@@ -3,7 +3,6 @@ package com.deadshot.ai.core.audio
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 enum class AudioUiMode { IDLE, LISTENING, THINKING, SPEAKING, ERROR }
@@ -17,7 +16,6 @@ data class AudioUiState(
     val source: String = "voice",
 )
 
-/** Ordered text-only event log; it never stores raw microphone frames. */
 sealed class AudioUiEvent {
     abstract val sequenceId: Long
     abstract val interactionId: Long
@@ -41,16 +39,16 @@ sealed class AudioUiEvent {
 /**
  * Process-local audio UI state.
  *
- * The latest-state flow drives the Orb. The bounded event log preserves each
- * transcript and its response independently so concurrent voice and sound
- * classification requests cannot overwrite one another before Chat observes them.
+ * The latest-state flow drives the Orb. A bounded, lock-ordered event log
+ * preserves each transcript and response independently so concurrent voice
+ * and environmental requests cannot overwrite one another before Chat sees them.
  */
 object AudioUiStateStore {
     private const val MAX_RETAINED_EVENTS = 64
+    private const val MAX_PENDING_INTERACTIONS = 128
     private val interactionIds = AtomicLong(0L)
-    private val sequenceIds = AtomicLong(0L)
-    private val sourceByInteraction = ConcurrentHashMap<Long, String>()
     private val eventLock = Any()
+    private val sourceByInteraction = LinkedHashMap<Long, String>()
 
     private val mutable = MutableStateFlow(AudioUiState())
     val state: StateFlow<AudioUiState> = mutable.asStateFlow()
@@ -58,29 +56,35 @@ object AudioUiStateStore {
     private val mutableEvents = MutableStateFlow<List<AudioUiEvent>>(emptyList())
     val events: StateFlow<List<AudioUiEvent>> = mutableEvents.asStateFlow()
 
-    private fun publish(event: AudioUiEvent) {
-        synchronized(eventLock) {
-            mutableEvents.value = (mutableEvents.value + event).takeLast(MAX_RETAINED_EVENTS)
+    private fun appendEventLocked(event: AudioUiEvent) {
+        mutableEvents.value = (mutableEvents.value + event).takeLast(MAX_RETAINED_EVENTS)
+    }
+
+    private fun rememberSourceLocked(id: Long, source: String) {
+        sourceByInteraction[id] = source
+        while (sourceByInteraction.size > MAX_PENDING_INTERACTIONS) {
+            val oldest = sourceByInteraction.entries.firstOrNull()?.key ?: break
+            sourceByInteraction.remove(oldest)
         }
     }
 
-    fun armed() {
+    fun armed() = synchronized(eventLock) {
         mutable.value = mutable.value.copy(
             mode = AudioUiMode.LISTENING,
             status = "Wake-word listener is active.",
         )
     }
 
-    fun listening() {
+    fun listening() = synchronized(eventLock) {
         mutable.value = mutable.value.copy(
             mode = AudioUiMode.LISTENING,
             status = "Wake phrase detected. Listening for your command.",
         )
     }
 
-    fun transcript(text: String): Long {
+    fun transcript(text: String): Long = synchronized(eventLock) {
         val id = interactionIds.incrementAndGet()
-        sourceByInteraction[id] = "voice"
+        rememberSourceLocked(id, "voice")
         mutable.value = AudioUiState(
             mode = AudioUiMode.THINKING,
             status = "Processing your voice command on-device where available.",
@@ -89,20 +93,20 @@ object AudioUiStateStore {
             response = null,
             source = "voice",
         )
-        publish(
+        appendEventLocked(
             AudioUiEvent.Transcript(
-                sequenceId = sequenceIds.incrementAndGet(),
+                sequenceId = id * 2L - 1L,
                 interactionId = id,
                 source = "voice",
                 text = text,
             )
         )
-        return id
+        id
     }
 
-    fun environmentalEvent(text: String): Long {
+    fun environmentalEvent(text: String): Long = synchronized(eventLock) {
         val id = interactionIds.incrementAndGet()
-        sourceByInteraction[id] = "environment"
+        rememberSourceLocked(id, "environment")
         mutable.value = AudioUiState(
             mode = AudioUiMode.THINKING,
             status = "Environmental sound detected. Sending event context to the Master Brain.",
@@ -111,27 +115,26 @@ object AudioUiStateStore {
             response = null,
             source = "environment",
         )
-        publish(
+        appendEventLocked(
             AudioUiEvent.Transcript(
-                sequenceId = sequenceIds.incrementAndGet(),
+                sequenceId = id * 2L - 1L,
                 interactionId = id,
                 source = "environment",
                 text = text,
             )
         )
-        return id
+        id
     }
 
-    fun response(id: Long, text: String) {
-        if (id <= 0L) return
+    fun response(id: Long, text: String) = synchronized(eventLock) {
+        if (id <= 0L) return@synchronized
         val source = sourceByInteraction.remove(id)
             ?: if (mutable.value.interactionId == id) mutable.value.source else "voice"
 
-        // Always append the response event. An unrelated newer interaction
-        // must not cause this completed result to disappear from Chat.
-        publish(
+        // Always append the result; a newer interaction must not erase an older response.
+        appendEventLocked(
             AudioUiEvent.Response(
-                sequenceId = sequenceIds.incrementAndGet(),
+                sequenceId = id * 2L,
                 interactionId = id,
                 source = source,
                 text = text,
@@ -141,24 +144,28 @@ object AudioUiStateStore {
         if (mutable.value.interactionId == id) {
             mutable.value = mutable.value.copy(
                 mode = AudioUiMode.IDLE,
-                status = if (source == "voice") "Voice command processed." else "Environmental sound event processed.",
+                status = if (source == "voice") {
+                    "Voice command processed."
+                } else {
+                    "Environmental sound event processed."
+                },
                 response = text,
             )
         }
     }
 
-    fun speaking() {
+    fun speaking() = synchronized(eventLock) {
         mutable.value = mutable.value.copy(
             mode = AudioUiMode.SPEAKING,
             status = "DEADSHOT is speaking.",
         )
     }
 
-    fun idle(message: String = "Audio is idle.") {
+    fun idle(message: String = "Audio is idle.") = synchronized(eventLock) {
         mutable.value = mutable.value.copy(mode = AudioUiMode.IDLE, status = message)
     }
 
-    fun error(message: String) {
+    fun error(message: String) = synchronized(eventLock) {
         mutable.value = mutable.value.copy(mode = AudioUiMode.ERROR, status = message)
     }
 }
