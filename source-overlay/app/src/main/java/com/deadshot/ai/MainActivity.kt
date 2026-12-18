@@ -530,19 +530,25 @@ private fun SecurityScreen(
 
         val audioInstallScope = rememberCoroutineScope()
         var wakeWordModelInstalled by remember { mutableStateOf(false) }
+        var wakeWordModelPackInstalled by remember { mutableStateOf(false) }
         var environmentalSoundModelInstalled by remember { mutableStateOf(false) }
         var audioInstallBusy by remember { mutableStateOf(false) }
         var environmentMonitoringEnabled by remember { mutableStateOf(com.deadshot.ai.core.audio.AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) }
         var audioInstallStatus by remember { mutableStateOf("Audio model packs are stored privately and downloaded only when you request them.") }
         LaunchedEffect(runtime.audioModelInstaller) {
+            wakeWordModelPackInstalled = runCatching {
+                runtime.audioModelInstaller.isWakeWordModelPackInstalled()
+            }.getOrDefault(false)
             wakeWordModelInstalled = runCatching {
                 runtime.audioModelInstaller.isWakeWordInstalled()
             }.getOrDefault(false)
             environmentalSoundModelInstalled = runCatching {
                 runtime.audioModelInstaller.installedEnvironmentalSoundModelOrNull() != null
             }.getOrDefault(false)
-            if (wakeWordModelInstalled) {
-                audioInstallStatus = "English Deadshot Wake Word model is hash-verified. Install Whisper ASR, then start the microphone service to activate it."
+            audioInstallStatus = when {
+                wakeWordModelInstalled -> "Deadshot BPE keyword file and model assets are verified. Install Whisper ASR, then start the microphone service to activate voice commands."
+                wakeWordModelPackInstalled -> "Model files are hash-verified, but the keyword file is not a validated BPE sequence tagged @DEADSHOT. Wake-word detection remains disabled; the upstream sample list will not be treated as your wake phrase."
+                else -> "Audio model packs are stored privately and downloaded only when you request them."
             }
         }
         Card(
@@ -556,7 +562,11 @@ private fun SecurityScreen(
             ) {
                 Text("LOCAL AUDIO MODEL PACKS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (wakeWordModelInstalled) "WAKE WORD MODEL VERIFIED · NOT YET ACTIVE" else "WAKE WORD MODEL NOT INSTALLED",
+                    when {
+                        wakeWordModelInstalled -> "DEADSHOT WAKE PHRASE VERIFIED · NOT YET ACTIVE"
+                        wakeWordModelPackInstalled -> "MODEL ASSETS INSTALLED · DEADSHOT KEYWORD SETUP REQUIRED"
+                        else -> "WAKE WORD MODEL NOT INSTALLED"
+                    },
                     color = if (wakeWordModelInstalled) Color(0xFF75D49B) else Muted,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
@@ -569,11 +579,12 @@ private fun SecurityScreen(
                         audioInstallScope.launch {
                             try {
                                 runtime.audioModelInstaller.installWakeWordPack()
+                                wakeWordModelPackInstalled = runtime.audioModelInstaller.isWakeWordModelPackInstalled()
                                 wakeWordModelInstalled = runtime.audioModelInstaller.isWakeWordInstalled()
-                                audioInstallStatus = if (wakeWordModelInstalled) {
-                                    "Wake Word model installed and verified. Install Whisper ASR and start the microphone service to activate it."
-                                } else {
-                                    "Installation finished without a valid verification marker. The model remains disabled."
+                                audioInstallStatus = when {
+                                    wakeWordModelInstalled -> "Deadshot BPE keyword file and model assets are verified. Install Whisper ASR, then start the microphone service to activate voice commands."
+                                    wakeWordModelPackInstalled -> "Model archive installed and file hashes verified, but its sample keyword file is not a validated BPE sequence tagged @DEADSHOT. The listener remains disabled until a proper keyword file is generated."
+                                    else -> "Installation finished without a valid model verification marker. The listener remains disabled."
                                 }
                             } catch (error: Throwable) {
                                 audioInstallStatus = "Wake Word installation failed: ${error.message ?: "unknown error"}. A partial download may be resumed on retry."
@@ -582,11 +593,18 @@ private fun SecurityScreen(
                             }
                         }
                     },
-                    enabled = !audioInstallBusy && !wakeWordModelInstalled,
+                    enabled = !audioInstallBusy && !wakeWordModelPackInstalled,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                 ) {
-                    Text(if (audioInstallBusy) "INSTALLING…" else if (wakeWordModelInstalled) "WAKE WORD MODEL INSTALLED" else "DOWNLOAD & INSTALL WAKE WORD")
+                    Text(
+                        when {
+                            audioInstallBusy -> "INSTALLING…"
+                            wakeWordModelInstalled -> "DEADSHOT WAKE PHRASE VERIFIED"
+                            wakeWordModelPackInstalled -> "MODEL INSTALLED · KEYWORD SETUP REQUIRED"
+                            else -> "DOWNLOAD & INSTALL WAKE WORD"
+                        }
+                    )
                 }
                 Row(
                     Modifier.fillMaxWidth(),
@@ -678,7 +696,7 @@ private fun SecurityScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "This starts the single shared local microphone stream. When the English Wake Word and Whisper ASR packs are verified, DEADSHOT routes post-wake speech from this stream to the Master Brain. Environmental tagging is separately opt-in and activates only after its model pack is verified.",
+                    "This starts the single shared local microphone stream. Voice commands are armed only when a validated BPE keyword file for “DEADSHOT” and the Whisper ASR pack are present. Environmental tagging is separately opt-in and activates only after its model pack is verified.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
                 Text(audioCaptureStatus, color = Muted, fontSize = 9.sp)
