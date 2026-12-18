@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -49,7 +50,6 @@ fun DeadshotOrb(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val motion = rememberInfiniteTransition(label = "deadshot-selected-orb")
     val profile = remember(state) { orbMotionProfile(state) }
     val motion = rememberInfiniteTransition(label = "deadshot-selected-orb")
     val pulse by motion.animateFloat(
@@ -69,7 +69,7 @@ fun DeadshotOrb(
             .size(if (compact) 54.dp else 202.dp)
             .graphicsLayer {
                 scaleX = pulse
-                scaleY = pulse,
+                scaleY = pulse
                 alpha = profile.alpha
             },
         contentScale = ContentScale.Fit
