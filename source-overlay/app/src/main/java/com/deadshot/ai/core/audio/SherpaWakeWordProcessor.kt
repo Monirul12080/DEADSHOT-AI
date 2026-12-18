@@ -34,7 +34,9 @@ class SherpaWakeWordProcessor(
             keywordsThreshold = threshold,
         )
     )
-    private val stream: OnlineStream = spotter.createStream(wakePhrase)
+    // The validated model keyword file supplies BPE tokens. Sherpa's inline
+    // createStream(keywords) overload also expects tokenized text, not raw "deadshot".
+    private val stream: OnlineStream = spotter.createStream()
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
         if (closed.get() || sampleRate != 16_000 || samples.isEmpty()) return
