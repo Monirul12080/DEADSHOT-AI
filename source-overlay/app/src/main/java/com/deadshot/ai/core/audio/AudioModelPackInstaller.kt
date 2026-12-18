@@ -115,8 +115,8 @@ class AudioModelPackInstaller(
         withContext(Dispatchers.IO) {
             val pack = AudioModelPackCatalog.environmentalSound
             require(pack.assets.isNotEmpty())
-            require(pack.assets.all { !it.sha256.isNullOrBlank() && it.sizeBytes != null && it.sizeBytes > 0L }) {
-                "Environmental Sound pack is blocked: the label CSV SHA-256 and exact byte count must be pinned before installation."
+            require(pack.assets.all { !it.sha256.isNullOrBlank() || !it.gitBlobSha1.isNullOrBlank() }) {
+                "Environmental Sound pack is blocked: every asset needs a pinned upstream SHA-256 or immutable Git blob identifier."
             }
             val staging = File(root, "environment/.staging")
             val target = File(root, "environment/audio-tagging")
@@ -125,20 +125,21 @@ class AudioModelPackInstaller(
             try {
                 pack.assets.forEach { spec ->
                     val downloaded = downloadVerified(pack.id, spec)
-                    val destination = File(staging, spec.fileName)
-                    if (!downloaded.copyTo(destination, overwrite = true).exists()) {
-                        throw IOException("Could not stage ${spec.fileName}.")
-                    }
+                    downloaded.copyTo(File(staging, spec.fileName), overwrite = true)
                 }
+                val markerLines = mutableListOf<String>()
                 pack.assets.forEach { spec ->
                     val file = File(staging, spec.fileName)
-                    require(file.length() == spec.sizeBytes)
-                    require(CancellableFileDigest.sha256(file).equals(spec.sha256, true))
+                    spec.sizeBytes?.let { require(file.length() == it) }
+                    val sha256 = CancellableFileDigest.sha256(file)
+                    spec.sha256?.let { require(sha256.equals(it, true)) }
+                    spec.gitBlobSha1?.let {
+                        require(gitBlobSha1(file).equals(it, true)) { "Git blob verification failed for ${spec.fileName}." }
+                        markerLines += "${spec.fileName}.git_sha1=$it"
+                    }
+                    markerLines += "${spec.fileName}=$sha256"
                 }
-                File(staging, VERIFIED_MARKER).writeText(
-                    pack.assets.joinToString("\n") { "${it.fileName}=${it.sha256}" },
-                    Charsets.UTF_8
-                )
+                File(staging, VERIFIED_MARKER).writeText(markerLines.joinToString("\n"), Charsets.UTF_8)
                 val backup = File(root, "environment/.backup")
                 backup.deleteRecursively()
                 if (target.exists() && !target.renameTo(backup)) throw IOException("Could not replace old AudioTagging pack.")
@@ -190,14 +191,17 @@ class AudioModelPackInstaller(
             if (split <= 0) null else line.substring(0, split) to line.substring(split + 1)
         }.toMap()
         for (spec in AudioModelPackCatalog.environmentalSound.assets) {
-            val expectedHash = spec.sha256?.takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
-                ?: return@withContext null
-            val expectedSize = spec.sizeBytes ?: return@withContext null
             val file = File(directory, spec.fileName)
-            if (values[spec.fileName] != expectedHash || !file.isFile ||
-                file.length() != expectedSize ||
-                !CancellableFileDigest.sha256(file).equals(expectedHash, true)
+            val storedSha256 = values[spec.fileName] ?: return@withContext null
+            if (!file.isFile || (spec.sizeBytes != null && file.length() != spec.sizeBytes) ||
+                !CancellableFileDigest.sha256(file).equals(storedSha256, true)
             ) return@withContext null
+            spec.sha256?.let { if (!storedSha256.equals(it, true)) return@withContext null }
+            spec.gitBlobSha1?.let {
+                if (values["${spec.fileName}.git_sha1"] != it || !gitBlobSha1(file).equals(it, true)) {
+                    return@withContext null
+                }
+            }
         }
         InstalledEnvironmentalSoundModel(
             modelFile = File(directory, "model.int8.onnx"),
@@ -223,22 +227,33 @@ class AudioModelPackInstaller(
 
     private suspend fun downloadVerified(packId: String, spec: VerifiedAudioAsset): File {
         val expectedSize = spec.sizeBytes
-            ?: throw IOException("Missing pinned byte count for ${spec.fileName}.")
-        val expectedHash = spec.sha256?.takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
-            ?: throw IOException("Missing pinned SHA-256 for ${spec.fileName}.")
+        val expectedSha256 = spec.sha256?.takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
+        val expectedGitSha1 = spec.gitBlobSha1?.takeIf { it.matches(Regex("[0-9a-fA-F]{40}")) }
+        require(expectedSha256 != null || expectedGitSha1 != null) {
+            "No trusted integrity identifier is pinned for ${spec.fileName}."
+        }
+        val maximumSize = expectedSize ?: MAX_SMALL_METADATA_FILE_BYTES
         val destination = File(root, "downloads/${spec.fileName}")
         val partial = File(destination.parentFile, destination.name + ".part")
         if (!destination.parentFile!!.exists() && !destination.parentFile!!.mkdirs()) {
             throw IOException("Could not create model download directory.")
         }
-        if (destination.isFile && destination.length() == expectedSize &&
-            CancellableFileDigest.sha256(destination).equals(expectedHash, true)
-        ) return destination
 
+        suspend fun isValid(file: File): Boolean {
+            if (!file.isFile || file.length() !in 1..maximumSize) return false
+            if (expectedSize != null && file.length() != expectedSize) return false
+            if (expectedSha256 != null &&
+                !CancellableFileDigest.sha256(file).equals(expectedSha256, true)
+            ) return false
+            if (expectedGitSha1 != null && !gitBlobSha1(file).equals(expectedGitSha1, true)) return false
+            return true
+        }
+
+        if (isValid(destination)) return destination
         if (destination.exists()) destination.delete()
-        if (partial.length() > expectedSize) partial.delete()
-        if (partial.isFile && partial.length() == expectedSize) {
-            if (CancellableFileDigest.sha256(partial).equals(expectedHash, true)) {
+        if (partial.length() > maximumSize) partial.delete()
+        if (expectedSize != null && partial.isFile && partial.length() == expectedSize) {
+            if (isValid(partial)) {
                 if (!partial.renameTo(destination)) throw IOException("Could not promote completed model download.")
                 return destination
             }
@@ -247,7 +262,7 @@ class AudioModelPackInstaller(
 
         val existing = partial.length()
         val free = StatFs(root.absolutePath).availableBytes
-        require(free >= (expectedSize - existing) + MIN_FREE_STORAGE_BYTES) {
+        require(free >= (maximumSize - existing).coerceAtLeast(0L) + MIN_FREE_STORAGE_BYTES) {
             "Not enough free storage. Keep at least 512 MB free on the phone."
         }
 
@@ -273,13 +288,27 @@ class AudioModelPackInstaller(
             val append = existing > 0L && status == HttpURLConnection.HTTP_PARTIAL
             if (existing > 0L && !append) partial.delete()
             val offset = if (append) existing else 0L
+            var responseTotal = expectedSize
             if (status == HttpURLConnection.HTTP_PARTIAL) {
                 val range = ContentRangeParser.parse(connection.getHeaderField("Content-Range").orEmpty())
                     ?: throw IOException("Invalid Content-Range for ${spec.fileName}.")
-                require(range.start == offset && range.end == expectedSize - 1L && range.total == expectedSize) {
-                    "Download range does not match the pinned model size."
+                require(range.start == offset && range.end == range.total - 1L && range.total <= maximumSize) {
+                    "Download range does not match the bounded model asset."
+                }
+                if (expectedSize != null) require(range.total == expectedSize) {
+                    "Download range total does not match the pinned asset size."
+                }
+                responseTotal = range.total
+            } else {
+                val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
+                if (contentLength > 0L) {
+                    require(contentLength <= maximumSize && (expectedSize == null || contentLength == expectedSize)) {
+                        "Model server content length does not match the allowed asset size."
+                    }
+                    responseTotal = contentLength
                 }
             }
+
             connection.inputStream.buffered().use { input ->
                 FileOutputStream(partial, append).buffered(COPY_BUFFER_BYTES).use { output ->
                     val buffer = ByteArray(COPY_BUFFER_BYTES)
@@ -289,20 +318,21 @@ class AudioModelPackInstaller(
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        require(total <= expectedSize) { "Downloaded file exceeded its pinned size." }
+                        require(total <= maximumSize && (responseTotal == null || total <= responseTotal)) {
+                            "Downloaded file exceeded its pinned or bounded size."
+                        }
                         output.write(buffer, 0, count)
-                        onProgress(AudioModelInstallProgress(packId, spec.fileName, total, expectedSize))
+                        onProgress(AudioModelInstallProgress(packId, spec.fileName, total, responseTotal ?: maximumSize))
                     }
                     output.flush()
                 }
             }
-            require(partial.length() == expectedSize) {
+            if (responseTotal != null) require(partial.length() == responseTotal) {
                 "Download incomplete. Retry later; the verified partial will be resumed."
             }
-            val actualHash = CancellableFileDigest.sha256(partial)
-            if (!actualHash.equals(expectedHash, true)) {
+            if (!isValid(partial)) {
                 partial.delete()
-                throw IOException("SHA-256 mismatch for ${spec.fileName}; rejected download deleted.")
+                throw IOException("Integrity verification failed for ${spec.fileName}; rejected download deleted.")
             }
             if (destination.exists() && !destination.delete()) throw IOException("Could not replace cached model file.")
             if (!partial.renameTo(destination)) throw IOException("Could not promote verified model file.")
@@ -310,6 +340,21 @@ class AudioModelPackInstaller(
         } finally {
             connection?.disconnect()
         }
+    }
+
+    private suspend fun gitBlobSha1(file: File): String = withContext(Dispatchers.IO) {
+        val digest = java.security.MessageDigest.getInstance("SHA-1")
+        digest.update("blob ${file.length()}\u0000".toByteArray(Charsets.UTF_8))
+        FileInputStream(file).buffered().use { input ->
+            val buffer = ByteArray(COPY_BUFFER_BYTES)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private suspend fun extractVerifiedKwsArchive(archive: File, destination: File) {
@@ -378,5 +423,6 @@ class AudioModelPackInstaller(
         private const val MIN_FREE_STORAGE_BYTES = 512L * 1024L * 1024L
         private const val MAX_SINGLE_MODEL_FILE_BYTES = 32L * 1024L * 1024L
         private const val MAX_TOTAL_MODEL_BYTES = 64L * 1024L * 1024L
+        private const val MAX_SMALL_METADATA_FILE_BYTES = 64L * 1024L
     }
 }
