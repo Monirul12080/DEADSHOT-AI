@@ -80,7 +80,7 @@ class AudioRuntimeContractTests(unittest.TestCase):
         self.assertIn("MAX_RETAINED_EVENTS", ui_store)
 
     def test_orb_exposes_distinct_state_profiles(self):
-        orb = self.read_app("../java/com/deadshot/ai/DeadshotOrb.kt")
+        orb = (ROOT / "source-overlay/app/src/main/java/com/deadshot/ai/DeadshotOrb.kt").read_text(encoding="utf-8")
         tests = (ROOT / "source-overlay/app/src/test/java/com/deadshot/ai/DeadshotOrbMotionTest.kt").read_text(encoding="utf-8")
         for state in ("LISTEN", "THINK", "SPEAK", "ERROR"):
             self.assertIn(state, orb)
