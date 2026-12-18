@@ -9,7 +9,7 @@ import org.junit.Test
 class DeviceOwnerCommandParserTest {
     @Test
     fun parsesExactEnglishNavigationCommands() {
-        assertEquals(DeviceOwnerCommand.BACK, DeviceOwnerCommandParser.parse("Deadshot, go back".replace(",", "")))
+        assertEquals(DeviceOwnerCommand.BACK, DeviceOwnerCommandParser.parse("Deadshot, go back"))
         assertEquals(DeviceOwnerCommand.HOME, DeviceOwnerCommandParser.parse("deadshot go home"))
         assertEquals(DeviceOwnerCommand.RECENTS, DeviceOwnerCommandParser.parse("deadshot open recent apps"))
         assertEquals(DeviceOwnerCommand.NOTIFICATIONS, DeviceOwnerCommandParser.parse("phone: notifications"))

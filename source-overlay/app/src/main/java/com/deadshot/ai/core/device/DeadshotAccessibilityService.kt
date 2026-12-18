@@ -86,7 +86,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
          */
         fun inspectVisibleScreenText(context: Context): String? {
             if (!isConnected(context)) return null
-            val root = activeService?.rootInActiveWindow ?: return
+            val root = runCatching { activeService?.rootInActiveWindow }.getOrNull() ?: return
                 "The current window exposes no readable accessibility tree. Secure or protected screens may block access."
             val output = StringBuilder()
             val seen = LinkedHashSet<String>()
