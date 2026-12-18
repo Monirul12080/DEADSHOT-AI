@@ -142,8 +142,8 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
             capturedBytes = null
             analysisBusy = false
             status = result.fold(
-                onSuccess = { "$providerLabel SCREEN ANALYSIS\\n" + it.text },
-                onFailure = { "$providerLabel SCREEN ANALYSIS FAILED\\n" + (it.message ?: "No permitted image-capable provider.") }
+                onSuccess = { "$providerLabel SCREEN ANALYSIS\n" + it.text },
+                onFailure = { "$providerLabel SCREEN ANALYSIS FAILED\n" + (it.message ?: "No permitted image-capable provider.") }
             )
         }
     }
