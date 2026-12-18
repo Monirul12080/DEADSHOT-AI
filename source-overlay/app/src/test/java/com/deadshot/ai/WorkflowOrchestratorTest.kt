@@ -1,0 +1,125 @@
+package com.deadshot.ai
+
+import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.domain.ActionKind
+import com.deadshot.ai.core.skills.DeadshotSkill
+import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.workflow.WorkflowOrchestrator
+import com.deadshot.ai.core.workflow.WorkflowPlan
+import com.deadshot.ai.core.workflow.WorkflowStatus
+import com.deadshot.ai.core.workflow.WorkflowStepSpec
+import com.deadshot.ai.core.workflow.WorkflowStepStatus
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WorkflowOrchestratorTest {
+    @Test
+    fun stepsRunInDependencyOrderAndPassResultsAsInput() = runBlocking {
+        val seen = mutableListOf<String>()
+        val registry = SkillRegistry().apply {
+            register(testSkill("first") { task ->
+                seen += "first"
+                Result.success("research output")
+            })
+            register(testSkill("second") { task ->
+                seen += "second"
+                Result.success(if (task.instruction.contains("research output")) "script output" else "missing input")
+            })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val result = runner.execute(
+            WorkflowPlan(
+                "test-workflow",
+                "Test workflow",
+                listOf(
+                    WorkflowStepSpec("second-step", "second", "Write a script", listOf("first-step")),
+                    WorkflowStepSpec("first-step", "first", "Research topic")
+                )
+            )
+        )
+        assertEquals(listOf("first", "second"), seen)
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(WorkflowStepStatus.SUCCEEDED, result.steps.first { it.stepId == "second-step" }.status)
+    }
+
+    @Test
+    fun missingAdapterBlocksAndDoesNotPretendToComplete() = runBlocking {
+        val registry = SkillRegistry()
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val result = runner.execute(
+            WorkflowPlan("test-workflow", "Missing adapter", listOf(
+                WorkflowStepSpec("research", "research_verification", "Research", actionKind = ActionKind.CREATE_LOCAL_DRAFT)
+            ))
+        )
+        assertEquals(WorkflowStatus.BLOCKED, result.status)
+        assertEquals(WorkflowStepStatus.BLOCKED, result.steps.single().status)
+        assertTrue(result.steps.single().message.contains("unknown specialist"))
+    }
+
+    @Test
+    fun failedDependencySkipsDownstreamStep() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(testSkill("first") { Result.failure(IllegalStateException("failed")) })
+            register(testSkill("second") { Result.success("should not run") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val result = runner.execute(
+            WorkflowPlan("test-workflow", "Failing workflow", listOf(
+                WorkflowStepSpec("one", "first", "Fail"),
+                WorkflowStepSpec("two", "second", "Continue", listOf("one"))
+            ))
+        )
+        assertEquals(WorkflowStatus.FAILED, result.status)
+        assertEquals(WorkflowStepStatus.SKIPPED, result.steps.first { it.stepId == "two" }.status)
+    }
+
+    @Test
+    fun sensitiveStepPausesAndDoesNotRunNextStep() = runBlocking {
+        var secondRan = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("publish") { Result.success("published") })
+            register(testSkill("after") { secondRan = true; Result.success("after") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val result = runner.execute(
+            WorkflowPlan("test-workflow", "Sensitive workflow", listOf(
+                WorkflowStepSpec("publish", "publish", "Publish output", actionKind = ActionKind.PUBLISH_CONTENT),
+                WorkflowStepSpec("after", "after", "Continue", listOf("publish"))
+            ))
+        )
+        assertEquals(WorkflowStatus.PAUSED_FOR_APPROVAL, result.status)
+        assertEquals(WorkflowStepStatus.NEEDS_APPROVAL, result.steps.first().status)
+        assertEquals(WorkflowStepStatus.PENDING, result.steps.last().status)
+        assertTrue(!secondRan)
+    }
+
+    @Test
+    fun cyclicPlanIsBlockedBeforeAnySkillRuns() = runBlocking {
+        var invoked = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("first") { invoked = true; Result.success("first") })
+            register(testSkill("second") { invoked = true; Result.success("second") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val result = runner.execute(
+            WorkflowPlan("test-workflow", "Cyclic workflow", listOf(
+                WorkflowStepSpec("one", "first", "First", listOf("two")),
+                WorkflowStepSpec("two", "second", "Second", listOf("one"))
+            ))
+        )
+        assertEquals(WorkflowStatus.BLOCKED, result.status)
+        assertTrue(!invoked)
+    }
+
+    private fun testSkill(
+        id: String,
+        action: suspend (BrainTask) -> Result<String>
+    ): DeadshotSkill = object : DeadshotSkill {
+        override val id: String = id
+        override val displayName: String = id
+        override suspend fun execute(task: BrainTask): Result<String> = action(task)
+    }
+}

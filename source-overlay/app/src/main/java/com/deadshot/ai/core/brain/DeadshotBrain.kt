@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.brain
 
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import kotlinx.coroutines.CancellationException
 
 /** Shared composition root for chat, skills and task orchestration. */
@@ -9,6 +11,14 @@ class DeadshotBrain(
     val modelRouter: ModelRouter = ModelRouter()
 ) {
     val taskOrchestrator: TaskOrchestrator = TaskOrchestrator(skillRegistry)
+    /** Backend-only specialist directory. It is never exposed as a user-facing skill menu. */
+    val professionalSkillProfiles = ProfessionalSkillCatalog.all()
+    /** Plans and sequences registered backend skills; missing adapters fail closed. */
+    val workflowOrchestrator = WorkflowOrchestrator(
+        taskOrchestrator = taskOrchestrator,
+        skillRegistry = skillRegistry,
+        profiles = professionalSkillProfiles
+    )
 
     fun health(): BrainHealth {
         val ids = modelRouter.configuredProviderIds()

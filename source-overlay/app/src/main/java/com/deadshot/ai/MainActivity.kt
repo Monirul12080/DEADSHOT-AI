@@ -26,6 +26,12 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.deadshot.ai.core.device.DeviceProfileReader
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.workflow.TopicIdea
+import com.deadshot.ai.core.workflow.TopicIdeaParser
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private val Obsidian = Color(0xFF07090D)
 private val Panel = Color(0xFF11151D)
@@ -133,15 +139,20 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
             composable("history") { ConversationHistoryScreen() }
             composable("studio") {
                 CreatorStudioScreen(
-                    brain = runtime.brain,
-                    skillProfiles = runtime.professionalSkillProfiles
+                    brain = runtime.brain
                 ) { format, topic ->
                     studioPrompt = buildString {
-                        appendLine("Start a new content project in DEADSHOT Creator Studio.")
+                        appendLine("START AUTONOMOUS CONTENT WORKFLOW — DEADSHOT CREATOR STUDIO")
                         appendLine("Content format: $format")
-                        appendLine("Topic or working title: $topic")
-                        appendLine()
-                        append("Act as the central production brain. Clarify the audience and objective, research and verify important claims when online tools are available, then prepare a structured project brief and recommend the next production step. Do not claim to have rendered or published anything unless that action is actually available and completed.")
+                        appendLine("Owner-selected topic: $topic")
+                        appendLine("The owner has already selected the topic. Do not ask for routine creative approvals or pause between production stages.")
+                        appendLine("Act as the Master Brain. Select the necessary backend specialist skills yourself, create a dependency-ordered workflow plan, and run each available registered engine in sequence.")
+                        appendLine("For a YouTube documentary, target a global English-speaking general audience; use one consistent primary narrator; plan meaningful cinematic visuals for each important narration unit; cap output at 2560x1440; make a short proxy preview and run internal quality checks before final rendering; prepare three Shorts, title, description, hashtags, source references and thumbnail concepts.")
+                        appendLine("Automatically research, verify, script, storyboard, plan motion graphics, direct narration, design sound, edit, render, quality-check, and prepare delivery assets when the corresponding real engines are available.")
+                        appendLine("Do not ask the owner to approve ordinary local creative steps. Do not publish, upload, send messages, spend money, delete data or change accounts without explicit owner approval.")
+                        appendLine("Never claim an engine, research source, render, audio track or file exists unless it actually executed and produced verifiable output. If an engine is unavailable, mark that workflow step BLOCKED and continue only with independent safe steps; clearly report what is missing.")
+                        appendLine("Return a machine-readable workflow plan using the DEADSHOT_WORKFLOW_PLAN protocol when this task requires multiple steps. The app will validate every skill and execute only registered adapters.")
+                        appendLine("No extra user interruption is allowed after topic selection unless a true blocker requires owner input.")
                     }
                     nav.navigate("chat") { launchSingleTop = true }
                 }
@@ -166,11 +177,15 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
 @Composable
 private fun CreatorStudioScreen(
     brain: com.deadshot.ai.core.brain.DeadshotBrain,
-    skillProfiles: List<com.deadshot.ai.core.skills.ProfessionalSkillProfile>,
     onStartProject: (String, String) -> Unit
 ) {
+    var ideaBrief by remember { mutableStateOf("") }
     var topic by remember { mutableStateOf("") }
     var format by remember { mutableStateOf("YouTube Documentary") }
+    var topicIdeas by remember { mutableStateOf<List<TopicIdea>>(emptyList()) }
+    var ideaMessage by remember { mutableStateOf("") }
+    var loadingIdeas by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val formats = listOf("YouTube Documentary", "YouTube Shorts", "Research & Script")
 
     Column(
@@ -184,7 +199,7 @@ private fun CreatorStudioScreen(
             DeadshotOrb(compact = true)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("CREATOR STUDIO", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                Text("One workspace for content projects", color = Muted, fontSize = 10.sp)
+                Text("Choose a topic; DEADSHOT handles the workflow", color = Muted, fontSize = 10.sp)
             }
         }
 
@@ -198,16 +213,107 @@ private fun CreatorStudioScreen(
                 Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("NEW CONTENT PROJECT", color = Color(0xFFFF8192), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                Text("What are we creating?", color = Silver, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("1 · DISCOVER TOPICS", color = Color(0xFFFF8192), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                Text("What should DEADSHOT explore?", color = Silver, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = ideaBrief,
+                    onValueChange = { ideaBrief = it.take(500) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Interest, niche or audience") },
+                    placeholder = { Text("e.g. Space mysteries for general viewers") },
+                    minLines = 2,
+                    maxLines = 3
+                )
+                Button(
+                    onClick = {
+                        val brief = ideaBrief.trim()
+                        loadingIdeas = true
+                        ideaMessage = "Generating topic ideas…"
+                        topicIdeas = emptyList()
+                        scope.launch {
+                            try {
+                                val request = ModelRequest(
+                                    prompt = """
+                                        You are the topic ideation specialist for The Cosmic Lens, an educational documentary channel for a global English-speaking general audience.
+                                        Propose exactly five distinct, compelling long-form YouTube documentary topic ideas based on this interest: $brief
+                                        Prioritise scientific curiosity, a clear central question, strong visual storytelling potential and truthful audience hooks.
+                                        Do not claim a topic is trending, competitor-validated, or freshly researched. This is ideation only; live source and competitor verification happens in a later research workflow if that engine is available.
+                                        Return only valid JSON with this exact schema:
+                                        {"topics":[{"title":"...","hook":"...","angle":"..."}]}
+                                        Each title must be concise, original and in English. Each hook must be one sentence. Each angle must explain the distinctive documentary approach in one sentence. No markdown or extra fields.
+                                    """.trimIndent(),
+                                    sensitivity = DataSensitivity.PUBLIC
+                                )
+                                val response = brain.generate(request).getOrThrow()
+                                topicIdeas = TopicIdeaParser.parse(response.text)
+                                ideaMessage = if (topicIdeas.isEmpty()) "No valid topic ideas were returned. Try a more specific subject."
+                                    else "Choose one topic. Live trend and source verification is a later workflow step."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                ideaMessage = "Topic discovery failed: ${error.message ?: "AI model unavailable"}"
+                            } finally {
+                                loadingIdeas = false
+                            }
+                        }
+                    },
+                    enabled = !loadingIdeas && ideaBrief.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                ) {
+                    Text(if (loadingIdeas) "GENERATING TOPICS…" else "GENERATE TOPIC IDEAS")
+                }
+                if (ideaMessage.isNotBlank()) {
+                    Text(ideaMessage, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                }
+                topicIdeas.forEachIndexed { index, idea ->
+                    OutlinedButton(
+                        onClick = { topic = idea.title },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (topic == idea.title) Crimson else Line
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (topic == idea.title) Color(0xFFFF8999) else Silver
+                        )
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("${index + 1}. ${idea.title}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(idea.hook, color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
+                            Text(idea.angle, color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
+                            if (topic == idea.title) {
+                                Text("SELECTED", color = Color(0xFFFF8999), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = PanelRaised),
+            shape = RoundedCornerShape(22.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("2 · CONFIRM YOUR TOPIC", color = Color(0xFFFF8192), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                 OutlinedTextField(
                     value = topic,
-                    onValueChange = { topic = it },
+                    onValueChange = { topic = it.take(300) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Topic or working title") },
-                    placeholder = { Text("e.g. The mystery of Venus") },
+                    label = { Text("Selected topic") },
+                    placeholder = { Text("Choose an idea above or enter your own topic") },
                     minLines = 2,
-                    maxLines = 4
+                    maxLines = 3
                 )
                 Text("PROJECT TYPE", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -236,35 +342,37 @@ private fun CreatorStudioScreen(
                         }
                     }
                 }
+                Text(
+                    "After you start, DEADSHOT should run the available production stages automatically. It will not interrupt for routine creative approvals. Only sensitive external actions require your approval.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
                 Button(
                     onClick = { onStartProject(format, topic.trim()) },
-                    enabled = topic.isNotBlank(),
+                    enabled = topic.isNotBlank() && !loadingIdeas,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                 ) {
-                    Text("START PROJECT WITH DEADSHOT", fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                    Text("START AUTONOMOUS WORKFLOW", fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
                 }
             }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("ONE STUDIO · MANY CAPABILITIES", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Text("ONE STUDIO · BACKEND SPECIALISTS", color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
             Text(
-                "Research, writing, story planning, voice, editing, sound design, thumbnails and publishing are handled by backend skills. They do not need separate menus or pages.",
+                "The Master Brain selects and sequences research, writing, visuals, voice, sound, editing, quality checks and delivery skills automatically. No separate skill menus or manual skill tests.",
                 color = Muted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp
             )
             Text(
-                "The Studio currently starts a project brief in Chat. Full production actions appear as the connected backend workflows are implemented and verified.",
+                "A workflow step is reported as blocked when its real engine is not integrated; DEADSHOT will never pretend a missing engine has completed work.",
                 color = Muted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp
             )
         }
-
-        ProfessionalSkillTestPanel(brain = brain, profiles = skillProfiles)
     }
 }
 
