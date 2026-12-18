@@ -654,11 +654,8 @@ fun AssistantChatScreen(
     }
 
     LaunchedEffect(Unit) {
-        var lastHandledAudioEventSequence = 0L
-        AudioUiStateStore.events.collect { audioEvents ->
-            audioEvents.forEach { event ->
-                if (event.sequenceId <= lastHandledAudioEventSequence) return@forEach
-                lastHandledAudioEventSequence = event.sequenceId
+        AudioUiStateStore.events.collect {
+            AudioUiStateStore.consumePendingEvents().forEach { event ->
                 when (event) {
                     is AudioUiEvent.Transcript -> {
                         val isOwnerSpeech = event.source == "voice"
