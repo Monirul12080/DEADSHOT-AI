@@ -31,7 +31,7 @@ data class OfflineTranscription(val text: String, val language: String)
 internal data class HttpContentRange(val start: Long, val end: Long, val total: Long)
 
 internal object ContentRangeParser {
-    private val pattern = Regex("""^bytes\\s+(\\d+)-(\\d+)/(\\d+)$""", RegexOption.IGNORE_CASE)
+    private val pattern = Regex("""^bytes\s+(\d+)-(\d+)/(\d+)$""", RegexOption.IGNORE_CASE)
 
     fun parse(value: String): HttpContentRange? {
         val match = pattern.matchEntire(value.trim()) ?: return null
