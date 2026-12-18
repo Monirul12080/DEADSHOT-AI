@@ -20,6 +20,15 @@
 - The CI source-audit artifact is separate from the APK and is not a release package.
 - LFM3-Omni is not bundled or exposed in the current lean build. It may be reconsidered only after a separate device, license, memory and multimodal-runtime review.
 
+## Multimodal vision boundary
+
+- Local image understanding uses the selected Qwen3.5-2B GGUF plus a separate Q8_0 mmproj file pinned to revision `dc8eebd31d8ca65eacc57fd94f1e9828fa7946b8`, SHA-256 `3dc9c77a3323342e6a08b85cf715bf8d8d20704fb50723ba2458487703cb9c24`. The projector is downloaded on demand, resumed and hash-verified; it is not embedded in the APK.
+- A screen capture requires Android's MediaProjection consent for each one-shot capture. A captured JPEG is bounded to 2 MiB, held in memory for preview, and discarded unless the owner explicitly chooses local analysis or a separate cloud action.
+- AUTO image routing is local-only. Local-only requests never fall back to cloud. Cloud image analysis requires a separate CLOUD_ONLY action and an explicit personal-data transfer opt-in. Confidential data can never route to cloud.
+- Qwen Cloud is optional and requires an Alibaba Cloud Model Studio API key, workspace ID, supported region and model ID. The key is encrypted using Android Keystore. Cloud use may incur charges; this project does not promise free hosted inference.
+- The online Qwen provider is not the local Qwen3.5-2B model; it is a separately hosted Qwen-family endpoint. Basic offline reasoning remains on-device.
+- Screen capture, local image inference and remote image inference still require end-to-end runtime and Android-device testing. A successful CI build does not prove camera/screen permission behavior, model memory fit or vision accuracy on the target phone.
+
 ## Offline speech recognition
 
 ### sherpa-onnx + Whisper Tiny multilingual INT8
