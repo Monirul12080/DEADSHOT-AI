@@ -29,6 +29,7 @@ data class AudioModelInstallProgress(
 )
 
 data class InstalledEnvironmentalSoundModel(val modelFile: File, val labelsFile: File)
+data class InstalledSileroVadModel(val modelFile: File)
 
 data class InstalledWakeWordModel(
     val directory: File,
@@ -153,6 +154,73 @@ class AudioModelPackInstaller(
                 throw error
             }
         }
+    }
+
+    /** Install the small Sherpa Silero VAD v4 16 kHz model with pinned SHA-256 verification. */
+    suspend fun installSileroVadPack(): InstalledSileroVadModel = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val spec = AudioModelPackCatalog.sileroVad.assets.single()
+            val downloaded = downloadVerified(AudioModelPackCatalog.SILERO_VAD_ID, spec)
+            val parent = File(root, "vad")
+            val staging = File(parent, ".silero-v4-staging")
+            val target = File(parent, "silero-v4-16khz")
+            val backup = File(parent, ".silero-v4-backup")
+            staging.deleteRecursively()
+            if (!parent.exists() && !parent.mkdirs()) {
+                throw IOException("Could not create private Silero VAD model directory.")
+            }
+            if (!staging.mkdirs()) throw IOException("Could not create Silero VAD staging directory.")
+            try {
+                val stagedModel = File(staging, spec.fileName)
+                downloaded.copyTo(stagedModel, overwrite = true)
+                require(stagedModel.length() == spec.sizeBytes) {
+                    "Silero VAD model size does not match the pinned release asset."
+                }
+                require(CancellableFileDigest.sha256(stagedModel).equals(spec.sha256, true)) {
+                    "Silero VAD model SHA-256 verification failed."
+                }
+                File(staging, VERIFIED_MARKER).writeText(
+                    "file=${spec.fileName}\nsize=${stagedModel.length()}\nsha256=${spec.sha256}\n",
+                    Charsets.UTF_8,
+                )
+
+                backup.deleteRecursively()
+                if (target.exists() && !target.renameTo(backup)) {
+                    throw IOException("Could not stage the existing Silero VAD installation.")
+                }
+                if (!staging.renameTo(target)) {
+                    if (backup.exists()) backup.renameTo(target)
+                    throw IOException("Could not atomically install the verified Silero VAD model.")
+                }
+                backup.deleteRecursively()
+                requireNotNull(installedSileroVadModelOrNull()) {
+                    "Installed Silero VAD model failed its final integrity check."
+                }
+            } catch (error: Throwable) {
+                staging.deleteRecursively()
+                throw error
+            }
+        }
+    }
+
+    /** Return a model path only after rechecking its pinned release digest. */
+    suspend fun installedSileroVadModelOrNull(): InstalledSileroVadModel? = withContext(Dispatchers.IO) {
+        val spec = AudioModelPackCatalog.sileroVad.assets.single()
+        val directory = File(root, "vad/silero-v4-16khz")
+        val marker = File(directory, VERIFIED_MARKER)
+        val model = File(directory, spec.fileName)
+        if (!marker.isFile || !model.isFile) return@withContext null
+        val values = marker.readLines(Charsets.UTF_8).mapNotNull { line ->
+            val split = line.indexOf('=')
+            if (split <= 0) null else line.substring(0, split) to line.substring(split + 1)
+        }.toMap()
+        if (values["file"] != spec.fileName ||
+            values["size"]?.toLongOrNull() != spec.sizeBytes ||
+            !values["sha256"].equals(spec.sha256, true) ||
+            model.length() != spec.sizeBytes ||
+            !CancellableFileDigest.sha256(model).equals(spec.sha256, true)
+        ) return@withContext null
+        InstalledSileroVadModel(model)
     }
 
     /** Apply the CI-generated DEADSHOT phrase to an already verified model pack without redownloading it. */
