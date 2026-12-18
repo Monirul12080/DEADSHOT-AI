@@ -6,12 +6,13 @@ import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import java.io.Closeable
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Sherpa-ONNX streaming keyword spotter adapter.
- * Model files and keyword file must already be downloaded and SHA-256 verified
- * by the model repository before constructing this class.
+ * Inference runs on a dedicated single worker so native decoding never blocks
+ * the microphone capture thread. At most one frame is queued/in flight.
  */
 class SherpaWakeWordProcessor(
     modelConfig: OnlineModelConfig,
@@ -21,6 +22,10 @@ class SherpaWakeWordProcessor(
     private val onWakeWord: (String) -> Unit,
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
+    private val framePending = AtomicBoolean(false)
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "Deadshot-WakeWord").apply { priority = Thread.NORM_PRIORITY }
+    }
     private val spotter = KeywordSpotter(
         config = KeywordSpotterConfig(
             featConfig = FeatureConfig(sampleRate = 16_000, featureDim = 80),
@@ -33,23 +38,44 @@ class SherpaWakeWordProcessor(
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
         if (closed.get() || sampleRate != 16_000 || samples.isEmpty()) return
-        stream.acceptWaveform(samples, sampleRate)
-        while (spotter.isReady(stream)) {
-            spotter.decode(stream)
-            val result = spotter.getResult(stream)
-            val detected = result.keyword.trim().lowercase()
-            if (detected.isNotEmpty() && detected.contains(wakePhrase.lowercase())) {
-                onWakeWord(result.keyword)
-                spotter.reset(stream)
-                break
+        if (!framePending.compareAndSet(false, true)) return
+        val frame = samples.copyOf()
+        try {
+            executor.execute {
+                try {
+                    if (closed.get()) return@execute
+                    stream.acceptWaveform(frame, sampleRate)
+                    while (!closed.get() && spotter.isReady(stream)) {
+                        spotter.decode(stream)
+                        val result = spotter.getResult(stream)
+                        val detected = result.keyword.trim().lowercase()
+                        if (detected.isNotEmpty() && detected.contains(wakePhrase.lowercase())) {
+                            onWakeWord(result.keyword)
+                            spotter.reset(stream)
+                            break
+                        }
+                    }
+                } finally {
+                    framePending.set(false)
+                }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            framePending.set(false)
         }
     }
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
-            runCatching { stream.release() }
-            runCatching { spotter.release() }
+            // Queue native release after any in-flight decode to avoid freeing JNI state mid-call.
+            runCatching {
+                executor.execute {
+                    runCatching { stream.release() }
+                    runCatching { spotter.release() }
+                }
+                executor.shutdown()
+            }.onFailure {
+                executor.shutdownNow()
+            }
         }
     }
 }
