@@ -18,7 +18,7 @@ Last reviewed: 2026-12-18.
 ## Implemented but not yet proven on the target phone
 
 - Local Qwen llama.cpp runtime, resumable model download and SHA-256 verification.
-- Offline Whisper Tiny ASR download/verification and utterance recording; concurrent model downloads are serialized and HTTP Range resume metadata is checked against the pinned file size.
+- Offline Whisper Tiny ASR download/verification and utterance recording; concurrent model downloads are serialized and HTTP Range resume metadata is checked against the pinned file size. Large Qwen/Whisper SHA-256 checks now use bounded cancellable reads, and cancellation is preserved while checking a completed partial Qwen download.
 - Android AccessibilityService declaration and owner-controlled service settings.
 - Encrypted project history and native Android UI.
 - Native arm64-v8a packaging and compact TTS model asset delivery.
