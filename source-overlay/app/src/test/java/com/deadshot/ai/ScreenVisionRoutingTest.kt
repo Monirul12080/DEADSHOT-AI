@@ -30,7 +30,7 @@ class ScreenVisionRoutingTest {
     }
 
     @Test
-    fun localOnlyVisionNeverFallsBackToGemini() {
+    fun localOnlyVisionNeverFallsBackToGemini() = runBlocking {
         val local = StubProvider("qwen-local", isLocal = true, supportsImages = true, fail = true)
         val cloud = StubProvider("gemini", supportsImages = true)
         val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
