@@ -299,13 +299,17 @@ fun AssistantChatScreen(
                     // Keep short-term context for this screen session only. PUBLIC requests never
                     // inherit earlier turns because prior turns may contain private information.
                     val recentSessionContext = if (sensitivity != DataSensitivity.PUBLIC) {
-                        lines.asSequence()
-                            .filter { it.includeInModelContext }
-                            .takeLast(8)
-                            .joinToString("\n") { line ->
-                                if (line.isUser) "User: ${line.text}" else "DEADSHOT: ${line.text}"
-                            }
-                            .takeLast(1_200)
+                        ConversationContextBuilder.build(
+                            lines.map { line ->
+                                ConversationContextEntry(
+                                    isUser = line.isUser,
+                                    text = line.text,
+                                    includeInModelContext = line.includeInModelContext
+                                )
+                            },
+                            maxItems = 8,
+                            maxCharacters = 1_200
+                        )
                     } else ""
                     draft = ""
                     lines += ChatLine(nextId++, true, prompt)
