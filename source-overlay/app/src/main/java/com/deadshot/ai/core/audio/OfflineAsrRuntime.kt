@@ -58,9 +58,20 @@ class OfflineAsrRuntime(context: Context) {
         get() = assets.sumOf { spec -> File(modelDirectory, spec.name).takeIf { it.isFile }?.length() ?: 0L }
 
     suspend fun downloadModel() = withContext(Dispatchers.IO) {
-        val totalBytes = assets.sumOf { it.size }
-        require(StatFs(modelDirectory.absolutePath).availableBytes >= totalBytes + MINIMUM_FREE_SPACE_BYTES) {
-            "Not enough storage for offline speech recognition. Keep at least 512 MB free."
+        val remainingBytes = assets.sumOf { spec ->
+            val destination = File(modelDirectory, spec.name)
+            if (destination.isFile && destination.length() == spec.size &&
+                sha256(destination).equals(spec.sha256, ignoreCase = true)
+            ) {
+                0L
+            } else {
+                val partial = File(modelDirectory, spec.name + ".part")
+                val partialBytes = partial.takeIf { it.isFile }?.length() ?: 0L
+                if (partialBytes in 1 until spec.size) spec.size - partialBytes else spec.size
+            }
+        }
+        require(StatFs(modelDirectory.absolutePath).availableBytes >= remainingBytes + MINIMUM_FREE_SPACE_BYTES) {
+            "Not enough storage for the remaining offline speech model files. Keep at least 512 MB free."
         }
         verifiedMarker.delete()
         assets.forEach { downloadVerified(it) }
