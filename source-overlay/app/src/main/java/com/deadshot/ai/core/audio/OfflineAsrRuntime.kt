@@ -23,7 +23,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
+import com.deadshot.ai.core.io.CancellableFileDigest
 import kotlin.math.sqrt
 
 data class OfflineTranscription(val text: String, val language: String)
@@ -78,7 +78,7 @@ class OfflineAsrRuntime(context: Context) {
         val remainingBytes = assets.sumOf { spec ->
             val destination = File(modelDirectory, spec.name)
             if (destination.isFile && destination.length() == spec.size &&
-                sha256(destination).equals(spec.sha256, ignoreCase = true)
+                CancellableFileDigest.sha256(destination).equals(spec.sha256, ignoreCase = true)
             ) {
                 0L
             } else {
@@ -107,7 +107,7 @@ class OfflineAsrRuntime(context: Context) {
         val partial = File(modelDirectory, spec.name + ".part")
         if (partial.length() > spec.size) partial.delete()
         if (partial.isFile && partial.length() == spec.size) {
-            if (sha256(partial).equals(spec.sha256, ignoreCase = true)) {
+            if (CancellableFileDigest.sha256(partial).equals(spec.sha256, ignoreCase = true)) {
                 if (destination.exists() && !destination.delete()) throw IOException("Could not replace ${spec.name}.")
                 if (!partial.renameTo(destination)) throw IOException("Could not install completed ASR file ${spec.name}.")
                 return@withContext
@@ -140,8 +140,18 @@ class OfflineAsrRuntime(context: Context) {
             if (code == HttpURLConnection.HTTP_PARTIAL) {
                 val range = ContentRangeParser.parse(connection.getHeaderField("Content-Range").orEmpty())
                     ?: throw IOException("ASR server returned an invalid Content-Range header.")
-                require(range.start == offset && range.total == spec.size) {
-                    "ASR model download did not start at the expected offset or pinned file size."
+                require(
+                    range.start == offset &&
+                        range.end == spec.size - 1L &&
+                        range.total == spec.size
+                ) {
+                    "ASR model download range does not match the remaining bytes of the pinned file."
+                }
+                val responseLength = connection.getHeaderFieldLong("Content-Length", -1L)
+                if (responseLength >= 0L) {
+                    require(responseLength == range.end - range.start + 1L) {
+                        "ASR Content-Length did not match the returned byte range."
+                    }
                 }
             }
 
@@ -177,7 +187,7 @@ class OfflineAsrRuntime(context: Context) {
         assets.forEach { spec ->
             val file = File(modelDirectory, spec.name)
             if (!file.isFile || file.length() != spec.size ||
-                !sha256(file).equals(spec.sha256, ignoreCase = true)
+                !CancellableFileDigest.sha256(file).equals(spec.sha256, ignoreCase = true)
             ) {
                 verifiedMarker.delete()
                 throw IOException("Offline ASR model file ${spec.name} failed its integrity check.")
@@ -291,19 +301,6 @@ class OfflineAsrRuntime(context: Context) {
         require(memory.availMem >= MINIMUM_AVAILABLE_RAM_BYTES) {
             "Not enough free RAM for offline Whisper Tiny. Close other apps and retry."
         }
-    }
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        FileInputStream(file).buffered().use { input ->
-            val buffer = ByteArray(COPY_BUFFER_BYTES)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     companion object {

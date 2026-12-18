@@ -30,6 +30,15 @@ class OfflineAsrRuntimeSafetyTest {
     }
 
     @Test
+    fun validModelResumeMustCoverTheRemainingTailOfThePinnedFile() {
+        val range = ContentRangeParser.parse("bytes 1024-11999/12000")
+        assertEquals(1_024L, range?.start)
+        assertEquals(11_999L, range?.end)
+        assertEquals(12_000L, range?.total)
+        assertTrue(range?.end == range.total - 1L)
+    }
+
+    @Test
     fun parserAcceptsCaseInsensitiveUnitAndSurroundingWhitespace() {
         assertEquals(
             com.deadshot.ai.core.audio.HttpContentRange(0L, 9L, 10L),

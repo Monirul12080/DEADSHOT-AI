@@ -22,7 +22,8 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
+import com.deadshot.ai.core.audio.ContentRangeParser
+import com.deadshot.ai.core.io.CancellableFileDigest
 
 /**
  * App-private GGUF import and llama.cpp engine lifecycle.
@@ -134,7 +135,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         val destination = File(modelDirectory, QWEN_FILE_NAME)
         if (destination.isFile &&
             destination.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES &&
-            sha256(destination).equals(QWEN_SHA256, ignoreCase = true)
+            CancellableFileDigest.sha256(destination).equals(QWEN_SHA256, ignoreCase = true)
         ) {
             saveQwenSelection(destination)
             return@withContext destination
@@ -144,7 +145,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         if (partial.isFile && partial.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
             val partialIsComplete = runCatching {
                 validateGgufHeader(partial)
-                sha256(partial).equals(QWEN_SHA256, ignoreCase = true)
+                CancellableFileDigest.sha256(partial).equals(QWEN_SHA256, ignoreCase = true)
             }.getOrDefault(false)
             if (partialIsComplete) {
                 if (destination.exists() && !destination.delete()) {
@@ -189,19 +190,28 @@ class LocalLlamaRuntime private constructor(context: Context) {
             if (existingBytes > 0L && !append) partial.delete()
             val offset = if (append) existingBytes else 0L
 
-            val contentRange = connection.getHeaderField("Content-Range")
-            val rangeStart = Regex("""bytes\s+(\d+)-\d+/\d+""", RegexOption.IGNORE_CASE)
-                .find(contentRange.orEmpty())?.groupValues?.getOrNull(1)?.toLongOrNull()
-            if (append) {
-                require(rangeStart == offset) {
-                    "The server did not resume at the requested byte offset. Retry the download."
+            val contentRange = connection.getHeaderField("Content-Range").orEmpty()
+            val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
+            val parsedRange = if (responseCode == HttpURLConnection.HTTP_PARTIAL) {
+                ContentRangeParser.parse(contentRange)
+                    ?: throw IOException("Qwen server returned an invalid Content-Range header.")
+            } else null
+            if (parsedRange != null) {
+                require(
+                    parsedRange.start == offset &&
+                        parsedRange.end == parsedRange.total - 1L &&
+                        parsedRange.total in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES
+                ) {
+                    "Qwen server returned a byte range that does not match the requested remainder."
+                }
+                if (contentLength >= 0L) {
+                    require(contentLength == parsedRange.end - parsedRange.start + 1L) {
+                        "Qwen Content-Length did not match the returned byte range."
+                    }
                 }
             }
-
-            val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
-            val totalFromRange = Regex("""bytes\s+\d+-\d+/(\d+)""", RegexOption.IGNORE_CASE)
-                .find(contentRange.orEmpty())?.groupValues?.getOrNull(1)?.toLongOrNull()
-            val expectedTotal = totalFromRange ?: if (contentLength > 0L) offset + contentLength else -1L
+            val expectedTotal = parsedRange?.total
+                ?: if (contentLength > 0L) offset + contentLength else -1L
             if (expectedTotal > 0L) {
                 require(expectedTotal in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
                     "The downloaded file size is outside the pinned Qwen model safety range."
@@ -298,19 +308,6 @@ class LocalLlamaRuntime private constructor(context: Context) {
     val isLfm3OmniInstalled: Boolean
         get() = selectedModel != null && selectedModelId == MODEL_ID_LFM3 && selectedProjector != null
 
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        FileInputStream(file).buffered().use { input ->
-            val buffer = ByteArray(HASH_BUFFER_BYTES)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
     suspend fun loadSelectedModel() = withContext(Dispatchers.IO) {
         val model = selectedModel ?: throw IllegalStateException("Choose a GGUF file before loading a local model.")
         if (selectedModelId == MODEL_ID_QWEN35) {
@@ -318,7 +315,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 "The installed Qwen model has an unexpected file size. Download it again from Security."
             }
             validateGgufHeader(model)
-            if (!sha256(model).equals(QWEN_SHA256, ignoreCase = true)) {
+            if (!CancellableFileDigest.sha256(model).equals(QWEN_SHA256, ignoreCase = true)) {
                 throw IOException("The installed Qwen model failed SHA-256 verification. Download it again from Security.")
             }
         }
