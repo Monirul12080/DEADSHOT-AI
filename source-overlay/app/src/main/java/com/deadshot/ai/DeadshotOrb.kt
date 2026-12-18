@@ -27,17 +27,31 @@ fun DeadshotOrb(
     modifier: Modifier = Modifier
 ) {
     val motion = rememberInfiniteTransition(label = "deadshot-selected-orb")
+    val listening = state.contains("LISTEN", ignoreCase = true)
     val thinking = state.contains("THINK", ignoreCase = true) ||
         state.contains("GENERAT", ignoreCase = true) ||
         state.contains("EXECUT", ignoreCase = true)
+    val speaking = state.contains("SPEAK", ignoreCase = true)
+    val error = state.contains("ERROR", ignoreCase = true)
+    val targetScale = when {
+        speaking -> 1.055f
+        listening -> 1.035f
+        thinking -> 1.045f
+        error -> 1.008f
+        else -> 1.018f
+    }
+    val pulseDuration = when {
+        speaking -> 420
+        listening -> 980
+        thinking -> 620
+        error -> 1_250
+        else -> 1_900
+    }
     val pulse by motion.animateFloat(
-        initialValue = 0.975f,
-        targetValue = if (thinking) 1.045f else 1.018f,
+        initialValue = if (speaking) 1.01f else 0.975f,
+        targetValue = targetScale,
         animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = if (thinking) 620 else 1900,
-                easing = LinearEasing
-            ),
+            animation = tween(durationMillis = pulseDuration, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "selected-orb-pulse"
@@ -50,7 +64,8 @@ fun DeadshotOrb(
             .size(if (compact) 54.dp else 202.dp)
             .graphicsLayer {
                 scaleX = pulse
-                scaleY = pulse
+                scaleY = pulse,
+                alpha = if (error) 0.9f else 1f
             },
         contentScale = ContentScale.Fit
     )
