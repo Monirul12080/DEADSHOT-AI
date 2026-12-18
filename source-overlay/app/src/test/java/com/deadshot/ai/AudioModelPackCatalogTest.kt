@@ -33,6 +33,20 @@ class AudioModelPackCatalogTest {
     }
 
     @Test
+    fun sileroVadPackUsesPinnedSherpaReleaseSizeAndSha256() {
+        val pack = AudioModelPackCatalog.find(AudioModelPackCatalog.SILERO_VAD_ID)
+        assertNotNull(pack)
+        val asset = pack?.assets?.single()
+        assertEquals("silero_vad.onnx", asset?.fileName)
+        assertEquals(643_854L, asset?.sizeBytes)
+        assertEquals(
+            "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+            asset?.sha256,
+        )
+        assertTrue(asset?.url?.endsWith("/silero_vad.onnx") == true)
+    }
+
+    @Test
     fun unknownModelPackIsRejected() {
         assertEquals(null, AudioModelPackCatalog.find("unknown"))
     }
