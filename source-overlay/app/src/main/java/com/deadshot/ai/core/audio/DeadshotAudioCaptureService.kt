@@ -16,6 +16,12 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Process
 import java.util.concurrent.atomic.AtomicBoolean
+import java.io.Closeable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Owner-started shared microphone capture.
@@ -25,6 +31,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class DeadshotAudioCaptureService : Service() {
     private val running = AtomicBoolean(false)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var intelligenceSession: Closeable? = null
     val isActive: Boolean get() = running.get()
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var captureThread: Thread? = null
@@ -64,6 +72,24 @@ class DeadshotAudioCaptureService : Service() {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun attachIntelligenceSession() {
+        serviceScope.launch {
+            try {
+                val session = AudioIntelligenceServiceBridge.factory?.create(applicationContext, serviceScope)
+                if (!running.get()) {
+                    session?.close()
+                } else if (session == null) {
+                    AudioUiStateStore.idle("Microphone is active, but verified Wake Word + Whisper model packs are not both installed.")
+                } else {
+                    intelligenceSession?.close()
+                    intelligenceSession = session
+                }
+            } catch (error: Throwable) {
+                AudioUiStateStore.error("Audio intelligence could not start: ${error.message ?: "unknown error"}")
+            }
         }
     }
 
