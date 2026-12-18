@@ -42,8 +42,18 @@ data class SkillQualityReport(
 }
 
 /**
+ * The host must verify that a reference resolves to a real, trusted record
+ * associated with this gate. A model-provided string or a familiar URI scheme
+ * is never sufficient by itself.
+ */
+fun interface SkillEvidenceVerifier {
+    fun verifies(reference: String, gateId: String): Boolean
+}
+
+/**
  * A self-rating or an unreferenced PASS is not evidence. Passing evidence must
- * point to a reproducible test, source, artifact, checksum, licence or owner review.
+ * point to a reproducible test, source, artifact, checksum, licence or owner review,
+ * and the host evidence store must independently resolve that reference.
  * Unknown, duplicate, missing-required and failed checks fail closed.
  */
 object SkillQualityEvaluator {
@@ -61,7 +71,8 @@ object SkillQualityEvaluator {
 
     fun evaluate(
         profile: ProfessionalSkillProfile,
-        evidence: List<SkillGateEvidence>
+        evidence: List<SkillGateEvidence>,
+        verifier: SkillEvidenceVerifier
     ): SkillQualityReport {
         val gateIds = profile.qualityGates.map { it.id }.toSet()
         val grouped = evidence.groupBy { it.gateId }
@@ -77,11 +88,15 @@ object SkillQualityEvaluator {
         val review = evidence.filter { it.verdict == SkillGateVerdict.NEEDS_REVIEW }
             .map { "Manual review required: " + it.gateId }.distinct().sorted()
         val invalidPass = evidence.filter {
-            it.verdict == SkillGateVerdict.PASS && !hasEvidence(it.evidenceReference)
+            it.verdict == SkillGateVerdict.PASS &&
+                (!hasEvidence(it.evidenceReference) ||
+                    !runCatching { verifier.verifies(it.evidenceReference, it.gateId) }.getOrDefault(false))
         }.map { it.gateId }.distinct().sorted()
         val invalidEvidence = (unknown + duplicates + invalidPass).distinct().sorted()
         val passed = evidence.filter {
-            it.verdict == SkillGateVerdict.PASS && hasEvidence(it.evidenceReference)
+            it.verdict == SkillGateVerdict.PASS &&
+                hasEvidence(it.evidenceReference) &&
+                runCatching { verifier.verifies(it.evidenceReference, it.gateId) }.getOrDefault(false)
         }.map { it.gateId }.distinct().sorted()
 
         val blocked = unknown.isNotEmpty() || duplicates.isNotEmpty() ||

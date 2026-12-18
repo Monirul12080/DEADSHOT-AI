@@ -3,6 +3,7 @@ package com.deadshot.ai
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillGateEvidence
 import com.deadshot.ai.core.skills.SkillGateVerdict
+import com.deadshot.ai.core.skills.SkillEvidenceVerifier
 import com.deadshot.ai.core.skills.SkillQualityEvaluator
 import com.deadshot.ai.core.skills.SkillQualityStatus
 import com.deadshot.ai.core.skills.SkillReadiness
@@ -13,6 +14,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfessionalSkillCatalogTest {
+    private val validTestEvidence = SkillEvidenceVerifier { reference, gateId ->
+        reference == "test://$gateId"
+    }
+
     @Test
     fun profilesAreUniqueAndNotMisreportedAsLiveSkills() {
         val profiles = ProfessionalSkillCatalog.all()
@@ -40,7 +45,7 @@ class ProfessionalSkillCatalogTest {
         val evidence = profile.qualityGates.map {
             SkillGateEvidence(it.id, SkillGateVerdict.PASS, "test://" + it.id)
         }
-        val report = SkillQualityEvaluator.evaluate(profile, evidence)
+        val report = SkillQualityEvaluator.evaluate(profile, evidence, validTestEvidence)
         assertEquals(SkillQualityStatus.PASSED, report.status)
         assertTrue(report.mayProceed)
     }
@@ -51,7 +56,7 @@ class ProfessionalSkillCatalogTest {
         val evidence = profile.qualityGates.drop(1).map {
             SkillGateEvidence(it.id, SkillGateVerdict.PASS, "test://" + it.id)
         }
-        val report = SkillQualityEvaluator.evaluate(profile, evidence)
+        val report = SkillQualityEvaluator.evaluate(profile, evidence, validTestEvidence)
         assertEquals(SkillQualityStatus.BLOCKED, report.status)
         assertFalse(report.mayProceed)
         assertEquals(listOf(profile.qualityGates.first().id), report.missingRequiredGateIds)
@@ -67,7 +72,7 @@ class ProfessionalSkillCatalogTest {
                 "test://" + gate.id
             )
         }
-        val report = SkillQualityEvaluator.evaluate(profile, evidence)
+        val report = SkillQualityEvaluator.evaluate(profile, evidence, validTestEvidence)
         assertEquals(SkillQualityStatus.BLOCKED, report.status)
         assertTrue(report.failedGateIds.contains(profile.qualityGates.first().id))
     }
@@ -83,12 +88,26 @@ class ProfessionalSkillCatalogTest {
         }
         assertEquals(
             SkillQualityStatus.NEEDS_REVIEW,
-            SkillQualityEvaluator.evaluate(profile, noReference).status
+            SkillQualityEvaluator.evaluate(profile, noReference, validTestEvidence).status
         )
         val unknown = complete + SkillGateEvidence("unregistered_gate", SkillGateVerdict.PASS, "test://unknown")
-        assertEquals(SkillQualityStatus.BLOCKED, SkillQualityEvaluator.evaluate(profile, unknown).status)
+        assertEquals(SkillQualityStatus.BLOCKED, SkillQualityEvaluator.evaluate(profile, unknown, validTestEvidence).status)
         val duplicate = complete + complete.first()
-        assertEquals(SkillQualityStatus.BLOCKED, SkillQualityEvaluator.evaluate(profile, duplicate).status)
+        assertEquals(SkillQualityStatus.BLOCKED, SkillQualityEvaluator.evaluate(profile, duplicate, validTestEvidence).status)
+    }
+
+    @Test
+    fun modelInventedEvidenceReferenceCannotPassWithoutHostVerification() {
+        val profile = ProfessionalSkillCatalog.find("sound_designer")!!
+        val evidence = profile.qualityGates.map {
+            SkillGateEvidence(it.id, SkillGateVerdict.PASS, "test://invented-by-model/" + it.id)
+        }
+        val report = SkillQualityEvaluator.evaluate(
+            profile, evidence, SkillEvidenceVerifier { _, _ -> false }
+        )
+        assertEquals(SkillQualityStatus.NEEDS_REVIEW, report.status)
+        assertFalse(report.mayProceed)
+        assertEquals(profile.qualityGates.map { it.id }.sorted(), report.invalidEvidenceIds)
     }
 
     @Test
@@ -97,7 +116,7 @@ class ProfessionalSkillCatalogTest {
         val evidence = profile.qualityGates.map {
             SkillGateEvidence(it.id, SkillGateVerdict.PASS, "model-self-rating")
         }
-        val report = SkillQualityEvaluator.evaluate(profile, evidence)
+        val report = SkillQualityEvaluator.evaluate(profile, evidence, validTestEvidence)
         assertEquals(SkillQualityStatus.NEEDS_REVIEW, report.status)
         assertFalse(report.mayProceed)
     }
