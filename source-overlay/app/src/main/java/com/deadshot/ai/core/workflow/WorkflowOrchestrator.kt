@@ -182,9 +182,11 @@ class WorkflowOrchestrator(
             val message = when {
                 status == WorkflowStepStatus.NEEDS_APPROVAL ->
                     "Paused safely. This step needs explicit owner approval before any external or sensitive action."
+                status == WorkflowStepStatus.SUCCEEDED && step.skillId == "research_verification" ->
+                    "LIVE OPEN SCHOLARLY METADATA RETRIEVED · Crossref/Europe PMC records were fetched and attached. This is not general-web research or independent verification of every claim. No media was rendered. Output: ${taskResult.message}"
                 status == WorkflowStepStatus.SUCCEEDED &&
                     profile?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY ->
-                    "MODEL-ASSISTED TEXT OUTPUT ONLY · No media was rendered, no live source was verified, and no external action was performed. Output: ${taskResult.message}"
+                    "MODEL-ASSISTED TEXT OUTPUT ONLY · No media was rendered, no live source was independently verified, and no external action was performed. Output: ${taskResult.message}"
                 status == WorkflowStepStatus.SUCCEEDED &&
                     profile?.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ->
                     "Adapter completed, but target-device verification is still pending. Output: ${taskResult.message}"

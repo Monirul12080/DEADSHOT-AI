@@ -19,6 +19,8 @@ import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
+import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
+import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
 /** Wires local AI, local memory/knowledge, and optional online Gemini. */
 class DeadshotRuntime(context: Context) {
@@ -74,7 +76,16 @@ class DeadshotRuntime(context: Context) {
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
-            generate = { request -> brain.generate(request) }
+            generate = { request -> brain.generate(request) },
+            excludedSkillIds = setOf("research_verification")
+        )
+        val researchProfile = professionalSkillProfiles.first { it.id == "research_verification" }
+        skillRegistry.register(
+            OpenScholarlyResearchSkill(
+                profile = researchProfile,
+                repository = OpenScholarlyResearchRepository(),
+                generate = { request -> brain.generate(request) }
+            )
         )
     }
 

@@ -278,9 +278,10 @@ fun AssistantChatScreen(
                     val prompt = (promptOverride ?: draft).trim()
                     if (prompt.isBlank() || busy) return
                     draft = prompt
+                    val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW")
                     val sensitivity = when {
                         localOnlyPrompt -> DataSensitivity.CONFIDENTIAL
-                        publicPrompt -> DataSensitivity.PUBLIC
+                        publicPrompt || isCreatorStudioRequest -> DataSensitivity.PUBLIC
                         else -> DataSensitivity.PERSONAL
                     }
                     // Keep short-term context for this screen session only. PUBLIC requests never

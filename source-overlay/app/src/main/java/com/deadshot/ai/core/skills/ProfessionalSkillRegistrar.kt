@@ -12,10 +12,11 @@ object ProfessionalSkillRegistrar {
     fun registerModelAssistedTextAdapters(
         registry: SkillRegistry,
         profiles: List<ProfessionalSkillProfile>,
-        generate: suspend (ModelRequest) -> Result<ModelResponse>
+        generate: suspend (ModelRequest) -> Result<ModelResponse>,
+        excludedSkillIds: Set<String> = emptySet()
     ) {
         profiles
-            .filter { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }
+            .filter { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY && it.id !in excludedSkillIds }
             .forEach { profile ->
                 registry.register(ModelAssistedSpecialistSkill(profile, generate))
             }
