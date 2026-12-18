@@ -9,6 +9,21 @@ import org.junit.Test
 
 class AudioUiStateStoreTest {
     @Test
+    fun microphoneErrorsAreRetainedForChatAndOrb() {
+        AudioUiStateStore.consumePendingEvents()
+
+        AudioUiStateStore.error("Microphone permission was revoked.")
+
+        assertEquals(AudioUiMode.ERROR, AudioUiStateStore.state.value.mode)
+        val event = AudioUiStateStore.consumePendingEvents()
+            .filterIsInstance<AudioUiEvent.Error>()
+            .single()
+        assertEquals("Microphone permission was revoked.", event.message)
+        assertEquals("system", event.source)
+        assertTrue(event.sequenceId > 0L)
+    }
+
+    @Test
     fun pendingEventsAreConsumedOnceAcrossChatScreenReentry() {
         // Clear events left by another test before starting this scenario.
         AudioUiStateStore.consumePendingEvents()
