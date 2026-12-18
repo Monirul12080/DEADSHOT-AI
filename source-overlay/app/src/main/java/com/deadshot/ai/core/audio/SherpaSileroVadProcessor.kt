@@ -8,7 +8,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Optional Sherpa Silero VAD adapter. Do not enable until the verified model is installed.
- * Emits speech segments; callers should consume them immediately and avoid retaining raw PCM.
+ * Speech callbacks are invoked only after the native VAD lock is released, so callbacks
+ * may safely reset or close the processor without re-entering a native processing call.
  */
 class SherpaSileroVadProcessor(
     modelPath: String,
@@ -32,13 +33,22 @@ class SherpaSileroVadProcessor(
         )
     )
 
-    @Synchronized override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
+    override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
         if (closed.get() || sampleRate != 16_000 || samples.isEmpty()) return
-        vad.acceptWaveform(samples)
-        while (!vad.empty()) {
-            val segment = vad.front()
-            if (segment.samples.isNotEmpty() && !closed.get()) onSpeechSegment(segment.samples, 16_000)
-            vad.pop()
+        val segments = synchronized(this) {
+            if (closed.get()) return
+            vad.acceptWaveform(samples)
+            val ready = ArrayList<FloatArray>()
+            while (!vad.empty()) {
+                val segment = vad.front()
+                if (segment.samples.isNotEmpty()) ready += segment.samples.copyOf()
+                vad.pop()
+            }
+            ready
+        }
+        // Never call application code while holding the native VAD monitor.
+        segments.forEach { segment ->
+            if (!closed.get()) onSpeechSegment(segment, 16_000)
         }
     }
 
