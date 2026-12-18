@@ -49,6 +49,8 @@ class OfflineAsrRuntime(context: Context) {
     private val modelDirectory = File(appContext.filesDir, "asr/whisper-tiny").apply {
         if (!exists() && !mkdirs()) throw IOException("Could not create private ASR model storage.")
     }
+    // Keep downloads from replacing model files while a recording or decode uses them.
+    private val modelAccessMutex = Mutex()
     private val downloadMutex = Mutex()
     private val recognizerMutex = Mutex()
     @Volatile private var verifiedForProcess = false
@@ -73,8 +75,8 @@ class OfflineAsrRuntime(context: Context) {
     val installedSizeBytes: Long
         get() = assets.sumOf { spec -> File(modelDirectory, spec.name).takeIf { it.isFile }?.length() ?: 0L }
 
-    suspend fun downloadModel() = downloadMutex.withLock {
-        withContext(Dispatchers.IO) {
+    suspend fun downloadModel() = modelAccessMutex.withLock {
+        downloadMutex.withLock { withContext(Dispatchers.IO) {
         val remainingBytes = assets.sumOf { spec ->
             val destination = File(modelDirectory, spec.name)
             if (destination.isFile && destination.length() == spec.size &&
@@ -96,12 +98,13 @@ class OfflineAsrRuntime(context: Context) {
         verifiedForProcess = true
         require(isInstalled) { "Offline ASR files were downloaded but the model pack is incomplete." }
         }
+        } }
     }
 
     private suspend fun downloadVerified(spec: AssetSpec) = withContext(Dispatchers.IO) {
         val destination = File(modelDirectory, spec.name)
         if (destination.isFile && destination.length() == spec.size &&
-            sha256(destination).equals(spec.sha256, ignoreCase = true)
+            CancellableFileDigest.sha256(destination).equals(spec.sha256, ignoreCase = true)
         ) return@withContext
 
         val partial = File(modelDirectory, spec.name + ".part")
@@ -171,7 +174,7 @@ class OfflineAsrRuntime(context: Context) {
                 }
             }
             require(partial.length() == spec.size) { "ASR model ${spec.name} is incomplete. Retry to resume the download." }
-            if (!sha256(partial).equals(spec.sha256, ignoreCase = true)) {
+            if (!CancellableFileDigest.sha256(partial).equals(spec.sha256, ignoreCase = true)) {
                 partial.delete()
                 throw IOException("ASR model ${spec.name} failed SHA-256 verification; the rejected partial was deleted.")
             }
@@ -198,7 +201,7 @@ class OfflineAsrRuntime(context: Context) {
 
     /** Records one utterance, ending after a silence tail or 15 seconds. */
     suspend fun recordAndTranscribe(onStatus: (String) -> Unit = {}): OfflineTranscription =
-        withContext(Dispatchers.IO) {
+        modelAccessMutex.withLock { withContext(Dispatchers.IO) {
             require(isInstalled) { "Download the offline Whisper Tiny speech model first." }
             ensureVerifiedAssets()
             requireMemoryHeadroom()
@@ -292,7 +295,7 @@ class OfflineAsrRuntime(context: Context) {
                     }
                 }
             }
-        }
+        } }
 
     private fun requireMemoryHeadroom() {
         val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
