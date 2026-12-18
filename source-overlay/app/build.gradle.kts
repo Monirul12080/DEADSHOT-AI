@@ -35,9 +35,9 @@ android {
     androidResources {
         // .gzasset avoids AAPT's terminal .gz rewriting while retaining upstream gzip bytes.
         noCompress += listOf("gguf", "gzasset")
-        // Desktop sherpa-onnx distributions are bundled as assets by the Maven AAR.
-        // They are not executable on Android; keep the arm64 .so files under lib/ intact.
-        ignoreAssetsPatterns += listOf("<file>*.dll", "<file>*.dylib")
+        // AAPT ignore patterns match asset file names, not a Gradle <file> prefix.
+        // Exclude only desktop native-library extensions; keep Android arm64 .so files.
+        ignoreAssetsPatterns += listOf("!*.dll", "!*.dylib")
     }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
