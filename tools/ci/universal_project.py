@@ -211,7 +211,7 @@ def sdk(project: Path, output: Path) -> None:
         project / "app" / "build.gradle.kts", project / "app" / "build.gradle",
         project / "build.gradle.kts", project / "build.gradle"
     ]
-    text = "\\n".join(
+    text = "\n".join(
         p.read_text(encoding="utf-8", errors="replace")
         for p in gradle_files if p.is_file()
     )
@@ -222,16 +222,16 @@ def sdk(project: Path, output: Path) -> None:
             fail(f"Could not detect {label} from the Android Gradle configuration.")
         return match.group(1)
 
-    compile_sdk = required(r'\\bcompileSdk(?:Version)?\\s*(?:=\\s*|\\(\\s*)([0-9]+)', "compileSdk")
-    min_sdk = required(r'\\bminSdk(?:Version)?\\s*(?:=\\s*|\\(\\s*)([0-9]+)', "minSdk")
-    target_sdk = required(r'\\btargetSdk(?:Version)?\\s*(?:=\\s*|\\(\\s*)([0-9]+)', "targetSdk")
+    compile_sdk = required(r'\bcompileSdk(?:Version)?\s*(?:=\s*|\(\s*)([0-9]+)', "compileSdk")
+    min_sdk = required(r'\bminSdk(?:Version)?\s*(?:=\s*|\(\s*)([0-9]+)', "minSdk")
+    target_sdk = required(r'\btargetSdk(?:Version)?\s*(?:=\s*|\(\s*)([0-9]+)', "targetSdk")
     if int(min_sdk) > int(target_sdk):
         fail(f"Invalid Android SDK range: minSdk {min_sdk} exceeds targetSdk {target_sdk}.")
 
-    build_tools_match = re.search(r'\\bbuildToolsVersion\\s*(?:=\\s*)["\\']([0-9.]+)["\\']', text)
-    ndk_match = re.search(r'\\bndkVersion\\s*(?:=\\s*)["\\']([^"\\']+)["\\']', text)
+    build_tools_match = re.search(r'\bbuildToolsVersion\s*(?:=\s*)["\']([0-9.]+)["\']', text)
+    ndk_match = re.search(r'\bndkVersion\s*(?:=\s*)["\']([^"\']+)["\']', text)
     cmake_match = re.search(
-        r'\\bcmake\\s*\\{[^}]*?\\bversion\\s*=\\s*["\\']([^"\\']+)["\\']',
+        r'\bcmake\s*\{[^}]*?\bversion\s*=\s*["\']([^"\']+)["\']',
         text, re.DOTALL
     )
     build_tools = build_tools_match.group(1) if build_tools_match else ""
@@ -255,13 +255,12 @@ def sdk(project: Path, output: Path) -> None:
     }
     with output.open("a", encoding="utf-8") as stream:
         for key, value in values.items():
-            stream.write(f"{key}={value}\\n")
+            stream.write(f"{key}={value}\n")
     print(
         f"Detected compileSdk={compile_sdk}, minSdk={min_sdk}, targetSdk={target_sdk}, "
         f"buildTools={build_tools or 'runner default'}, "
         f"NDK={ndk_version or 'not required'}, CMake={cmake_version or 'not required'}"
     )
-
 def validate(project: Path, repo: Path) -> None:
     if not is_project(project):
         fail(f"Invalid Android project root: {project}")
