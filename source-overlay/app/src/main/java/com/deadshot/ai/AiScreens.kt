@@ -99,7 +99,13 @@ private val AiMuted = Color(0xFF9AA4B2)
 private val AiText = Color(0xFFF1F3F6)
 private val AiAccent = Color(0xFFD12C45)
 
-private data class ChatLine(val id: Int, val isUser: Boolean, val text: String)
+private data class ChatLine(
+    val id: Int,
+    val isUser: Boolean,
+    val text: String,
+    /** Device observations stay visible in this session but are never replayed to a model. */
+    val includeInModelContext: Boolean = true
+)
 
 @Composable
 fun AssistantChatScreen(
@@ -293,9 +299,13 @@ fun AssistantChatScreen(
                     // Keep short-term context for this screen session only. PUBLIC requests never
                     // inherit earlier turns because prior turns may contain private information.
                     val recentSessionContext = if (sensitivity != DataSensitivity.PUBLIC) {
-                        lines.takeLast(8).joinToString("\n") { line ->
-                            if (line.isUser) "User: ${line.text}" else "DEADSHOT: ${line.text}"
-                        }.takeLast(1_200)
+                        lines.asSequence()
+                            .filter { it.includeInModelContext }
+                            .takeLast(8)
+                            .joinToString("\n") { line ->
+                                if (line.isUser) "User: ${line.text}" else "DEADSHOT: ${line.text}"
+                            }
+                            .takeLast(1_200)
                     } else ""
                     draft = ""
                     lines += ChatLine(nextId++, true, prompt)
@@ -324,7 +334,14 @@ fun AssistantChatScreen(
                                 }
                             }
                         }
-                        lines += ChatLine(nextId++, false, deviceMessage)
+                        // Phone state and accessible screen text are shown only in the UI.
+                        // They are not fed into the next model request as session context.
+                        lines += ChatLine(
+                            id = nextId++,
+                            isUser = false,
+                            text = deviceMessage,
+                            includeInModelContext = false
+                        )
                         return
                     }
                     busy = true
