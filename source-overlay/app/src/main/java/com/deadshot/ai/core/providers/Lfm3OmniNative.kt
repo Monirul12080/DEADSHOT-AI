@@ -1,7 +1,10 @@
 package com.deadshot.ai.core.providers
 
 /**
- * Thin JNI surface for libmtmd in the app's pinned llama.cpp build.
+ * Thin JNI surface for the current libmtmd image-input adapter.
+ * Although the projector may advertise audio support, this Android JNI path
+ * currently decodes image files only. Audio-file preprocessing/inference is
+ * not implemented and must not be advertised as an active capability.
  * The library is loaded by the existing Arm AIChat inference engine before
  * these methods are called.
  */
