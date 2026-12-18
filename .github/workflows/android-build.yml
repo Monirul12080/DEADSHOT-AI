@@ -64,7 +64,7 @@ jobs:
           PROJECT_ROOT: ${{ steps.prepare.outputs.project_root }}
         run: |
           set -euo pipefail
-          python3 -c 'import os,pathlib; p=pathlib.Path(os.environ["PROJECT_ROOT"])/"app"/"build.gradle.kts"; s=p.read_text(encoding="utf-8"); marker="androidResources {"; assert marker in s, "androidResources block missing"; assert "sherpa-onnx/native/*" not in s, "pruning rule already exists"; replacement=marker + "\n        // Exclude desktop-only Sherpa runtime copies; Android JNI libraries remain under lib/.\n        ignoreAssetsPatterns += listOf(\"sherpa-onnx/native/*\", \"sherpa-onnx/native/*/*\", \"sherpa-onnx/native/*/*/*\")"; p.write_text(s.replace(marker,replacement,1),encoding="utf-8")'
+          sed -i '/androidResources {/a\        ignoreAssetsPatterns += listOf("sherpa-onnx/native/*", "sherpa-onnx/native/*/*", "sherpa-onnx/native/*/*/*")' "$PROJECT_ROOT/app/build.gradle.kts"
           grep -n "sherpa-onnx/native" "$PROJECT_ROOT/app/build.gradle.kts"
 
       - name: Test CI helper scripts
@@ -271,7 +271,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-          echo "Verified: no desktop Sherpa assets; Android arm64 JNI runtime is present."
+          echo "Verified: desktop assets omitted and Android arm64 JNI runtime retained."
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
