@@ -22,6 +22,7 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.min
 
@@ -34,7 +35,14 @@ object OneShotScreenCaptureSession {
     var onResult: ((Result<ByteArray>) -> Unit)? = null
 
     internal fun publish(result: Result<ByteArray>) {
-        onResult?.invoke(result)
+        val listener = onResult
+        if (listener == null) {
+            result.getOrNull()?.fill(0)
+            return
+        }
+        runCatching { listener(result) }.onFailure {
+            result.getOrNull()?.fill(0)
+        }
     }
 }
 
@@ -47,7 +55,8 @@ class OneShotScreenCaptureService : Service() {
     private var captureHandler: Handler? = null
     private var timeout: Runnable? = null
     private var foregroundStarted = false
-    @Volatile private var resultDelivered = false
+    private val resultDelivered = AtomicBoolean(false)
+    private val resourcesReleased = AtomicBoolean(false)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,7 +71,7 @@ class OneShotScreenCaptureService : Service() {
             val notification = Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_camera)
                 .setContentTitle("DEADSHOT one-time screen preview")
-                .setContentText("Capturing one frame only; no continuous recording.")
+                .setContentText("Switch to the app you want inspected. One frame captures in 5 seconds.")
                 .setOngoing(true)
                 .build()
             startForeground(
@@ -117,7 +126,7 @@ class OneShotScreenCaptureService : Service() {
 
         val callback = object : MediaProjection.Callback() {
             override fun onStop() {
-                if (!resultDelivered) {
+                if (!resultDelivered.get()) {
                     finish(Result.failure(IOException("Android stopped the screen-capture session.")))
                 }
             }
@@ -132,27 +141,35 @@ class OneShotScreenCaptureService : Service() {
         worker.postDelayed(timeoutTask, CAPTURE_TIMEOUT_MS)
 
         reader.setOnImageAvailableListener({ source ->
-            if (resultDelivered) return@setOnImageAvailableListener
+            if (resultDelivered.get()) return@setOnImageAvailableListener
             val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
-            try {
-                finish(Result.success(image.toBoundedJpeg()))
+            val result = try {
+                Result.success(image.toBoundedJpeg())
             } catch (error: Exception) {
-                finish(Result.failure(error))
+                Result.failure(error)
             } finally {
                 image.close()
             }
+            // Release ImageReader only after the acquired Image has been closed.
+            finish(result)
         }, worker)
 
-        virtualDisplay = activeProjection.createVirtualDisplay(
-            "DEADSHOT-OneShotScreen",
-            width,
-            height,
-            densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader.surface,
-            null,
-            worker
-        ) ?: throw IOException("Android could not create the one-shot screen surface.")
+        // Give the owner time to switch away from DEADSHOT to the screen they
+        // actually want inspected. Only the first frame is consumed.
+        worker.postDelayed({
+            if (!resultDelivered.get()) {
+                virtualDisplay = activeProjection.createVirtualDisplay(
+                    "DEADSHOT-OneShotScreen",
+                    width,
+                    height,
+                    densityDpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    reader.surface,
+                    null,
+                    worker
+                ) ?: finish(Result.failure(IOException("Android could not create the one-shot screen surface.")))
+            }
+        }, CAPTURE_DELAY_MS)
     }
 
     private fun Image.toBoundedJpeg(): ByteArray {
@@ -193,18 +210,23 @@ class OneShotScreenCaptureService : Service() {
     }
 
     private fun finish(result: Result<ByteArray>) {
-        if (resultDelivered) return
-        resultDelivered = true
-        Handler(mainLooper).post { OneShotScreenCaptureSession.publish(result) }
-        releaseCaptureResources()
-        if (foregroundStarted) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            foregroundStarted = false
+        if (!resultDelivered.compareAndSet(false, true)) {
+            result.getOrNull()?.fill(0)
+            return
         }
-        stopSelf()
+        Handler(mainLooper).post {
+            OneShotScreenCaptureSession.publish(result)
+            releaseCaptureResources()
+            if (foregroundStarted) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                foregroundStarted = false
+            }
+            stopSelf()
+        }
     }
 
     private fun releaseCaptureResources() {
+        if (!resourcesReleased.compareAndSet(false, true)) return
         timeout?.let { task -> captureHandler?.removeCallbacks(task) }
         timeout = null
         virtualDisplay?.release()
@@ -251,7 +273,8 @@ class OneShotScreenCaptureService : Service() {
 
         private const val CHANNEL_ID = "deadshot-one-shot-screen"
         private const val NOTIFICATION_ID = 7412
-        private const val CAPTURE_TIMEOUT_MS = 8_000L
+        private const val CAPTURE_DELAY_MS = 5_000L
+        private const val CAPTURE_TIMEOUT_MS = 15_000L
         private const val MAX_CAPTURE_PIXELS = 8_000_000L
         private const val MAX_IMAGE_SIDE = 1_280
         private const val MAX_JPEG_BYTES = 2 * 1024 * 1024
