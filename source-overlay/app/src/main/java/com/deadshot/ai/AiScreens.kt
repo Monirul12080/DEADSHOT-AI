@@ -1247,13 +1247,15 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val selectedFile = remember(refresh) { runtime.selectedModel }
     val selectedId = remember(refresh) { runtime.selectedModelId }
     val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
+    val qwenVisionInstalled = remember(refresh) { runtime.isQwen35VisionInstalled }
+    val qwenVisionBytes = runtime.selectedProjector?.length() ?: 0L
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
     val qwenLoaded = runtime.isQwen35Loaded
     val qwenBytes = if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
     val qwenRequiredRam = maxOf(
         1_500L * 1024L * 1024L,
-        qwenBytes + qwenBytes / 4L + 512L * 1024L * 1024L
+        qwenBytes + qwenVisionBytes + (qwenBytes + qwenVisionBytes) / 4L + 512L * 1024L * 1024L
     )
 
     fun downloadQwenModel() {
@@ -1267,6 +1269,22 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     "Qwen3.5 download completed. GGUF header and SHA-256 verified; model saved in app-private storage."
                 },
                 onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
+            )
+            busy = false
+        }
+    }
+
+    fun downloadQwenVisionProjector() {
+        scope.launch {
+            busy = true
+            operationMessage = "Downloading the separate Qwen3.5 Q8_0 vision projector (about 362 MB). The download resumes after network interruption, verifies GGUF and SHA-256, and stays in app-private storage."
+            val result = runCatchingCancellable { runtime.downloadQwen35VisionProjector() }
+            operationMessage = result.fold(
+                onSuccess = {
+                    refresh++
+                    "Qwen3.5 vision projector installed and SHA-256 verified. Reload the Master Brain to activate local image understanding."
+                },
+                onFailure = { it.message ?: "Qwen vision-projector download failed. Any safe partial data is retained for resume." }
             )
             busy = false
         }
@@ -1294,7 +1312,13 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             operationMessage = "Checking available RAM, then initializing Qwen3.5 on CPU…"
             val result = runCatchingCancellable { runtime.loadSelectedModel() }
             operationMessage = result.fold(
-                onSuccess = { "Qwen3.5 loaded. The Master Brain is ready for local text reasoning." },
+                onSuccess = {
+                    if (runtime.isQwen35VisionLoaded) {
+                        "Qwen3.5 Master Brain and local vision projector loaded. Text and image understanding are available offline."
+                    } else {
+                        "Qwen3.5 loaded. The Master Brain is ready for local text reasoning; install the optional vision projector for local image understanding."
+                    }
+                },
                 onFailure = { it.message ?: "The local model could not be loaded." }
             )
             busy = false
@@ -1355,6 +1379,40 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 }
                 if (qwenLoaded) {
                     Text("Qwen is active as the Master Brain.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("QWEN 3.5 · LOCAL VISION PROJECTOR", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        runtime.isQwen35VisionLoaded -> "LOCAL VISION READY · OFFLINE"
+                        qwenVisionInstalled -> "PROJECTOR VERIFIED · RELOAD QWEN TO ACTIVATE"
+                        qwenInstalled -> "OPTIONAL · NOT INSTALLED"
+                        else -> "INSTALL QWEN MASTER BRAIN FIRST"
+                    },
+                    color = if (runtime.isQwen35VisionLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Separate Q8_0 mmproj · about 362 MB · Apache-2.0. It enables local image and one-shot screen understanding with the selected Qwen3.5-2B model. It is downloaded on demand, never bundled into the APK, and is not sent to Gemini.",
+                    color = AiMuted, fontSize = 11.sp, lineHeight = 15.sp
+                )
+                if (qwenInstalled && !qwenVisionInstalled) {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = { downloadQwenVisionProjector() }
+                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD QWEN VISION · 362 MB") }
+                }
+                if (qwenVisionInstalled) {
+                    Text("Verified projector file: " + (qwenVisionBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
+                }
+                if (runtime.isQwen35VisionLoaded) {
+                    Text("Qwen text and image understanding are active locally. Cloud access is not needed for supported image tasks.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
                 }
             }
         }
