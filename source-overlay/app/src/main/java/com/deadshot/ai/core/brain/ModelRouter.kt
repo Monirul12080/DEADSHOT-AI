@@ -48,7 +48,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                 when {
                     request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
                         snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
-                        "Local Qwen vision is not ready. Install and load its Q8_0 projector, or explicitly choose an approved Gemini cloud action."
+                        "Local Qwen vision is not ready. Install and load its Q8_0 projector, or explicitly choose the approved Qwen Cloud action."
                     request.image != null && snapshot.none { it.isReady && it.supportsImages } ->
                         "No permitted image-capable provider is ready. Connect an approved image-capable provider."
                     snapshot.none { it.isReady } ->
