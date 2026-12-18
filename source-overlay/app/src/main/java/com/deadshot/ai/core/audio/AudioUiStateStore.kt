@@ -12,7 +12,8 @@ data class AudioUiState(
     val status: String = "Audio is idle.",
     val interactionId: Long = 0L,
     val transcript: String = "",
-    val response: String? = null,\n    val source: String = "voice",
+    val response: String? = null,
+    val source: String = "voice",
 )
 
 /** Process-local UI state. It contains text/status only, never raw microphone frames. */
