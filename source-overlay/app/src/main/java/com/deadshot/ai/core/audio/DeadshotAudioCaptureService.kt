@@ -47,13 +47,25 @@ class DeadshotAudioCaptureService : Service() {
             return START_NOT_STICKY
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            stopSelf()
+            failService("Microphone permission is not granted. Enable RECORD_AUDIO in Android Settings before starting DEADSHOT listening.")
             return START_NOT_STICKY
         }
-        startMicrophoneForeground()
-        startCapture()
-        if (running.get()) attachIntelligenceSession()
+        try {
+            startMicrophoneForeground()
+            startCapture()
+            if (running.get()) attachIntelligenceSession()
+        } catch (error: Exception) {
+            failService("Android could not start the microphone foreground service: ${error.message ?: error.javaClass.simpleName}")
+        }
         return START_NOT_STICKY
+    }
+
+    private fun failService(message: String) {
+        running.set(false)
+        AudioCaptureController.markActive(false)
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        AudioUiStateStore.error(message)
+        stopSelf()
     }
 
     private fun startMicrophoneForeground() {
@@ -104,21 +116,24 @@ class DeadshotAudioCaptureService : Service() {
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
         if (minBytes <= 0) {
-            running.set(false)
-            stopSelf()
+            failService("Android AudioRecord does not support the required 16 kHz mono microphone format.")
             return
         }
-        val audioRecord = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(minBytes * 2, FRAME_SAMPLES * 4)
-        )
+        val audioRecord = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minBytes * 2, FRAME_SAMPLES * 4)
+            )
+        } catch (error: Exception) {
+            failService("Could not initialize Android AudioRecord: ${error.message ?: error.javaClass.simpleName}")
+            return
+        }
         if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
             audioRecord.release()
-            running.set(false)
-            stopSelf()
+            failService("Android AudioRecord initialization failed. Check microphone permission and audio focus.")
             return
         }
         recorder = audioRecord
@@ -140,10 +155,13 @@ class DeadshotAudioCaptureService : Service() {
                         break
                     }
                 }
-            } catch (_: SecurityException) {
-                // Permission can be revoked while the service is active.
-            } catch (_: IllegalStateException) {
-                // Recorder can be invalidated by the Android audio subsystem.
+            } catch (error: Exception) {
+                // Permission can be revoked or Android can invalidate the recorder mid-session.
+                if (running.get()) {
+                    AudioUiStateStore.error(
+                        "Microphone capture stopped: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                }
             } finally {
                 AudioCaptureController.markActive(false)
                 running.set(false)
