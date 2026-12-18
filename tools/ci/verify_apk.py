@@ -23,14 +23,21 @@ REQUIRED = [
 ]
 
 
-def find_desktop_sherpa_assets(names: set[str]) -> list[str]:
-    """Return non-Android sherpa runtime assets that must never ship in this APK."""
-    return sorted(
-        name for name in names
-        if name.startswith("sherpa-onnx/native/")
-        and len(PurePosixPath(name).parts) >= 4
-        and PurePosixPath(name).parts[2].lower().startswith(("osx-", "win-", "linux-"))
-    )
+def find_non_android_sherpa_assets(names: set[str]) -> list[str]:
+    """Find foreign-platform sherpa native resources at any APK path depth."""
+    platforms = ("osx-", "win-", "linux-")
+    matches = []
+    for name in names:
+        parts = PurePosixPath(name).parts
+        for index in range(len(parts) - 2):
+            if (
+                parts[index] == "sherpa-onnx"
+                and parts[index + 1] == "native"
+                and parts[index + 2].lower().startswith(platforms)
+            ):
+                matches.append(name)
+                break
+    return sorted(matches)
 
 def fail(message: str) -> None:
     print(f"::error::{message}", file=sys.stderr)
@@ -49,11 +56,11 @@ def main() -> None:
         with zipfile.ZipFile(apk) as archive:
             names = set(archive.namelist())
             missing = [name for name in REQUIRED if name not in names]
-            desktop_assets = find_desktop_sherpa_assets(names)
-            if desktop_assets:
+            non_android_assets = find_non_android_sherpa_assets(names)
+            if non_android_assets:
                 fail(
                     "Non-Android Linux/Windows/macOS sherpa native assets must not be packaged "
-                    "in the Android APK: " + ", ".join(desktop_assets[:12])
+                    "in the Android APK: " + ", ".join(non_android_assets[:12])
                 )
             if missing:
                 nearby = sorted(name for name in names
