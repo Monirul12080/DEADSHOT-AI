@@ -6,6 +6,14 @@ import android.os.Build
 
 /** Explicit owner-action entry points for the visible microphone foreground service. */
 object AudioCaptureController {
+    @Volatile
+    var isActive: Boolean = false
+        private set
+
+    internal fun markActive(active: Boolean) {
+        isActive = active
+    }
+
     fun start(context: Context) {
         val intent = Intent(context, DeadshotAudioCaptureService::class.java)
             .setAction(DeadshotAudioCaptureService.ACTION_START)
@@ -14,6 +22,7 @@ object AudioCaptureController {
     }
 
     fun stop(context: Context) {
+        isActive = false
         context.stopService(Intent(context, DeadshotAudioCaptureService::class.java))
     }
 }
