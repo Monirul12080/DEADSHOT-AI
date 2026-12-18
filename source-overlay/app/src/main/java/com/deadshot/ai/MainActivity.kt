@@ -533,6 +533,7 @@ private fun SecurityScreen(
         val audioInstallScope = rememberCoroutineScope()
         var wakeWordModelInstalled by remember { mutableStateOf(false) }
         var wakeWordModelPackInstalled by remember { mutableStateOf(false) }
+        var whisperAsrInstalled by remember { mutableStateOf(runtime.offlineAsr.isInstalled) }
         var environmentalSoundModelInstalled by remember { mutableStateOf(false) }
         var sileroVadModelInstalled by remember { mutableStateOf(false) }
         var audioInstallBusy by remember { mutableStateOf(false) }
@@ -542,6 +543,7 @@ private fun SecurityScreen(
             wakeWordModelPackInstalled = runCatching {
                 runtime.audioModelInstaller.isWakeWordModelPackInstalled()
             }.getOrDefault(false)
+            whisperAsrInstalled = runtime.offlineAsr.isInstalled
             wakeWordModelInstalled = runCatching {
                 runtime.audioModelInstaller.isWakeWordInstalled()
             }.getOrDefault(false)
@@ -578,6 +580,38 @@ private fun SecurityScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(audioInstallStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                OutlinedButton(
+                    onClick = {
+                        audioInstallBusy = true
+                        audioInstallStatus = "Downloading Whisper Tiny multilingual offline ASR (about 99 MiB). The download can resume after network interruption; every file is SHA-256 verified before installation."
+                        audioInstallScope.launch {
+                            try {
+                                runtime.offlineAsr.downloadModel()
+                                whisperAsrInstalled = runtime.offlineAsr.isInstalled
+                                audioInstallStatus = if (whisperAsrInstalled) {
+                                    "Whisper Tiny is installed. Its three model files were size- and SHA-256-verified; voice commands can now transcribe locally when the verified DEADSHOT wake phrase is active."
+                                } else {
+                                    "Whisper download finished, but the installed model marker is incomplete. Retry the installation."
+                                }
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (error: Throwable) {
+                                audioInstallStatus = "Whisper Tiny installation failed: ${error.message ?: "unknown error"}. Any verified partial download can be resumed."
+                            } finally {
+                                audioInstallBusy = false
+                            }
+                        }
+                    },
+                    enabled = !audioInstallBusy && !whisperAsrInstalled,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (whisperAsrInstalled) "WHISPER TINY INSTALLED · OFFLINE ASR READY"
+                        else if (audioInstallBusy) "INSTALLING WHISPER TINY…"
+                        else "DOWNLOAD & INSTALL WHISPER TINY (≈99 MiB)",
+                        fontSize = 9.sp
+                    )
+                }
                 Button(
                     onClick = {
                         audioInstallBusy = true
