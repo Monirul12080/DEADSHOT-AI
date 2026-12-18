@@ -48,6 +48,10 @@ class CreatorProjectHistoryStore(
         validate(project)
         val file = projectFile(project.id)
         val existing = readProject(file)
+        if (file.isFile && existing == null) {
+            // Never overwrite data that exists but cannot be authenticated/decrypted.
+            throw IOException("An existing project record could not be read safely. Its data was preserved.")
+        }
         if (existing == null && listFiles(projectsDirectory).size >= MAX_PROJECTS) {
             throw IOException("Project history is full. Archive or permanently delete older projects.")
         }
@@ -240,22 +244,30 @@ class CreatorProjectHistoryStore(
     }
 
     private fun atomicWrite(destination: File, bytes: ByteArray) {
-        ensureDirectory(destination.parentFile ?: throw IOException("Invalid project storage path."))
-        val temporary = File(destination.parentFile, destination.name + ".tmp")
-        FileOutputStream(temporary).use { output ->
-            output.write(bytes)
-            output.flush()
-            output.fd.sync()
-        }
+        val parent = destination.parentFile
+            ?: throw IOException("Invalid project storage path.")
+        ensureDirectory(parent)
+        // Each write owns a unique temporary file. Never truncate a predictable
+        // sibling such as <record>.tmp that another writer or owner may hold.
+        val temporary = File.createTempFile(".${destination.name}.", ".tmp", parent)
         try {
-            Files.move(
-                temporary.toPath(),
-                destination.toPath(),
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING
-            )
-        } catch (_: Exception) {
-            Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            FileOutputStream(temporary).use { output ->
+                output.write(bytes)
+                output.flush()
+                output.fd.sync()
+            }
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    destination.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: Exception) {
+                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
     }
 

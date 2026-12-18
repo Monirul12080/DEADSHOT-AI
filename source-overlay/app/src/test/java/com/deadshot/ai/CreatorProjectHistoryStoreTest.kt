@@ -163,6 +163,49 @@ class CreatorProjectHistoryStoreTest {
         }
     }
 
+
+    @Test
+    fun atomicSavePreservesAnUnrelatedPredictableTempFile() {
+        val root = Files.createTempDirectory("deadshot-history-temp-collision").toFile()
+        val projects = File(root, "projects").apply { mkdirs() }
+        val ownerTemp = File(projects, "creator-project01.json.tmp").apply {
+            writeText("owner-owned temporary data", Charsets.UTF_8)
+        }
+        try {
+            val key = SecretKeySpec(ByteArray(32) { (it + 3).toByte() }, "AES")
+            val store = CreatorProjectHistoryStore(root, AesGcmCreatorProjectDataProtector { key })
+            store.save(project())
+            assertEquals("owner-owned temporary data", ownerTemp.readText(Charsets.UTF_8))
+            assertEquals("First script draft", store.get("creator-project01")?.content)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun unreadableExistingProjectIsNotOverwrittenByAnotherEncryptionKey() {
+        val root = Files.createTempDirectory("deadshot-history-preserve-unreadable").toFile()
+        val originalKey = SecretKeySpec(ByteArray(32) { (it + 4).toByte() }, "AES")
+        val wrongKey = SecretKeySpec(ByteArray(32) { (it + 5).toByte() }, "AES")
+        try {
+            CreatorProjectHistoryStore(root, AesGcmCreatorProjectDataProtector { originalKey }).save(project())
+            val projectFile = File(root, "projects/creator-project01.json")
+            val before = projectFile.readBytes()
+
+            val wrongKeyStore = CreatorProjectHistoryStore(root, AesGcmCreatorProjectDataProtector { wrongKey })
+            try {
+                wrongKeyStore.save(project(content = "replacement data"))
+                throw AssertionError("An unreadable existing project must not be overwritten.")
+            } catch (_: java.io.IOException) {
+                // Expected: fail closed and preserve the original encrypted bytes.
+            }
+
+            assertTrue(before.contentEquals(projectFile.readBytes()))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun traversalLikeProjectIdsAreRejected() = withStore { store ->
         store.get("../unsafe")
