@@ -37,19 +37,15 @@ android {
         noCompress += listOf("gguf", "gzasset")
         // Sherpa's AAR also publishes desktop ONNX runtime binaries as assets.
         // Keep Android arm64 JNI libraries under lib/arm64-v8a; exclude only desktop asset copies.
-        ignoreAssetsPatterns += listOf(
-            "sherpa-onnx/native/osx-x64/*",
-            "sherpa-onnx/native/osx-aarch64/*",
-            "sherpa-onnx/native/win-x64/*",
-            "sherpa-onnx/native/win-arm64/*"
-        )
+        // AAPT ignore patterns are filename globs; match desktop binary extensions
+        // rather than directory paths so they work for transitive AAR assets too.
+        ignoreAssetsPatterns += listOf("*.dylib", "*.dll")
     }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
-// Sherpa-ONNX publishes Android JNI libraries plus desktop runtime copies as
-// AAR assets. androidResources.ignoreAssetsPatterns alone does not remove AAR
-// assets from the merged asset tree on every AGP version, so prune the four
-// non-Android folders after mergeDebugAssets and before compressDebugAssets.
+// Sherpa-ONNX publishes desktop dylib/DLL copies as AAR assets. Keep the
+// Android arm64 JNI libraries, but remove these non-Android runtime files before
+// the asset compression task consumes the merged asset tree.
 val pruneDesktopSherpaAssets by tasks.registering {
     dependsOn(tasks.named("mergeDebugAssets"))
     doLast {
@@ -57,22 +53,25 @@ val pruneDesktopSherpaAssets by tasks.registering {
         if (!buildRoot.isDirectory) {
             throw GradleException("Android build directory was not produced: $buildRoot")
         }
+
         val desktopFiles = fileTree(buildRoot).matching {
-            include("**/sherpa-onnx/native/osx-x64/**")
-            include("**/sherpa-onnx/native/osx-aarch64/**")
-            include("**/sherpa-onnx/native/win-x64/**")
-            include("**/sherpa-onnx/native/win-arm64/**")
-        }.files
-        var removed = 0
+            include("**/*.dylib")
+            include("**/*.dll")
+        }.files.filter { file ->
+            val normalized = file.invariantSeparatorsPath
+            normalized.contains("/sherpa-onnx/native/") &&
+                (normalized.endsWith(".dylib", ignoreCase = true) ||
+                    normalized.endsWith(".dll", ignoreCase = true))
+        }.distinct()
+
         desktopFiles.forEach { file ->
-            if (file.isFile) {
-                if (!file.delete()) {
-                    throw GradleException("Could not remove non-Android Sherpa asset: $file")
-                }
-                removed++
+            if (!file.delete()) {
+                throw GradleException("Could not remove desktop-only Sherpa asset: $file")
             }
         }
-        logger.lifecycle("DEADSHOT APK optimisation: removed $removed desktop-only Sherpa asset files from Android build intermediates.")
+        logger.lifecycle(
+            "DEADSHOT APK optimisation: removed ${desktopFiles.size} desktop-only Sherpa asset files."
+        )
     }
 }
 
