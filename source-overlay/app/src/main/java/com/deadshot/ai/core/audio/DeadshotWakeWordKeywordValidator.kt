@@ -1,13 +1,24 @@
 package com.deadshot.ai.core.audio
 
 /**
- * Structural guard for the English sherpa-onnx BPE keyword file.
+ * Structural and provenance guard for the English sherpa-onnx BPE keyword file.
  *
  * For BPE modeling units Sherpa expects only space-separated BPE pieces.
- * The original "DEADSHOT" phrase and the generated pieces are bound together
- * by the CI provenance manifest, which is verified by the installer.
+ * The original phrase is bound to the generated pieces by the CI provenance
+ * manifest; BPE keyword files do not use the @ORIGINAL suffix.
  */
 object DeadshotWakeWordKeywordValidator {
+    fun isExpectedDeadshotBpeKeywordFile(
+        keywordText: String,
+        tokenText: String,
+        manifestPhrase: String,
+        manifestPieces: List<String>,
+    ): Boolean {
+        if (manifestPhrase != "DEADSHOT" || manifestPieces.isEmpty()) return false
+        val expectedText = manifestPieces.joinToString(" ", postfix = "\n")
+        return keywordText == expectedText && isValidBpeKeywordFile(keywordText, tokenText)
+    }
+
     fun isValidBpeKeywordFile(keywordText: String, tokenText: String): Boolean {
         val vocabulary = tokenText.lineSequence()
             .map { it.trim() }
@@ -20,13 +31,10 @@ object DeadshotWakeWordKeywordValidator {
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
             .toList()
-
-        // Only the one generated DEADSHOT phrase is allowed in this pack.
         if (keywordLines.size != 1) return false
+
         val pieces = keywordLines.single().split(Regex("\\s+"))
         if (pieces.isEmpty() || !pieces.first().startsWith("▁")) return false
-        // BPE keyword files must not contain the @ORIGINAL suffix used by
-        // other modeling units (for example phone+ppinyin).
         if (pieces.any { it.startsWith("@") || it.startsWith(":") || it.startsWith("#") }) return false
         return pieces.all { it in vocabulary }
     }
