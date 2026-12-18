@@ -414,9 +414,9 @@ private fun SecurityScreen(
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
     val providerStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + GEMINI ONLINE READY"
-        health.optionalOnlineModelReady -> "GEMINI ONLINE READY"
-        health.localModelReady -> "QWEN LOCAL READY · GEMINI NOT CONNECTED"
+        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + QWEN CLOUD ONLINE READY"
+        health.optionalOnlineModelReady -> "QWEN CLOUD ONLINE READY"
+        health.localModelReady -> "QWEN LOCAL READY · QWEN CLOUD NOT CONNECTED"
         else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
     }
     val localModel = runtime.localModel
@@ -446,7 +446,7 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
-            "Manage optional Gemini credentials and data-routing preferences.",
+            "Manage optional Qwen Cloud credentials and data-routing preferences.",
             onProviderSettings
         )
         SecurityStatusCard(
@@ -533,7 +533,7 @@ private fun SecurityScreen(
 
         SecurityNote(
             "OWNER-TRIGGERED PHONE COMMANDS",
-            "In Chat, use exact commands: “Deadshot go back”, “Deadshot go home”, “Deadshot open recent apps”, “Deadshot open notifications”, “Deadshot open quick settings”, or “Deadshot inspect screen”. Bangla equivalents are supported. The chat inspect command reads accessible foreground text only—not a screenshot or OCR—and skips password fields. Separate screenshot vision requires Android's one-shot capture consent and a second explicit analysis action: local Qwen stays on-device; Gemini requires the personal-data opt-in."
+            "In Chat, use exact commands: “Deadshot go back”, “Deadshot go home”, “Deadshot open recent apps”, “Deadshot open notifications”, “Deadshot open quick settings”, or “Deadshot inspect screen”. Bangla equivalents are supported. The chat inspect command reads accessible foreground text only—not a screenshot or OCR—and skips password fields. Separate screenshot vision requires Android's one-shot capture consent and a second explicit analysis action: local Qwen stays on-device; Qwen Cloud requires a separate explicit cloud action and personal-data opt-in."
         )
         SecurityNote(
             "OWNER APPROVAL",
