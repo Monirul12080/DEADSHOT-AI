@@ -41,6 +41,7 @@ import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.device.OneShotScreenCaptureService
 import com.deadshot.ai.core.device.OneShotScreenCaptureSession
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** Owner-consented one-frame preview; cloud transfer always requires a second explicit tap. */
@@ -127,7 +128,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
             "Sending only this approved image to Qwen Cloud. Personal-data transfer is separately enabled."
         }
         scope.launch {
-            val result = runCatching {
+            val result = try {
                 runtime.brain.generate(
                     ModelRequest(
                         prompt = "Analyze this owner-approved Android screen capture. Describe only what is visible and explain likely next steps. Do not reproduce passwords, one-time codes, payment details, private identifiers or other secrets; warn if sensitive content is visible. Clearly state uncertainty.",
@@ -135,12 +136,18 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                         image = ModelImage("image/jpeg", bytes),
                         providerMode = mode
                     )
-                ).getOrThrow()
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            } finally {
+                // Wipe both the request copy and the preview buffer even when the UI scope is cancelled.
+                bytes.fill(0)
+                capturedBytes?.fill(0)
+                capturedBytes = null
+                analysisBusy = false
             }
-            bytes.fill(0)
-            capturedBytes?.fill(0)
-            capturedBytes = null
-            analysisBusy = false
             status = result.fold(
                 onSuccess = { "$providerLabel SCREEN ANALYSIS\n" + it.text },
                 onFailure = { "$providerLabel SCREEN ANALYSIS FAILED\n" + (it.message ?: "No permitted image-capable provider.") }
