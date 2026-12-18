@@ -18,7 +18,7 @@ class AudioIntelligenceCoordinator(
     @Volatile private var environmentMonitoring = false
 
     fun onWakeWordDetected(phrase: String) {
-        if (closed.get()) return
+        if (closed.get() || awaitingCommand) return
         awaitingCommand = true
         onWakeWord(phrase)
     }
@@ -35,9 +35,13 @@ class AudioIntelligenceCoordinator(
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
         if (closed.get()) return
-        // Wake-word processing stays resident; command VAD is gated until the wake phrase.
-        wakeWordProcessor.onAudioFrame(samples, sampleRate)
-        if (awaitingCommand) commandVadProcessor.onAudioFrame(samples, sampleRate)
+        // Avoid running KWS over the owner's command (and over DEADSHOT's own voice).
+        // This also prevents repeated wake triggers and saves CPU during transcription.
+        if (!awaitingCommand) {
+            wakeWordProcessor.onAudioFrame(samples, sampleRate)
+        } else {
+            commandVadProcessor.onAudioFrame(samples, sampleRate)
+        }
         if (environmentMonitoring) environmentProcessor?.onAudioFrame(samples, sampleRate)
     }
 
