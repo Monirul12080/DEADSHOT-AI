@@ -26,6 +26,54 @@ object CreatorWorkflowPlanFactory {
         return WorkflowPlan(workflowId, title, steps)
     }
 
+
+    /**
+     * Returns specialist roles required for the selected Creator Studio format
+     * that are absent from a model-proposed plan. The host uses this to replace
+     * incomplete plans with a deterministic pipeline before execution.
+     */
+    fun missingRequiredSkillIds(format: String, plan: WorkflowPlan): List<String> {
+        val required = when {
+            format.equals("YouTube Documentary", ignoreCase = true) -> listOf(
+                "research_verification",
+                "documentary_story_architect",
+                "documentary_scriptwriter",
+                "cinematic_storyboard_director",
+                "motion_graphics_typography",
+                "voice_director",
+                "sound_designer",
+                "professional_video_editor",
+                "copyright_licensing_auditor",
+                "thumbnail_metadata_strategist",
+                "youtube_channel_analyst",
+                "documentary_quality_controller",
+                "project_memory_archivist"
+            )
+            format.equals("YouTube Shorts", ignoreCase = true) -> listOf(
+                "research_verification",
+                "documentary_scriptwriter",
+                "cinematic_storyboard_director",
+                "voice_director",
+                "motion_graphics_typography",
+                "sound_designer",
+                "professional_video_editor",
+                "copyright_licensing_auditor",
+                "thumbnail_metadata_strategist",
+                "documentary_quality_controller",
+                "project_memory_archivist"
+            )
+            else -> listOf(
+                "research_verification",
+                "documentary_story_architect",
+                "documentary_scriptwriter",
+                "documentary_quality_controller",
+                "project_memory_archivist"
+            )
+        }
+        val present = plan.steps.map { it.skillId }.toSet()
+        return required.filterNot(present::contains)
+    }
+
     private fun step(
         id: String,
         skill: String,

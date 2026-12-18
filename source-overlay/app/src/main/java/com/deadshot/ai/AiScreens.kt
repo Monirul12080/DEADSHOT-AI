@@ -342,25 +342,34 @@ fun AssistantChatScreen(
                                     brain.workflowOrchestrator.knownSkillIds()
                                 )
                                 val isCreatorStudioRun = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW")
-                                val fallbackPlan = if (
-                                    isCreatorStudioRun &&
-                                    parsedWorkflow.plan == null
-                                ) {
-                                    val format = prompt.lineSequence()
-                                        .firstOrNull { it.startsWith("Content format:") }
-                                        ?.substringAfter(":")?.trim().orEmpty()
-                                    val topic = prompt.lineSequence()
-                                        .firstOrNull { it.startsWith("Owner-selected topic:") }
-                                        ?.substringAfter(":")?.trim().orEmpty()
+                                val creatorFormat = prompt.lineSequence()
+                                    .firstOrNull { it.startsWith("Content format:") }
+                                    ?.substringAfter(":")?.trim().orEmpty()
+                                    .ifBlank { "YouTube Documentary" }
+                                val creatorTopic = prompt.lineSequence()
+                                    .firstOrNull { it.startsWith("Owner-selected topic:") }
+                                    ?.substringAfter(":")?.trim().orEmpty()
+                                val missingRequiredSkills = parsedWorkflow.plan?.let { plan ->
+                                    CreatorWorkflowPlanFactory.missingRequiredSkillIds(creatorFormat, plan)
+                                }.orEmpty()
+                                val fallbackReason = when {
+                                    !isCreatorStudioRun -> null
+                                    parsedWorkflow.plan == null ->
+                                        parsedWorkflow.warning ?: "The model did not provide a usable workflow plan."
+                                    missingRequiredSkills.isNotEmpty() ->
+                                        "The model plan omitted required specialists: ${missingRequiredSkills.joinToString()}."
+                                    else -> null
+                                }
+                                val fallbackPlan = if (fallbackReason != null) {
                                     runCatching {
                                         CreatorWorkflowPlanFactory.create(
                                             workflowId = "creator-" + UUID.randomUUID().toString().take(12),
-                                            format = format,
-                                            topic = topic
+                                            format = creatorFormat,
+                                            topic = creatorTopic
                                         )
                                     }.getOrNull()
                                 } else null
-                                val effectiveWorkflowPlan = parsedWorkflow.plan ?: fallbackPlan
+                                val effectiveWorkflowPlan = fallbackPlan ?: parsedWorkflow.plan
                                 val parsedOutput = SkillInvocationParser.parse(
                                     parsedWorkflow.visibleText,
                                     brain.skillRegistry
@@ -371,12 +380,12 @@ fun AssistantChatScreen(
                                 }
                                 lines += ChatLine(nextId++, false, assistantTextForMemory)
                                 parsedWorkflow.warning?.let { warning ->
-                                    lines += ChatLine(nextId++, false, "WORKFLOW PLAN REJECTED: $warning")
+                                    lines += ChatLine(nextId++, false, "WORKFLOW PLAN WARNING: $warning")
                                     assistantTextForMemory += "\nWorkflow plan rejected: $warning"
                                 }
                                 effectiveWorkflowPlan?.let { plan ->
                                     if (fallbackPlan != null) {
-                                        lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · using the built-in safe sequence because the model omitted its plan.")
+                                        lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · using the built-in safe sequence. ${fallbackReason ?: "The model plan was incomplete or invalid."}")
                                     }
                                     lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · ${plan.title} · ${plan.steps.size} steps")
                                     val workflowResult = brain.workflowOrchestrator.execute(plan, sensitivity = sensitivity) { step ->
