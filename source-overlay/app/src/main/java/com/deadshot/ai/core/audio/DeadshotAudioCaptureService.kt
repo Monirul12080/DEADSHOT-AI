@@ -123,6 +123,7 @@ class DeadshotAudioCaptureService : Service() {
             val pcm = ShortArray(FRAME_SAMPLES)
             try {
                 audioRecord.startRecording()
+                AudioCaptureController.markActive(true)
                 while (running.get() && !Thread.currentThread().isInterrupted) {
                     val count = audioRecord.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
                     if (count > 0) {
@@ -137,6 +138,7 @@ class DeadshotAudioCaptureService : Service() {
             } catch (_: IllegalStateException) {
                 // Recorder can be invalidated by the Android audio subsystem.
             } finally {
+                AudioCaptureController.markActive(false)
                 running.set(false)
                 runCatching { audioRecord.stop() }
                 audioRecord.release()
@@ -148,6 +150,7 @@ class DeadshotAudioCaptureService : Service() {
     }
 
     @Synchronized private fun stopCapture() {
+        AudioCaptureController.markActive(false)
         running.set(false)
         captureThread?.interrupt()
         captureThread = null
