@@ -27,6 +27,7 @@ class AudioModelPackCatalogTest {
         assertEquals(64, model?.sha256?.length)
         // The label digest has not been pinned yet; installer must keep this pack unverified.
         assertEquals(null, labels?.sha256)
+        assertEquals(40, labels?.gitBlobSha1?.length)
         assertTrue(AudioModelPackCatalog.monitoredSoundLabels.contains("Knock"))
         assertTrue(AudioModelPackCatalog.monitoredSoundLabels.contains("Vehicle horn, car horn, honking"))
     }
