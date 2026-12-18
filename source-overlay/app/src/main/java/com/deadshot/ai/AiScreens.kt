@@ -85,6 +85,7 @@ import com.deadshot.ai.core.device.DeadshotAccessibilityService
 
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.AudioUiStateStore
+import com.deadshot.ai.core.audio.AudioUiEvent
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
 import com.deadshot.ai.core.audio.BundledTtsAssets
