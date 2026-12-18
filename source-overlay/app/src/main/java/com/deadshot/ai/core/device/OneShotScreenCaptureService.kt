@@ -158,7 +158,7 @@ class OneShotScreenCaptureService : Service() {
         // actually want inspected. Only the first frame is consumed.
         worker.postDelayed({
             if (!resultDelivered.get()) {
-                virtualDisplay = activeProjection.createVirtualDisplay(
+                val createdDisplay = activeProjection.createVirtualDisplay(
                     "DEADSHOT-OneShotScreen",
                     width,
                     height,
@@ -167,7 +167,12 @@ class OneShotScreenCaptureService : Service() {
                     reader.surface,
                     null,
                     worker
-                ) ?: finish(Result.failure(IOException("Android could not create the one-shot screen surface.")))
+                )
+                if (createdDisplay == null) {
+                    finish(Result.failure(IOException("Android could not create the one-shot screen surface.")))
+                } else {
+                    virtualDisplay = createdDisplay
+                }
             }
         }, CAPTURE_DELAY_MS)
     }
