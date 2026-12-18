@@ -2,6 +2,10 @@ package com.deadshot.ai.core.audio
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,7 +76,10 @@ class BundledTtsAssets(context: Context) {
      * exact length and SHA-256. The caller decides whether it has a compatible
      * native inference adapter for the selected file.
      */
-    suspend fun materializeVerified(relativeAssetPath: String): File = withContext(Dispatchers.IO) {
+    private val installMutex = Mutex()
+
+    suspend fun materializeVerified(relativeAssetPath: String): File = installMutex.withLock {
+        withContext(Dispatchers.IO) {
         requireSafeRelativePath(relativeAssetPath)
         val manifest = readManifest()
             ?: throw IOException("Bundled TTS manifest is missing from this APK.")
@@ -98,42 +105,45 @@ class BundledTtsAssets(context: Context) {
         if (!parent.exists() && !parent.mkdirs()) {
             throw IOException("Could not create TTS asset directory.")
         }
-        val temporary = File(parent, destination.name + ".part")
-        temporary.delete()
-
-        appContext.assets.open("$assetRoot/$relativeAssetPath").buffered().use { input ->
-            temporary.outputStream().buffered().use { output ->
-                val buffer = ByteArray(COPY_BUFFER_BYTES)
-                var copied = 0L
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    copied += read
-                    if (copied > expectedSize) {
-                        throw IOException("TTS asset exceeded its manifested size.")
+        // A unique sibling prevents collisions with stale files or other
+        // callers. The mutex serializes destination replacement for this store.
+        val temporary = File.createTempFile(".${destination.name}.", ".part", parent)
+        try {
+            appContext.assets.open("$assetRoot/$relativeAssetPath").buffered().use { input ->
+                temporary.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    var copied = 0L
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        copied += read
+                        if (copied > expectedSize) {
+                            throw IOException("TTS asset exceeded its manifested size.")
+                        }
+                        output.write(buffer, 0, read)
                     }
-                    output.write(buffer, 0, read)
-                }
-                output.flush()
-                if (copied != expectedSize) {
-                    throw IOException("TTS asset size did not match the APK manifest.")
+                    output.flush()
+                    if (copied != expectedSize) {
+                        throw IOException("TTS asset size did not match the APK manifest.")
+                    }
                 }
             }
-        }
 
-        if (!sha256(temporary).equals(expectedSha, ignoreCase = true)) {
-            temporary.delete()
-            throw IOException("TTS asset SHA-256 did not match the APK manifest.")
+            if (!sha256(temporary).equals(expectedSha, ignoreCase = true)) {
+                throw IOException("TTS asset SHA-256 did not match the APK manifest.")
+            }
+            if (destination.exists() && !destination.delete()) {
+                throw IOException("Could not replace the previous TTS asset.")
+            }
+            if (!temporary.renameTo(destination)) {
+                throw IOException("Could not atomically install the verified TTS asset.")
+            }
+            destination
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
-        if (destination.exists() && !destination.delete()) {
-            temporary.delete()
-            throw IOException("Could not replace the previous TTS asset.")
         }
-        if (!temporary.renameTo(destination)) {
-            temporary.delete()
-            throw IOException("Could not atomically install the verified TTS asset.")
-        }
-        destination
     }
 
     private fun findRecord(records: JSONArray, path: String): JSONObject? {
