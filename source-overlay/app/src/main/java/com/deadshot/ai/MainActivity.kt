@@ -528,6 +528,71 @@ private fun SecurityScreen(
             }
         }
 
+        val audioInstallScope = rememberCoroutineScope()
+        var wakeWordModelInstalled by remember { mutableStateOf(false) }
+        var audioInstallBusy by remember { mutableStateOf(false) }
+        var audioInstallStatus by remember { mutableStateOf("Audio model packs are stored privately and downloaded only when you request them.") }
+        LaunchedEffect(runtime.audioModelInstaller) {
+            wakeWordModelInstalled = runCatching {
+                runtime.audioModelInstaller.isWakeWordInstalled()
+            }.getOrDefault(false)
+            if (wakeWordModelInstalled) {
+                audioInstallStatus = "English Deadshot Wake Word model is installed and hash-verified. Runtime activation is still being integrated."
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (wakeWordModelInstalled) Color(0xFF397B59) else Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("LOCAL AUDIO MODEL PACKS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (wakeWordModelInstalled) "WAKE WORD MODEL VERIFIED · NOT YET ACTIVE" else "WAKE WORD MODEL NOT INSTALLED",
+                    color = if (wakeWordModelInstalled) Color(0xFF75D49B) else Muted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(audioInstallStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
+                Button(
+                    onClick = {
+                        audioInstallBusy = true
+                        audioInstallStatus = "Downloading and verifying the English Wake Word model…"
+                        audioInstallScope.launch {
+                            try {
+                                runtime.audioModelInstaller.installWakeWordPack()
+                                wakeWordModelInstalled = runtime.audioModelInstaller.isWakeWordInstalled()
+                                audioInstallStatus = if (wakeWordModelInstalled) {
+                                    "Wake Word model installed and verified. The microphone service is not yet wired to activate it."
+                                } else {
+                                    "Installation finished without a valid verification marker. The model remains disabled."
+                                }
+                            } catch (error: Throwable) {
+                                audioInstallStatus = "Wake Word installation failed: ${error.message ?: "unknown error"}. A partial download may be resumed on retry."
+                            } finally {
+                                audioInstallBusy = false
+                            }
+                        }
+                    },
+                    enabled = !audioInstallBusy && !wakeWordModelInstalled,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                ) {
+                    Text(if (audioInstallBusy) "INSTALLING…" else if (wakeWordModelInstalled) "WAKE WORD MODEL INSTALLED" else "DOWNLOAD & INSTALL WAKE WORD")
+                }
+                OutlinedButton(
+                    onClick = {
+                        audioInstallStatus = "Environmental Sound pack is intentionally blocked until the exact label CSV SHA-256 is pinned. No unverified labels will be activated."
+                    },
+                    enabled = !audioInstallBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("CHECK ENVIRONMENT SOUND PACK", fontSize = 9.sp) }
+            }
+        }
+
         var audioCaptureEnabled by remember { mutableStateOf(false) }
         var audioCaptureStatus by remember { mutableStateOf("Microphone is off. No audio is being captured.") }
         val audioPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
