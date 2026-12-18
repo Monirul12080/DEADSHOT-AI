@@ -58,7 +58,7 @@ android {
 
     androidResources {
         // GGUF model weights are already quantized; avoid wasting CPU and build time recompressing them.
-        noCompress += listOf("gguf")
+        noCompress += listOf("gguf", "gz")
     }
 
     packaging {
