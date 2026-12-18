@@ -455,6 +455,8 @@ private fun SecurityScreen(
             onOfflineSettings
         )
 
+        OneShotScreenVisionCard(runtime = runtime, onProviderSettings = onProviderSettings)
+
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
