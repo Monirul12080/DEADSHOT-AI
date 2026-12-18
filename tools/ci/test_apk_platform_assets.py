@@ -20,7 +20,7 @@ class NonAndroidSherpaAssetTests(unittest.TestCase):
             "sherpa-onnx/native/linux-aarch64/libonnxruntime.so",
             "sherpa-onnx/native/linux-x64/libsherpa-onnx-jni.so",
         }
-        self.assertEqual(sorted(names), VERIFY.find_desktop_sherpa_assets(names))
+        self.assertEqual(sorted(names), VERIFY.find_non_android_sherpa_assets(names))
 
     def test_preserves_android_arm64_libraries_and_other_assets(self):
         names = {
@@ -29,7 +29,7 @@ class NonAndroidSherpaAssetTests(unittest.TestCase):
             "assets/licenses/SHERPA-ONNX-APACHE-2.0-LICENSE.txt",
             "assets/tts/mithi-tiny/onnx/decoder.onnx.gzasset",
         }
-        self.assertEqual([], VERIFY.find_desktop_sherpa_assets(names))
+        self.assertEqual([], VERIFY.find_non_android_sherpa_assets(names))
 
     def test_detects_new_non_android_folder_variants(self):
         names = {
@@ -37,7 +37,15 @@ class NonAndroidSherpaAssetTests(unittest.TestCase):
             "sherpa-onnx/native/win-x86/foobar.dll",
             "sherpa-onnx/native/linux-riscv64/libfoo.so",
         }
-        self.assertEqual(3, len(VERIFY.find_desktop_sherpa_assets(names)))
+        self.assertEqual(3, len(VERIFY.find_non_android_sherpa_assets(names)))
+
+    def test_detects_foreign_platform_resources_when_nested_under_assets(self):
+        names = {
+            "assets/sherpa-onnx/native/osx-aarch64/libfoo.dylib",
+            "assets/sherpa-onnx/native/win-x64/foobar.dll",
+            "assets/sherpa-onnx/native/linux-x64/libfoo.so",
+        }
+        self.assertEqual(3, len(VERIFY.find_non_android_sherpa_assets(names)))
 
     def test_gradle_excludes_only_non_android_sherpa_resource_folders(self):
         config = (ROOT / "source-overlay/app/build.gradle.kts").read_text(encoding="utf-8")
