@@ -264,7 +264,159 @@ class LocalLlamaRuntime private constructor(context: Context) {
         }
     }
 
+    /** Download the pinned LFM3-Omni model and matching projector on demand. */
+    suspend fun downloadLfm3Omni(): Pair<File, File> = withContext(Dispatchers.IO) {
+        val model = downloadPinnedGguf(
+            LFM3_MODEL_FILE_NAME, LFM3_MODEL_URL, LFM3_MODEL_BYTES, LFM3_MODEL_SHA256, "LFM3-Omni model"
+        )
+        val projector = downloadPinnedGguf(
+            LFM3_PROJECTOR_FILE_NAME, LFM3_PROJECTOR_URL, LFM3_PROJECTOR_BYTES,
+            LFM3_PROJECTOR_SHA256, "LFM3-Omni multimodal projector"
+        )
+        Pair(model, projector)
+    }
+
+    private suspend fun downloadPinnedGguf(
+        fileName: String,
+        url: String,
+        expectedBytes: Long,
+        expectedSha256: String,
+        label: String
+    ): File = withContext(Dispatchers.IO) {
+        val destination = File(modelDirectory, fileName)
+        if (destination.isFile && destination.length() == expectedBytes &&
+            sha256(destination).equals(expectedSha256, ignoreCase = true)
+        ) return@withContext destination
+
+        val partial = File(modelDirectory, "$fileName.part")
+        if (partial.isFile && partial.length() > expectedBytes) partial.delete()
+        if (partial.isFile && partial.length() == expectedBytes) {
+            val valid = runCatching {
+                validateGgufHeader(partial)
+                sha256(partial).equals(expectedSha256, ignoreCase = true)
+            }.getOrDefault(false)
+            if (valid) {
+                if (destination.exists() && !destination.delete()) throw IOException("Could not replace previous " + label + ".")
+                if (!partial.renameTo(destination)) throw IOException("Could not install completed " + label + ".")
+                return@withContext destination
+            }
+            partial.delete()
+        }
+
+        val offset = partial.length()
+        require(StatFs(modelDirectory.absolutePath).availableBytes >=
+            (expectedBytes - offset).coerceAtLeast(0L) + MINIMUM_FREE_SPACE_BYTES
+        ) { "Not enough free storage for " + label + ". Keep at least 1 GiB free after both LFM3 files are installed." }
+
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 20_000
+                readTimeout = 60_000
+                requestMethod = "GET"
+                setRequestProperty("Accept-Encoding", "identity")
+                setRequestProperty("User-Agent", "DEADSHOT-AI-Android/1.0")
+                if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
+            }
+            val code = connection.responseCode
+            if (code == 416) {
+                partial.delete()
+                throw IOException("The saved " + label + " partial was rejected. Retry the download.")
+            }
+            require(code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL) {
+                label + " server returned HTTP " + code + "."
+            }
+            val append = offset > 0L && code == HttpURLConnection.HTTP_PARTIAL
+            if (offset > 0L && !append) partial.delete()
+            val actualOffset = if (append) offset else 0L
+            if (append) {
+                val range = connection.getHeaderField("Content-Range").orEmpty()
+                val rangeStart = Regex("""bytes\s+(\d+)-\d+/\d+""", RegexOption.IGNORE_CASE)
+                    .find(range)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                require(rangeStart == actualOffset) { label + " server did not resume at the expected byte offset." }
+            }
+
+            val contentRange = connection.getHeaderField("Content-Range").orEmpty()
+            val rangeTotal = Regex("""bytes\s+\d+-\d+/(\d+)""", RegexOption.IGNORE_CASE)
+                .find(contentRange)?.groupValues?.getOrNull(1)?.toLongOrNull()
+            val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
+            val reportedTotal = rangeTotal ?: if (contentLength > 0L) actualOffset + contentLength else -1L
+            if (reportedTotal > 0L) require(reportedTotal == expectedBytes) {
+                label + " server reported " + reportedTotal + " bytes; expected " + expectedBytes + "."
+            }
+
+            connection.inputStream.buffered().use { input ->
+                FileOutputStream(partial, append).buffered(256 * 1024).use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    var total = actualOffset
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        require(total <= expectedBytes) { label + " download exceeded its pinned size." }
+                        output.write(buffer, 0, read)
+                    }
+                    output.flush()
+                }
+            }
+
+            require(partial.length() == expectedBytes) {
+                label + " download incomplete (" + partial.length() + " of " + expectedBytes + " bytes). Retry to resume it."
+            }
+            validateGgufHeader(partial)
+            if (!sha256(partial).equals(expectedSha256, ignoreCase = true)) {
+                partial.delete()
+                throw IOException(label + " failed SHA-256 verification. The rejected download was deleted.")
+            }
+            if (destination.exists() && !destination.delete()) throw IOException("Could not replace previous " + label + ".")
+            if (!partial.renameTo(destination)) throw IOException("Could not move verified " + label + " into app-private storage.")
+            destination
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    suspend fun selectQwen35() = withContext(Dispatchers.IO) {
+        val model = File(modelDirectory, QWEN_FILE_NAME)
+        require(model.isFile && model.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
+            "Download Qwen3.5-2B before selecting it."
+        }
+        validateGgufHeader(model)
+        if (!sha256(model).equals(QWEN_SHA256, ignoreCase = true)) throw IOException("Qwen3.5-2B SHA-256 verification failed.")
+        saveQwenSelection(model)
+    }
+
+    suspend fun selectLfm3Omni() = withContext(Dispatchers.IO) {
+        val model = File(modelDirectory, LFM3_MODEL_FILE_NAME)
+        val projector = File(modelDirectory, LFM3_PROJECTOR_FILE_NAME)
+        require(model.isFile && model.length() == LFM3_MODEL_BYTES &&
+            projector.isFile && projector.length() == LFM3_PROJECTOR_BYTES
+        ) { "Download both LFM3-Omni model files before selecting the specialist." }
+        validateGgufHeader(model)
+        validateGgufHeader(projector)
+        require(sha256(model).equals(LFM3_MODEL_SHA256, ignoreCase = true) &&
+            sha256(projector).equals(LFM3_PROJECTOR_SHA256, ignoreCase = true)
+        ) { "The LFM3-Omni model or projector failed SHA-256 verification." }
+        saveLfm3Selection(model, projector)
+    }
+
+    private fun saveLfm3Selection(model: File, projector: File) {
+        if (engine.state.value.isModelLoaded) engine.cleanUp()
+        val saved = preferences.edit()
+            .putString(KEY_MODEL_PATH, model.name)
+            .putString(KEY_MODEL_ID, MODEL_ID_LFM3)
+            .putString(KEY_PROJECTOR_PATH, projector.name)
+            .putString(KEY_MODEL_DISPLAY_NAME, "LFM3-Omni-2B Q4_K_M · Multimodal Specialist")
+            .commit()
+        if (!saved) throw IOException("Verified LFM3 files could not be selected.")
+    }
+
     private fun saveQwenSelection(file: File) {
+        if (engine.state.value.isModelLoaded) engine.cleanUp()
         val saved = preferences.edit()
             .putString(KEY_MODEL_PATH, file.name)
             .putString(KEY_MODEL_ID, MODEL_ID_QWEN35)
@@ -293,10 +445,17 @@ class LocalLlamaRuntime private constructor(context: Context) {
     }
 
     val isQwen35Installed: Boolean
-        get() = selectedModel != null && selectedModelId == MODEL_ID_QWEN35
+        get() = File(modelDirectory, QWEN_FILE_NAME).let {
+            it.isFile && it.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES
+        }
 
     val isLfm3OmniInstalled: Boolean
-        get() = selectedModel != null && selectedModelId == MODEL_ID_LFM3 && selectedProjector != null
+        get() = File(modelDirectory, LFM3_MODEL_FILE_NAME).let { model ->
+            File(modelDirectory, LFM3_PROJECTOR_FILE_NAME).let { projector ->
+                model.isFile && model.length() == LFM3_MODEL_BYTES &&
+                    projector.isFile && projector.length() == LFM3_PROJECTOR_BYTES
+            }
+        }
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -313,14 +472,30 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     suspend fun loadSelectedModel() = withContext(Dispatchers.IO) {
         val model = selectedModel ?: throw IllegalStateException("Choose a GGUF file before loading a local model.")
-        if (selectedModelId == MODEL_ID_QWEN35) {
-            require(model.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
-                "The installed Qwen model has an unexpected file size. Download it again from Security."
+        when (selectedModelId) {
+            MODEL_ID_QWEN35 -> {
+                require(model.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
+                    "The installed Qwen model has an unexpected file size. Download it again from Security."
+                }
+                validateGgufHeader(model)
+                if (!sha256(model).equals(QWEN_SHA256, ignoreCase = true)) {
+                    throw IOException("The installed Qwen model failed SHA-256 verification. Download it again from Security.")
+                }
             }
-            validateGgufHeader(model)
-            if (!sha256(model).equals(QWEN_SHA256, ignoreCase = true)) {
-                throw IOException("The installed Qwen model failed SHA-256 verification. Download it again from Security.")
+            MODEL_ID_LFM3 -> {
+                require(model.length() == LFM3_MODEL_BYTES) { "The installed LFM3-Omni model has an unexpected file size." }
+                validateGgufHeader(model)
+                if (!sha256(model).equals(LFM3_MODEL_SHA256, ignoreCase = true)) {
+                    throw IOException("LFM3-Omni model SHA-256 verification failed.")
+                }
+                val projector = selectedProjector ?: throw IllegalStateException("LFM3-Omni requires its multimodal projector.")
+                require(projector.length() == LFM3_PROJECTOR_BYTES) { "The LFM3-Omni projector has an unexpected file size." }
+                validateGgufHeader(projector)
+                if (!sha256(projector).equals(LFM3_PROJECTOR_SHA256, ignoreCase = true)) {
+                    throw IOException("LFM3-Omni projector SHA-256 verification failed.")
+                }
             }
+            else -> throw IllegalStateException("The selected local model ID is not supported.")
         }
 
         // Disk size is only a rough proxy for runtime memory. Require a conservative
@@ -451,6 +626,14 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val QWEN_DOWNLOAD_URL = "https://huggingface.co/gguf/Qwen3.5-2B-GGUF/resolve/19bb3a8fe3d2976d563e3c61e69c75e61806f2bc/qwen3.5-2b-Q4_K_M.gguf"
         private const val QWEN_SHA256 = "9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d"
         private const val MINIMUM_QWEN_SIZE_BYTES = 1_000L * 1024L * 1024L
+        private const val LFM3_MODEL_FILE_NAME = "LFM3-Omni-2B-Q4_K_M.gguf"
+        private const val LFM3_MODEL_URL = "https://huggingface.co/LiquidAI/LFM3-Omni-2B-GGUF/resolve/5bcc26f7968f71d26e066027a70978529dbb605d/LFM3-Omni-2B-Q4_K_M.gguf"
+        private const val LFM3_MODEL_BYTES = 1_099_630_080L
+        private const val LFM3_MODEL_SHA256 = "9f8d30e9d4fd7a9349d586e077988229b3ca0a0e4ad730897563d1eccc9893e2"
+        private const val LFM3_PROJECTOR_FILE_NAME = "mmproj-LFM3-Omni-2B-Q4_K_M.gguf"
+        private const val LFM3_PROJECTOR_URL = "https://huggingface.co/LiquidAI/LFM3-Omni-2B-GGUF/resolve/3d29af2ad166f8299c2d820937e47dc0add20ffc/mmproj-LFM3-Omni-2B-Q4_K_M.gguf"
+        private const val LFM3_PROJECTOR_BYTES = 291_586_720L
+        private const val LFM3_PROJECTOR_SHA256 = "0a746c0794782a16d4456b230c2a0b5888a2d94a6677211edbed7d7a4177a39a"
         private const val MODEL_ID_QWEN35 = "qwen35"
         private const val MODEL_ID_LFM3 = "lfm3_omni"
         private const val MAX_MEDIA_FILE_BYTES = 100L * 1024L * 1024L
