@@ -2,6 +2,8 @@ package com.deadshot.ai
 
 import com.deadshot.ai.core.workflow.CreatorDeliveryInput
 import com.deadshot.ai.core.workflow.CreatorDeliveryPackager
+import com.deadshot.ai.core.media.CreatorVideoFacts
+import com.deadshot.ai.core.media.CreatorVideoMediaProbe
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,11 +44,47 @@ class CreatorDeliveryPackagerTest {
         return CreatorDeliveryInput(documentary, shorts, metadata, thumbnails)
     }
 
+ 
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsVideosAboveTwoK() = withTempDirectory { root ->
+        runBlocking {
+            CreatorDeliveryPackager(
+                CompatibleVideoProbe(width = 3840, height = 2160)
+            ).packageDelivery(validInput(root), File(root, "delivery.zip"))
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonH264Output() = withTempDirectory { root ->
+        runBlocking {
+            CreatorDeliveryPackager(
+                CompatibleVideoProbe(videoMime = "video/hevc")
+            ).packageDelivery(validInput(root), File(root, "delivery.zip"))
+        }
+    }
+
+    private class CompatibleVideoProbe(
+        private val width: Int = 1920,
+        private val height: Int = 1080,
+        private val videoMime: String = "video/avc"
+    ) : CreatorVideoMediaProbe {
+        override fun inspect(file: File) = CreatorVideoFacts(
+            width = width,
+            height = height,
+            durationMillis = 60_000,
+            videoMime = videoMime,
+            audioMime = "audio/mp4a-latm",
+            audioSampleRate = 48_000,
+            audioChannelCount = 2,
+            frameRate = 30
+        )
+    }
+
     @Test
     fun packagesExactlyRequestedDeliverablesAndReturnsChecksum() = withTempDirectory { root ->
         val output = File(root, "The-Cosmic-Lens-Delivery.zip")
         val result = runBlocking {
-            CreatorDeliveryPackager().packageDelivery(validInput(root), output)
+            CreatorDeliveryPackager(CompatibleVideoProbe()).packageDelivery(validInput(root), output)
         }
 
         assertTrue(output.isFile && output.length() > 0L)
@@ -64,7 +102,7 @@ class CreatorDeliveryPackagerTest {
     @Test
     fun acceptsFiveThumbnailOptions() = withTempDirectory { root ->
         val result = runBlocking {
-            CreatorDeliveryPackager().packageDelivery(
+            CreatorDeliveryPackager(CompatibleVideoProbe()).packageDelivery(
                 validInput(root, thumbnailCount = 5),
                 File(root, "delivery.zip")
             )
@@ -75,7 +113,7 @@ class CreatorDeliveryPackagerTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsWrongShortCount() = withTempDirectory { root ->
         val input = validInput(root).copy(shorts = emptyList())
-        runBlocking { CreatorDeliveryPackager().packageDelivery(input, File(root, "delivery.zip")) }
+        runBlocking { CreatorDeliveryPackager(CompatibleVideoProbe()).packageDelivery(input, File(root, "delivery.zip")) }
     }
 
     @Test(expected = IllegalArgumentException::class)

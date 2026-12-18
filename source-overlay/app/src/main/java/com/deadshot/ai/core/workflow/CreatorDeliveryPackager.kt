@@ -4,6 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import com.deadshot.ai.core.media.AndroidCreatorVideoMediaProbe
+import com.deadshot.ai.core.media.CreatorVideoFacts
+import com.deadshot.ai.core.media.CreatorVideoMediaProbe
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -40,7 +43,9 @@ data class CreatorDeliveryResult(
  * and writes exactly the requested deliverables—never temporary project files.
  * It does not render, synthesize or fabricate missing media.
  */
-class CreatorDeliveryPackager {
+class CreatorDeliveryPackager(
+    private val mediaProbe: CreatorVideoMediaProbe = AndroidCreatorVideoMediaProbe()
+) {
     suspend fun packageDelivery(
         input: CreatorDeliveryInput,
         destination: File
@@ -149,6 +154,7 @@ class CreatorDeliveryPackager {
         }
         input.shorts.forEach(::requireMp4Signature)
         requireMp4Signature(input.finalDocumentary)
+        (listOf(input.finalDocumentary) + input.shorts).forEach(::requireMediaCompatible)
 
         require(input.metadataText.extension.equals("txt", ignoreCase = true)) {
             "Metadata and references must be supplied as one .txt file."
@@ -174,6 +180,31 @@ class CreatorDeliveryPackager {
             }
             add(input.metadataText to "Creator-Metadata.txt")
             addAll(thumbnailEntries)
+        }
+    }
+
+ 
+    private fun requireMediaCompatible(file: File) {
+        val facts = mediaProbe.inspect(file)
+        val longEdge = maxOf(facts.width, facts.height)
+        val shortEdge = minOf(facts.width, facts.height)
+        require(facts.width > 0 && facts.height > 0 && longEdge <= MAX_VIDEO_LONG_EDGE && shortEdge <= MAX_VIDEO_SHORT_EDGE) {
+            "${file.name} exceeds the 2K export ceiling (2560×1440 landscape or 1440×2560 portrait)."
+        }
+        require(facts.durationMillis > 0L) { "${file.name} has no valid video duration." }
+        require(facts.videoMime == "video/avc") {
+            "${file.name} must use H.264/AVC video for target-phone compatibility."
+        }
+        require(facts.audioMime == "audio/mp4a-latm") {
+            "${file.name} must contain an AAC audio track."
+        }
+        require(facts.audioSampleRate in setOf(44_100, 48_000) && facts.audioChannelCount in 1..2) {
+            "${file.name} must use 44.1 or 48 kHz mono/stereo AAC audio."
+        }
+        if (facts.frameRate > 0) {
+            require(facts.frameRate in MIN_FRAME_RATE..MAX_FRAME_RATE) {
+                "${file.name} must use a frame rate between 24 and 60 fps."
+            }
         }
     }
 
@@ -238,6 +269,10 @@ class CreatorDeliveryPackager {
         const val MAX_TOTAL_INPUT_BYTES = 3_758_096_384L // 3.5 GiB
         const val MINIMUM_FREE_SPACE_BYTES = 256L * 1024L * 1024L
         const val COPY_BUFFER_BYTES = 128 * 1024
+        const val MAX_VIDEO_LONG_EDGE = 2_560
+        const val MAX_VIDEO_SHORT_EDGE = 1_440
+        const val MIN_FRAME_RATE = 24
+        const val MAX_FRAME_RATE = 60
         val ALLOWED_THUMBNAIL_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
     }
 }
