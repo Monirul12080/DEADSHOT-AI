@@ -423,6 +423,7 @@ private fun SecurityScreen(
     val localEngineState by localModel.state.collectAsState()
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
+        localModel.isQwen35VisionLoaded -> "QWEN MASTER BRAIN + VISION READY · OFFLINE"
         localModel.isQwen35Loaded -> "QWEN 3.5 MASTER BRAIN READY · OFFLINE"
         localModel.isQwen35Installed -> "QWEN MODEL VERIFIED · NOT IN RAM"
         localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
