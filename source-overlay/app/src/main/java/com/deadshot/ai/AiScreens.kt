@@ -277,10 +277,12 @@ fun AssistantChatScreen(
         runCatching {
             tts.stop()
             isSpeaking = true
+            AudioUiStateStore.speaking()
             voiceStatus = "DEADSHOT is speaking…"
             tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
         }.onFailure {
             isSpeaking = false
+            AudioUiStateStore.idle("Speech output failed.")
             voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
         }
     }
@@ -624,12 +626,14 @@ fun AssistantChatScreen(
             override fun onDone(utteranceId: String) {
                 mainHandler.post {
                     isSpeaking = false
+                    AudioUiStateStore.idle("Speech playback finished.")
                     voiceStatus = "Speech playback finished."
                 }
             }
             override fun onError(utteranceId: String) {
                 mainHandler.post {
                     isSpeaking = false
+                    AudioUiStateStore.idle("Text-to-speech could not finish.")
                     voiceStatus = "Text-to-speech could not finish."
                 }
             }
