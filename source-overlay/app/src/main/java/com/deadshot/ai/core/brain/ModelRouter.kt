@@ -26,6 +26,11 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
         return snapshot.filter { provider ->
             provider.isReady &&
                 (request.image == null || provider.supportsImages) &&
+                when (request.providerMode) {
+                    ProviderMode.LOCAL_ONLY -> provider.isLocal
+                    ProviderMode.CLOUD_ONLY -> !provider.isLocal
+                    ProviderMode.AUTO -> true
+                } &&
                 when (request.sensitivity) {
                 DataSensitivity.PUBLIC -> true
                 DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
@@ -41,7 +46,7 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
             ?: ModelRouteResult.Unavailable(
                 when {
                     request.image != null && snapshot.none { it.isReady && it.supportsImages } ->
-                        "No image-capable provider is ready. Connect Gemini; the local Qwen model is text-only."
+                        "No permitted image-capable provider is ready. Install and load the Qwen3.5 vision projector for offline image analysis, or explicitly choose an approved online provider."
                     snapshot.none { it.isReady } ->
                         "No AI model is ready. Download and load Qwen3.5-2B in Security, or connect an optional online provider."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
