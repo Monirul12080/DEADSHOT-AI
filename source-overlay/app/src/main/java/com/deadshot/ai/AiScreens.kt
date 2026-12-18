@@ -150,10 +150,8 @@ fun AssistantChatScreen(
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
-    // Observe shared-stream audio events in Chat and de-duplicate each transcript/reply.
+    // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
-    var lastSharedAudioTranscriptId by remember { mutableStateOf(0L) }
-    var lastSharedAudioResponseId by remember { mutableStateOf(0L) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val tts = remember(context) {
@@ -654,21 +652,29 @@ fun AssistantChatScreen(
         }
     }
 
-    LaunchedEffect(sharedAudioState.interactionId, sharedAudioState.response) {
-        val eventId = sharedAudioState.interactionId
-        if (eventId > 0L) {
-            if (eventId != lastSharedAudioTranscriptId && sharedAudioState.transcript.isNotBlank()) {
-                val isOwnerSpeech = sharedAudioState.source == "voice"
-                val visibleText = if (isOwnerSpeech) sharedAudioState.transcript else "Environmental sound detected: ${sharedAudioState.transcript}"
-                lines += ChatLine(nextId++, isOwnerSpeech, visibleText)
-                lastSharedAudioTranscriptId = eventId
-                voiceStatus = if (isOwnerSpeech) "Wake-word voice command received." else "Environmental sound event received."
-            }
-            val reply = sharedAudioState.response
-            if (reply != null && eventId != lastSharedAudioResponseId) {
-                lines += ChatLine(nextId++, false, reply)
-                lastSharedAudioResponseId = eventId
-                if (sharedAudioState.source == "voice") speakResponse(reply)
+    LaunchedEffect(Unit) {
+        AudioUiStateStore.events.collect { audioEvents ->
+            audioEvents.forEach { event ->
+                when (event) {
+                    is AudioUiEvent.Transcript -> {
+                        val isOwnerSpeech = event.source == "voice"
+                        val visibleText = if (isOwnerSpeech) {
+                            event.text
+                        } else {
+                            "Environmental sound detected: ${event.text}"
+                        }
+                        lines += ChatLine(nextId++, isOwnerSpeech, visibleText)
+                        voiceStatus = if (isOwnerSpeech) {
+                            "Wake-word voice command received."
+                        } else {
+                            "Environmental sound event received."
+                        }
+                    }
+                    is AudioUiEvent.Response -> {
+                        lines += ChatLine(nextId++, false, event.text)
+                        if (event.source == "voice") speakResponse(event.text)
+                    }
+                }
             }
         }
     }
