@@ -140,7 +140,7 @@ fun AssistantChatScreen(
     var ttsReady by remember { mutableStateOf(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
-    val lfmMediaPicker = rememberLauncherForActivityResult(
+    val qwenImagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
@@ -149,21 +149,21 @@ fun AssistantChatScreen(
                 "Describe this image and explain the important details."
             }.take(2_000)
             draft = ""
-            lines += ChatLine(nextId++, true, "Local LFM3 media request: " + requestPrompt)
+            lines += ChatLine(nextId++, true, "Local Qwen image request: " + requestPrompt)
             busy = true
             scope.launch {
                 var privateCopy: File? = null
                 try {
                     val copied = withContext(Dispatchers.IO) {
-                        copyLfm3MediaToPrivateCache(context, uri)
+                        copyQwenImageToPrivateCache(context, uri)
                     }
                     privateCopy = copied
                     val answer = withContext(Dispatchers.IO) {
                         qwenRuntime.analyzeMedia(copied, requestPrompt)
                     }
-                    lines += ChatLine(nextId++, false, answer.ifBlank { "LFM3 returned an empty response." })
+                    lines += ChatLine(nextId++, false, answer.ifBlank { "Qwen returned an empty response." })
                 } catch (error: Exception) {
-                    lines += ChatLine(nextId++, false, "Local media analysis failed: " + (error.message ?: "Unknown LFM3 error"))
+                    lines += ChatLine(nextId++, false, "Local media analysis failed: " + (error.message ?: "Unknown Qwen image error"))
                 } finally {
                     privateCopy?.delete()
                     busy = false
@@ -912,12 +912,12 @@ fun AssistantChatScreen(
                 ) { Text("MIC") }
                 OutlinedButton(
                     onClick = {
-                        if (qwenRuntime.isLfm3OmniLoaded) {
+                        if (qwenRuntime.isQwen35Loaded) {
                             lfmMediaPicker.launch(arrayOf("image/*"))
                         }
                     },
-                    enabled = qwenRuntime.isLfm3OmniLoaded && !busy
-                ) { Text("LFM3 MEDIA") }
+                    enabled = qwenRuntime.isQwen35Loaded && !busy
+                ) { Text("QWEN VISION") }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
@@ -941,7 +941,7 @@ fun AssistantChatScreen(
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
             Text(
-                "MIC uses local Bengali/English Whisper ASR after its one-time download. LFM3 MEDIA sends selected images to the local LFM3 specialist only when it is loaded. Audio/video preprocessing and native LFM3 speech generation are not enabled in this Android build.",
+                "MIC uses local Bengali/English Whisper ASR after its one-time download. QWEN VISION sends selected images to the same local Qwen3.5 Master Brain. Audio/video preprocessing and native LFM3 speech generation are not enabled in this Android build.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
@@ -977,7 +977,7 @@ private fun copyLfm3MediaToPrivateCache(context: Context, uri: android.net.Uri):
         mime == "image/gif" -> "gif"
         else -> "jpg"
     }
-    val directory = File(context.cacheDir, "lfm3-media")
+    val directory = File(context.cacheDir, "qwen-image")
     if (!directory.isDirectory && !directory.mkdirs()) throw java.io.IOException("Could not create private media cache.")
     val target = File(directory, UUID.randomUUID().toString() + "." + safeExtension)
     val maximumBytes = 100L * 1024L * 1024L
@@ -1272,21 +1272,16 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val selectedFile = remember(refresh) { runtime.selectedModel }
     val selectedId = remember(refresh) { runtime.selectedModelId }
     val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
-    val lfmInstalled = remember(refresh) { runtime.isLfm3OmniInstalled }
+    val qwenVisionInstalled = remember(refresh) { runtime.isQwen35VisionInstalled }
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
     val qwenLoaded = runtime.isQwen35Loaded
-    val lfmLoaded = runtime.isLfm3OmniLoaded
     val qwenBytes = if (qwenInstalled) selectedFile?.takeIf { selectedId == "qwen35" }?.length()
         ?: 1_378_000_000L else 0L
+    val qwenVisionBytes = if (qwenVisionInstalled) 362L * 1024L * 1024L else 0L
     val qwenRequiredRam = maxOf(
-        1_500L * 1024L * 1024L,
-        qwenBytes + qwenBytes / 4L + 512L * 1024L * 1024L
-    )
-    val lfmRequiredRam = maxOf(
-        1_500L * 1024L * 1024L,
-        1_099_630_080L + 291_586_720L +
-            (1_099_630_080L + 291_586_720L) / 4L + 512L * 1024L * 1024L
+        1_800L * 1024L * 1024L,
+        qwenBytes + qwenVisionBytes + (qwenBytes + qwenVisionBytes) / 4L + 768L * 1024L * 1024L
     )
 
     fun downloadQwenModel() {
@@ -1305,22 +1300,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         }
     }
 
-    fun downloadLfmModel() {
-        scope.launch {
-            busy = true
-            operationMessage = "Downloading the optional LFM3-Omni model (about 1.10 GB) and matching projector (about 292 MB). Both are resumable and SHA-256 verified; keep at least 1 GiB free after download."
-            val result = runCatching { runtime.downloadLfm3Omni() }
-            operationMessage = result.fold(
-                onSuccess = {
-                    refresh++
-                    "Both LFM3-Omni files downloaded and verified. Select the specialist to switch from Qwen."
-                },
-                onFailure = { it.message ?: "LFM3-Omni download failed. Retry to resume any partial file." }
-            )
-            busy = false
-        }
-    }
-
     fun selectQwen() {
         scope.launch {
             busy = true
@@ -1328,19 +1307,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             operationMessage = result.fold(
                 onSuccess = { "Qwen3.5 selected as Master Brain. Load it when enough free RAM is available." },
                 onFailure = { it.message ?: "Qwen selection failed." }
-            )
-            busy = false
-            refresh++
-        }
-    }
-
-    fun selectLfm() {
-        scope.launch {
-            busy = true
-            val result = runCatching { runtime.selectLfm3Omni() }
-            operationMessage = result.fold(
-                onSuccess = { "LFM3-Omni selected as the media specialist. Qwen weights remain stored but unloaded." },
-                onFailure = { it.message ?: "LFM3 selection failed." }
             )
             busy = false
             refresh++
@@ -1371,11 +1337,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             val result = runCatching { runtime.loadSelectedModel() }
             operationMessage = result.fold(
                 onSuccess = {
-                    if (runtime.isLfm3OmniLoaded) {
-                        "LFM3-Omni loaded. Local image analysis is ready; Qwen remains the Bengali-first Master Brain when selected."
-                    } else {
-                        "Qwen3.5 loaded. The Bengali-first Master Brain is ready for local text reasoning."
-                    }
+                    "Qwen3.5 loaded as the single Master Brain. Local text reasoning and image understanding are available through its vision projector."
                 },
                 onFailure = { it.message ?: "The selected local model could not be loaded." }
             )
@@ -1391,7 +1353,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("LOCAL MODEL CORE", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Qwen Master Brain + optional LFM3 media specialist", color = AiMuted, fontSize = 10.sp)
+                Text("One Qwen3.5 Master Brain for text + images", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = onBack) { Text("BACK") }
         }
@@ -1411,17 +1373,17 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Q4_K_M · about 1.31 GB · Bengali-first multilingual text reasoning. Weights are not embedded in the APK.",
+                    "Q4_K_M · about 1.31 GB. One Bengali-capable multilingual Master Brain for reasoning and image understanding; the compressed Q8 vision projector adds about 362 MB. Neither is embedded in the APK.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!qwenInstalled) {
+                if (!qwenInstalled || !qwenVisionInstalled) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                         onClick = { downloadQwenModel() }
-                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD QWEN3.5-2B") }
+                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD QWEN3.5 + VISION") }
                 } else {
                     Text("Verified model file is kept in app-private storage.", color = AiMuted, fontSize = 10.sp)
                     if (selectedId != "qwen35") {
@@ -1440,7 +1402,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                             Text("Not enough free RAM for the conservative load estimate. Close other apps and retry.", color = Color(0xFFFFC66D), fontSize = 10.sp)
                         }
                     } else {
-                        Text("Qwen is active as the Bengali-first Master Brain.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                        Text("Qwen is active as the single Master Brain for text and image understanding.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
                     }
                 }
             }
@@ -1501,97 +1463,23 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("OFFLINE VOICE FOUNDATION", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("QWEN3.5 VISION · SAME MASTER BRAIN", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (ttsAssets.isBundled) {
-                        val sizeMb = ttsAssets.bundledSizeBytes() / (1024L * 1024L)
-                        "tiny-swara and Mithi Tiny assets are bundled in the APK (" + sizeMb + " MB). Their native Android phonemizer/inference adapters are not yet active, so they are not presented as working offline voices."
-                    } else {
-                        "Bengali TTS model assets are not present in this APK."
-                    },
-                    color = AiMuted,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp
-                )
-                Text(
-                    "Whisper Tiny offline ASR is available after its one-time model download; voice input then uses local Bengali/English transcription. Speech output still uses the Android Text-to-Speech service until the native TTS adapters are completed.",
-                    color = Color(0xFFFFC66D),
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp
-                )
-            }
-        }
-
-        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("OFFLINE SPEECH RECOGNITION · WHISPER TINY", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (asrInstalled) "OFFLINE ASR INSTALLED · BENGALI + ENGLISH"
-                    else "NOT INSTALLED · ONE-TIME DOWNLOAD REQUIRED",
-                    color = if (asrInstalled) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    if (qwenVisionInstalled) "VISION PROJECTOR VERIFIED · ON-DEVICE IMAGE INPUT ENABLED"
+                    else "VISION PROJECTOR NOT INSTALLED",
+                    color = if (qwenVisionInstalled) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Multilingual Whisper Tiny INT8 via sherpa-onnx · about 99 MB · CPU only · automatic language detection. The model stays in app-private storage and works without internet after download.",
+                    "Qwen3.5 understands images using a compact Q8_0 vision projector (about 362 MB). It does not require a second LLM or switching models. Audio/video understanding is not part of this image adapter; Whisper remains responsible for speech-to-text.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!asrInstalled) {
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy,
-                        onClick = { downloadAsrModel() }
-                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD OFFLINE SPEECH MODEL") }
-                } else {
-                    Text("Installed model files: " + (offlineAsr.installedSizeBytes / (1024L * 1024L)) + " MB. The MIC button now uses local ASR first.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
-                }
             }
         }
 
-        if (loaded) {
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !busy,
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        val result = runCatching { runtime.unloadModel() }
-                        operationMessage = result.fold(
-                            onSuccess = { runtime.modelName() + " unloaded from RAM. Verified model files remain in app-private storage." },
-                            onFailure = { it.message ?: "Could not unload the local model." }
-                        )
-                        busy = false
-                        refresh++
-                    }
-                }
-            ) { Text("UNLOAD ACTIVE MODEL FROM RAM") }
-        }
-
-        Text("Device RAM: %.2f GB".format(totalRamGb) + " · currently available: " + (availableRamBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
-        Text("Large GGUF weights stay out of the APK. Qwen and LFM3 are optional on-demand downloads; only one model runs at a time. Keep at least 1 GiB free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
-        Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
-        if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
-        Text("Engine: $engineStateName", color = AiMuted, fontSize = 9.sp)
-    }
-}
-
-
-@Composable
-fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
-    var apiKey by remember { mutableStateOf("") }
-    var modelId by remember { mutableStateOf(runtime.configuration.modelId()) }
-    var allowPersonal by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
-    var status by remember { mutableStateOf("") }
-    var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
-
-    Column(
-        Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("AI PROVIDER SETUP", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Optional online intelligence", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(if (hasKey) "API KEY SAVED ENCRYPTED" else "NO API KEY SAVED", color = if (hasKey) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
