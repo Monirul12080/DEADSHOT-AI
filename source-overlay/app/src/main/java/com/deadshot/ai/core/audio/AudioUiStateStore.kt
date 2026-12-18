@@ -12,7 +12,7 @@ data class AudioUiState(
     val status: String = "Audio is idle.",
     val interactionId: Long = 0L,
     val transcript: String = "",
-    val response: String? = null,
+    val response: String? = null,\n    val source: String = "voice",
 )
 
 /** Process-local UI state. It contains text/status only, never raw microphone frames. */
@@ -33,6 +33,19 @@ object AudioUiStateStore {
             interactionId = id,
             transcript = text,
             response = null,
+        )
+        return id
+    }
+
+    fun environmentalEvent(text: String): Long {
+        val id = ids.incrementAndGet()
+        mutable.value = AudioUiState(
+            mode = AudioUiMode.THINKING,
+            status = "Environmental sound detected. Sending event context to the Master Brain.",
+            interactionId = id,
+            transcript = text,
+            response = null,
+            source = "environment",
         )
         return id
     }
