@@ -107,9 +107,7 @@ class AudioModelPackInstaller(
     }
 
     /**
-     * Installs AudioSet INT8 only when every asset has a pinned SHA-256.
-     * The upstream CSV label file currently has no published SHA-256 in our
-     * reviewed manifest, so this method deliberately refuses to activate it.
+     * Installs AudioSet INT8 after validating the model SHA-256 and the labels\n     * file against its immutable upstream Git blob identifier. The verified CSV\n     * SHA-256 is computed and stored for subsequent app-private integrity checks.
      */
     suspend fun installEnvironmentalSoundPack(): File = mutex.withLock {
         withContext(Dispatchers.IO) {
@@ -240,7 +238,7 @@ class AudioModelPackInstaller(
         }
 
         suspend fun isValid(file: File): Boolean {
-            if (!file.isFile || file.length() !in 1..maximumSize) return false
+            if (!file.isFile || file.length() !in 1L..maximumSize) return false
             if (expectedSize != null && file.length() != expectedSize) return false
             if (expectedSha256 != null &&
                 !CancellableFileDigest.sha256(file).equals(expectedSha256, true)
