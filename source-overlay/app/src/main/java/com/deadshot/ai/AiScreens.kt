@@ -150,6 +150,10 @@ fun AssistantChatScreen(
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
+    // Observe shared-stream audio events in Chat and de-duplicate each transcript/reply.
+    val sharedAudioState by AudioUiStateStore.state.collectAsState()
+    var lastSharedAudioTranscriptId by remember { mutableStateOf(0L) }
+    var lastSharedAudioResponseId by remember { mutableStateOf(0L) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val tts = remember(context) {
