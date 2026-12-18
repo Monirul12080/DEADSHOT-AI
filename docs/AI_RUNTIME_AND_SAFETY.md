@@ -43,7 +43,7 @@
 ### Mithi Tiny
 - Eleven-language TTS including Bengali and English; fixed Satvik/Charvi voices.
 - Apache-2.0.
-- The APK contains model weights, metadata and published ONNX demo assets. The published ONNX directory is documented as browser-demo material; the native Android preprocessing and inference adapter is not implemented or device-tested.
+- The APK contains model weights, metadata and published ONNX demo assets. Upstream .gz payloads are stored byte-for-byte under the AAPT-safe .gzasset suffix; the native adapter must GZIP-decode them before ONNX inference. The published ONNX directory is browser-demo material; native Android preprocessing and inference are not implemented or device-tested.
 - Until either native TTS adapter passes validation, speech output uses the Android TextToSpeech service selected on the phone. Offline playback depends on an installed offline voice.
 
 ## Android inference and target-device safeguards
@@ -61,7 +61,8 @@ The target device is an Android 11 Infinix HOT 11S with 6 GB RAM, Helio G88 and 
 ## Master Brain and skill execution
 
 - Qwen3.5 is the only local provider allowed to mark the Master Brain as ready.
-- Specialist skills, agents and tools remain backend-only in the central SkillRegistry. The current registered capability is the read-only local knowledge catalogue lookup.
+- The runtime exposes a backend-only catalogue of fifteen professional specialist profiles, including Sound Designer and Professional Video Editor. These are blueprints, not active tools: none is registered as executable until its real engine adapter, licence checks and integration tests pass. The only currently registered executable skill is the read-only local capability-catalogue lookup.
+- Each profile declares required engines, output contracts and blocking evidence gates. SkillQualityEvaluator rejects missing required evidence, failures, unknown checks, duplicate checks and model-only self-ratings.
 - No device action, file modification, messaging, payment, publishing or channel management is performed by an LLM response alone. Owner approval and an independently registered tool adapter are required.
 - Adding or improving skills does not retrain model weights. Any future fine-tuning is a separate training task requiring a suitable dataset, compute budget and evaluation.
 

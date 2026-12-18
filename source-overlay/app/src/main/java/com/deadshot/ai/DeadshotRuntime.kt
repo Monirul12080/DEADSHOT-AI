@@ -16,6 +16,7 @@ import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
+import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 
 /** Wires local AI, local memory/knowledge, and optional online Gemini. */
 class DeadshotRuntime(context: Context) {
@@ -24,6 +25,10 @@ class DeadshotRuntime(context: Context) {
     val modelAssets = BundledModelAssets(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
+
+    // Backend-only blueprints are visible to the orchestrator, but are not executable
+    // until their real engine adapters and quality tests have been integrated.
+    val professionalSkillProfiles = ProfessionalSkillCatalog.all()
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
