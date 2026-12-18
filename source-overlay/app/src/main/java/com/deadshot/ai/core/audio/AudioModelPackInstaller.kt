@@ -155,7 +155,6 @@ class AudioModelPackInstaller(
         }
     }
 
-    /** True when the pinned model assets are installed and their file hashes still match. */
     /** Apply the CI-generated DEADSHOT phrase to an already verified model pack without redownloading it. */
     suspend fun configureInstalledWakeWordPack(): InstalledWakeWordModel = mutex.withLock {
         withContext(Dispatchers.IO) {
@@ -198,6 +197,7 @@ class AudioModelPackInstaller(
         }
     }
 
+    /** True when the pinned model assets are installed and their file hashes still match. */
     suspend fun isWakeWordModelPackInstalled(): Boolean = withContext(Dispatchers.IO) {
         val directory = File(root, "wake-word/deadshot-en")
         val marker = File(directory, VERIFIED_MARKER)
