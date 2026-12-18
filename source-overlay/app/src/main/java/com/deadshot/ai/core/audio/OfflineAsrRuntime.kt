@@ -195,6 +195,8 @@ class OfflineAsrRuntime(context: Context) {
             try {
                 ensureVerifiedAssets()
                 true
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 verifiedForProcess = false
                 verifiedMarker.delete()
