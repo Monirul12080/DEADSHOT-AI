@@ -9,6 +9,27 @@ import org.junit.Test
 
 class AudioUiStateStoreTest {
     @Test
+    fun pendingEventsAreConsumedOnceAcrossChatScreenReentry() {
+        // Clear events left by another test before starting this scenario.
+        AudioUiStateStore.consumePendingEvents()
+
+        val firstId = AudioUiStateStore.transcript("First voice command")
+        val environmentId = AudioUiStateStore.environmentalEvent("A doorbell may have sounded")
+
+        // Simulate Chat receiving events, then leaving and being recreated.
+        val firstVisit = AudioUiStateStore.consumePendingEvents()
+        assertEquals(listOf(firstId, environmentId), firstVisit.map { it.interactionId })
+        assertTrue(AudioUiStateStore.consumePendingEvents().isEmpty())
+
+        // Audio continues while the user is on Security; the event is retained
+        // and delivered exactly once when Chat is entered again.
+        val offScreenId = AudioUiStateStore.transcript("A command received off-screen")
+        val secondVisit = AudioUiStateStore.consumePendingEvents()
+        assertEquals(listOf(offScreenId), secondVisit.map { it.interactionId })
+        assertTrue(AudioUiStateStore.consumePendingEvents().isEmpty())
+    }
+
+    @Test
     fun concurrentVoiceAndEnvironmentEventsKeepBothResponses() {
         val startIndex = AudioUiStateStore.events.value.size
 
