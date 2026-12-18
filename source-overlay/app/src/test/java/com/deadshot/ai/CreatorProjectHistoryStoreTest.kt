@@ -1,6 +1,8 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
+import com.deadshot.ai.core.workflow.AesGcmCreatorProjectDataProtector
+import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,12 +12,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import javax.crypto.spec.SecretKeySpec
 
 class CreatorProjectHistoryStoreTest {
     private fun withStore(block: (CreatorProjectHistoryStore) -> Unit) {
         val root = Files.createTempDirectory("deadshot-project-history").toFile()
+        val key = SecretKeySpec(ByteArray(32) { (it + 1).toByte() }, "AES")
+        val protector = AesGcmCreatorProjectDataProtector { key }
         try {
-            block(CreatorProjectHistoryStore(root))
+            block(CreatorProjectHistoryStore(root, protector))
         } finally {
             root.deleteRecursively()
         }
@@ -83,6 +88,43 @@ class CreatorProjectHistoryStoreTest {
         assertNull(store.get("creator-project01"))
         assertTrue(store.versionHistory("creator-project01").isEmpty())
         assertFalse(store.permanentlyDelete("creator-project01"))
+    }
+
+
+    @Test
+    fun savedProjectAndVersionFilesDoNotExposePlaintext() {
+        val root = Files.createTempDirectory("deadshot-encrypted-project").toFile()
+        val key = SecretKeySpec(ByteArray(32) { (it + 1).toByte() }, "AES")
+        val protector = AesGcmCreatorProjectDataProtector { key }
+        try {
+            val store = CreatorProjectHistoryStore(root, protector)
+            store.save(project(content = "SENSITIVE PRIVATE SCRIPT TEXT"))
+            store.save(project(content = "Revised private script"))
+            val allStored = root.walkTopDown()
+                .filter { it.isFile }
+                .joinToString("") { it.readBytes().toString(Charsets.ISO_8859_1) }
+
+            assertFalse(allStored.contains("SENSITIVE PRIVATE SCRIPT TEXT"))
+            assertFalse(allStored.contains("Revised private script"))
+            assertEquals("Revised private script", store.get("creator-project01")?.content)
+            assertEquals("SENSITIVE PRIVATE SCRIPT TEXT", store.versionHistory("creator-project01").single().snapshot.content)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun wrongEncryptionKeyCannotReadProjectData() {
+        val root = Files.createTempDirectory("deadshot-wrong-project-key").toFile()
+        val first = SecretKeySpec(ByteArray(32) { (it + 1).toByte() }, "AES")
+        val second = SecretKeySpec(ByteArray(32) { (it + 2).toByte() }, "AES")
+        try {
+            CreatorProjectHistoryStore(root, AesGcmCreatorProjectDataProtector { first }).save(project())
+            val wrongKeyStore = CreatorProjectHistoryStore(root, AesGcmCreatorProjectDataProtector { second })
+            assertTrue(wrongKeyStore.get("creator-project01") == null)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test(expected = IllegalArgumentException::class)

@@ -31,7 +31,10 @@ data class CreatorProjectVersion(
  * App-private, bounded project history. It stores text workflow artefacts only;
  * it does not claim to contain rendered media or a completed delivery ZIP.
  */
-class CreatorProjectHistoryStore(rootDirectory: File) {
+class CreatorProjectHistoryStore(
+    rootDirectory: File,
+    private val dataProtector: CreatorProjectDataProtector
+) {
     private val projectsDirectory = File(rootDirectory, "projects")
     private val versionsDirectory = File(rootDirectory, "versions")
 
@@ -168,7 +171,7 @@ class CreatorProjectHistoryStore(rootDirectory: File) {
             .put("version_id", versionId)
             .put("created_at", System.currentTimeMillis())
             .put("snapshot", toJson(project))
-        atomicWrite(File(directory, versionId + ".json"), wrapper.toString().toByteArray(Charsets.UTF_8))
+        atomicWrite(File(directory, versionId + ".json"), dataProtector.encrypt(wrapper.toString().toByteArray(Charsets.UTF_8)))
         listFiles(directory)
             .mapNotNull(::readVersion)
             .sortedByDescending { it.createdAtEpochMs }
@@ -177,17 +180,19 @@ class CreatorProjectHistoryStore(rootDirectory: File) {
     }
 
     private fun writeProject(project: CreatorProjectRecord) {
-        atomicWrite(projectFile(project.id), toJson(project).toString().toByteArray(Charsets.UTF_8))
+        atomicWrite(projectFile(project.id), dataProtector.encrypt(toJson(project).toString().toByteArray(Charsets.UTF_8)))
     }
 
     private fun readProject(file: File): CreatorProjectRecord? = runCatching {
-        if (!file.isFile || file.length() > MAX_CONTENT_CHARS * 3L) return null
-        fromJson(JSONObject(file.readText(Charsets.UTF_8)))
+        if (!file.isFile || file.length() > MAX_STORAGE_FILE_BYTES) return null
+        val plaintext = dataProtector.decrypt(file.readBytes())
+        fromJson(JSONObject(String(plaintext, Charsets.UTF_8)))
     }.getOrNull()
 
     private fun readVersion(file: File): CreatorProjectVersion? = runCatching {
-        if (!file.isFile || file.length() > MAX_CONTENT_CHARS * 3L) return null
-        val wrapper = JSONObject(file.readText(Charsets.UTF_8))
+        if (!file.isFile || file.length() > MAX_STORAGE_FILE_BYTES) return null
+        val plaintext = dataProtector.decrypt(file.readBytes())
+        val wrapper = JSONObject(String(plaintext, Charsets.UTF_8))
         CreatorProjectVersion(
             id = wrapper.getString("version_id"),
             createdAtEpochMs = wrapper.getLong("created_at"),
@@ -264,5 +269,6 @@ class CreatorProjectHistoryStore(rootDirectory: File) {
         const val MAX_PROJECTS = 60
         const val MAX_VERSIONS = 8
         const val MAX_CONTENT_CHARS = 60_000
+        const val MAX_STORAGE_FILE_BYTES = MAX_CONTENT_CHARS * 3L + 512L
     }
 }
