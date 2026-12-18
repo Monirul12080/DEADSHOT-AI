@@ -28,7 +28,9 @@ data class AudioModelInstallProgress(
     val totalBytes: Long,
 )
 
-data class InstalledEnvironmentalSoundModel(val modelFile: File, val labelsFile: File)\n\ndata class InstalledWakeWordModel(
+data class InstalledEnvironmentalSoundModel(val modelFile: File, val labelsFile: File)
+
+data class InstalledWakeWordModel(
     val directory: File,
     val config: OnlineModelConfig,
     val keywordsFile: File,
