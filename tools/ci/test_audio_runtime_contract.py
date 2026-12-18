@@ -1,0 +1,92 @@
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "source-overlay" / "app" / "src" / "main"
+
+
+class AudioRuntimeContractTests(unittest.TestCase):
+    def read_app(self, relative):
+        return (APP / relative).read_text(encoding="utf-8")
+
+    def test_microphone_is_owner_started_and_uses_one_shared_16khz_stream(self):
+        manifest = self.read_app("AndroidManifest.xml")
+        service = self.read_app("java/com/deadshot/ai/core/audio/DeadshotAudioCaptureService.kt")
+        controller = self.read_app("java/com/deadshot/ai/core/audio/AudioCaptureController.kt")
+        self.assertIn("android.permission.RECORD_AUDIO", manifest)
+        self.assertIn("foregroundServiceType=\"microphone\"", manifest)
+        self.assertIn("SAMPLE_RATE = 16_000", service)
+        self.assertIn("FRAME_SAMPLES = SAMPLE_RATE / 10", service)
+        self.assertIn("AudioFrameBus.publish", service)
+        self.assertIn("StateFlow<Boolean>", controller)
+        self.assertIn("startForegroundService(intent)", controller)
+        self.assertNotIn("RECEIVE_BOOT_COMPLETED", manifest)
+        self.assertNotIn("ACTION_BOOT_COMPLETED", service)
+
+    def test_recorder_status_changes_only_after_android_starts_recording(self):
+        service = self.read_app("java/com/deadshot/ai/core/audio/DeadshotAudioCaptureService.kt")
+        start = service.index("audioRecord.startRecording()")
+        recording_state = service.index("audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING")
+        active = service.index("AudioCaptureController.markActive(true)", recording_state)
+        self.assertLess(start, recording_state)
+        self.assertLess(recording_state, active)
+        self.assertIn("failService(", service)
+        self.assertIn("AudioUiStateStore.error(", service)
+        self.assertIn("captureErrorReported", service)
+
+    def test_whisper_kws_and_silero_have_security_install_controls(self):
+        main = (APP / "java/com/deadshot/ai/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("runtime.offlineAsr.downloadModel()", main)
+        self.assertIn("runtime.offlineAsr.verifyInstalled()", main)
+        self.assertIn("runtime.audioModelInstaller.installWakeWordPack()", main)
+        self.assertIn("runtime.audioModelInstaller.configureInstalledWakeWordPack()", main)
+        self.assertIn("runtime.audioModelInstaller.installSileroVadPack()", main)
+
+    def test_deadshot_kws_is_generated_from_pinned_bpe_and_runtime_uses_verified_file(self):
+        catalog = self.read_app("java/com/deadshot/ai/core/audio/AudioModelPackCatalog.kt")
+        installer = self.read_app("java/com/deadshot/ai/core/audio/AudioModelPackInstaller.kt")
+        spotter = self.read_app("java/com/deadshot/ai/core/audio/SherpaWakeWordProcessor.kt")
+        generator = (ROOT / "tools/ci/generate_deadshot_keywords.py").read_text(encoding="utf-8")
+        self.assertIn("f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a", generator)
+        self.assertIn("SentencePieceProcessor(model_file=str(bpe_path))", generator)
+        self.assertIn("isExpectedDeadshotBpeKeywordFile", installer)
+        self.assertIn("KeywordSpotter.createStream()", spotter)
+        self.assertNotIn('createStream("deadshot")', spotter)
+        self.assertIn("wakeWord", catalog)
+
+    def test_silero_is_hash_pinned_optional_and_keeps_shared_stream_fallback(self):
+        catalog = self.read_app("java/com/deadshot/ai/core/audio/AudioModelPackCatalog.kt")
+        installer = self.read_app("java/com/deadshot/ai/core/audio/AudioModelPackInstaller.kt")
+        factory = self.read_app("java/com/deadshot/ai/core/audio/DeadshotAudioSessionFactory.kt")
+        self.assertIn("9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", catalog)
+        self.assertIn("installSileroVadPack()", installer)
+        self.assertIn("installedSileroVadModelOrNull()", factory)
+        self.assertIn("SileroVadCommandTranscriber", factory)
+        self.assertIn("SharedStreamCommandTranscriber", factory)
+        self.assertIn("MAX_COMMAND_CAPTURE_SECONDS = 20L", factory)
+        self.assertIn("completeCommand()", factory)
+
+    def test_shared_audio_routes_transcripts_and_sound_events_to_master_brain(self):
+        factory = self.read_app("java/com/deadshot/ai/core/audio/DeadshotAudioSessionFactory.kt")
+        coordinator = self.read_app("java/com/deadshot/ai/core/audio/AudioIntelligenceCoordinator.kt")
+        ui_store = self.read_app("java/com/deadshot/ai/core/audio/AudioUiStateStore.kt")
+        self.assertIn("brain.generate(request)", factory)
+        self.assertIn("AudioUiStateStore.transcript", factory)
+        self.assertIn("AudioUiStateStore.environmentalEvent", factory)
+        self.assertIn("awaitingCommand", coordinator)
+        self.assertIn("if (!awaitingCommand)", coordinator)
+        self.assertIn("consumePendingEvents()", ui_store)
+        self.assertIn("MAX_RETAINED_EVENTS", ui_store)
+
+    def test_orb_exposes_distinct_state_profiles(self):
+        orb = self.read_app("../java/com/deadshot/ai/DeadshotOrb.kt")
+        tests = (ROOT / "source-overlay/app/src/test/java/com/deadshot/ai/DeadshotOrbMotionTest.kt").read_text(encoding="utf-8")
+        for state in ("LISTEN", "THINK", "SPEAK", "ERROR"):
+            self.assertIn(state, orb)
+        self.assertIn("DeadshotOrbMotionTest", tests)
+        self.assertIn("listeningThinkingSpeakingAndErrorUseDistinctMotionProfiles", tests)
+
+
+if __name__ == "__main__":
+    unittest.main()
