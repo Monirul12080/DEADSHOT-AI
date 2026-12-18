@@ -35,7 +35,7 @@ class QwenCloudProvider(
             !apiKey().isNullOrBlank() &&
                 WORKSPACE_ID.matches(workspaceId().trim()) &&
                 region().trim() in SUPPORTED_REGIONS &&
-                MODEL_ID.matches(modelId().trim().lowercase())
+                modelId().trim().lowercase() in SUPPORTED_MODELS
         }.getOrDefault(false)
 
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> =
@@ -57,7 +57,7 @@ class QwenCloudProvider(
                 val selectedRegion = region().trim()
                 require(selectedRegion in SUPPORTED_REGIONS) { "Unsupported Qwen Cloud region." }
                 val selectedModel = modelId().trim().lowercase()
-                require(MODEL_ID.matches(selectedModel)) { "Qwen Cloud model ID is invalid." }
+                require(selectedModel in SUPPORTED_MODELS) { "Choose a documented Qwen3.5 vision-capable cloud model." }
 
                 val endpoint = URL(
                     "https://$workspace.$selectedRegion.maas.aliyuncs.com/compatible-mode/v1/chat/completions"
@@ -117,7 +117,7 @@ class QwenCloudProvider(
         const val MAX_PROMPT_CHARS = 60_000
         val SUPPORTED_REGIONS = QwenCloudConfigurationStore.SUPPORTED_REGIONS
         val WORKSPACE_ID = Regex("^[A-Za-z0-9-]{1,63}$")
-        val MODEL_ID = Regex("^qwen[0-9.]+-[a-z0-9-]{1,48}$")
+        val SUPPORTED_MODELS = QwenCloudConfigurationStore.SUPPORTED_MODELS
     }
 }
 
