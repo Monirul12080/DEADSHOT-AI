@@ -9,6 +9,8 @@ import com.deadshot.ai.core.models.BundledModelAssets
 import com.deadshot.ai.core.audio.BundledTtsAssets
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
+import com.deadshot.ai.core.audio.AudioIntelligenceServiceBridge
+import com.deadshot.ai.core.audio.DeadshotAudioSessionFactory
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
 import com.deadshot.ai.core.providers.GeminiConfigurationStore
@@ -72,6 +74,11 @@ class DeadshotRuntime(context: Context) {
     )
 
     init {
+        AudioIntelligenceServiceBridge.factory = DeadshotAudioSessionFactory(
+            installer = audioModelInstaller,
+            asr = offlineAsr,
+            brain = brain,
+        )
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
