@@ -20,6 +20,9 @@ REQUIRED = [
     "assets/tts/tiny-swara/onnx/tiny-swara-int8.onnx",
     "assets/tts/mithi-tiny/onnx/decoder.onnx.gz",
     "lib/arm64-v8a/libai-chat.so",
+    "lib/arm64-v8a/libsherpa-onnx-jni.so",
+    "lib/arm64-v8a/libsherpa-onnx-c-api.so",
+    "lib/arm64-v8a/libonnxruntime.so",
 ]
 
 
