@@ -148,6 +148,39 @@ class DeadshotAudioSessionFactory(
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
         if (!asr.isInstalled) {\n            AudioUiStateStore.idle("Wake Word model is installed, but Whisper ASR is not installed. Download the offline speech pack first.")\n            return null\n        }\n        val wakeModel = installer.installedWakeWordModelOrNull() ?: return null
+        val environmentModel = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
+            installer.installedEnvironmentalSoundModelOrNull()
+        } else null
+        val environmentProcessor = environmentModel?.let { model ->
+            SherpaEnvironmentalSoundProcessor(
+                modelPath = model.modelFile.absolutePath,
+                labelsPath = model.labelsFile.absolutePath,
+                onEvents = { detected ->
+                    val relevant = detected.filter { event ->
+                        AudioModelPackCatalog.monitoredSoundLabels.contains(event.label)
+                    }
+                    if (relevant.isNotEmpty()) {
+                        val description = relevant.joinToString("; ") {
+                            "${it.label} (confidence ${"%.2f".format(it.confidence)})"
+                        }
+                        scope.launch {
+                            val interactionId = AudioUiStateStore.environmentalEvent(description)
+                            try {
+                                val response = brain.generate(
+                                    ModelRequest(
+                                        prompt = "DEADSHOT detected these environmental audio labels from the owner's explicitly enabled local sound monitor: $description. Treat them as probabilistic sound classifications, not confirmed emergencies. Briefly explain what may have happened and do not take external actions.",
+                                        sensitivity = DataSensitivity.PERSONAL,
+                                    )
+                                ).getOrThrow()
+                                AudioUiStateStore.response(interactionId, response.text)
+                            } catch (error: Throwable) {
+                                AudioUiStateStore.error("Could not analyze environmental sound event: ${error.message ?: "unknown error"}")
+                            }
+                        }
+                    }
+                },
+            )
+        }
         lateinit var coordinator: AudioIntelligenceCoordinator
         val commandTranscriber = SharedStreamCommandTranscriber(
             asr = asr,
@@ -173,7 +206,7 @@ class DeadshotAudioSessionFactory(
         coordinator = AudioIntelligenceCoordinator(
             wakeWordProcessor = wakeProcessor,
             commandVadProcessor = commandTranscriber,
-            environmentProcessor = null,
+            environmentProcessor = environmentProcessor,
             onWakeWord = { AudioUiStateStore.listening() },
         )
         coordinator.attach()
