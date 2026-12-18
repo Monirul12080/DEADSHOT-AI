@@ -1,0 +1,59 @@
+# DEADSHOT Audio Model Pack — pinned acquisition plan
+
+This file is the source-of-truth for model selection. Model weights are downloaded on demand to app-private storage; they are never bundled into the APK.
+
+## 1. Wake word: "Deadshot"
+
+- Runtime: sherpa-onnx 1.13.5 `KeywordSpotter` (CPU, one thread).
+- Upstream model: `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`.
+- Language: English only. The trigger phrase is English "Deadshot"; Bengali wake phrases are not claimed.
+- Upstream release asset:
+  `https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2`
+- Archive size: 17,626,723 bytes.
+- SHA-256: `f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a`.
+- Provenance: upstream release asset and release checksum, independently recorded by the mirror at
+  `https://huggingface.co/ipsilondev/sherpa-onnx-kws-zipformer`.
+- Keep only INT8 encoder, standard decoder, INT8 joiner, tokens and BPE support files. Do not retain test WAVs or FP32 duplicates.
+- Before shipping the installer, verify the downloaded archive hash, safe-extract into a temporary directory (reject absolute paths, '..', symlinks and unexpected expansion), verify the extracted files against the upstream model manifest, then atomically promote the model directory.
+- The keyword phrase must be encoded using the model's BPE vocabulary. Do not write plain "deadshot" as if it were a valid token sequence. Until tokenizer integration is complete, the KWS adapter must remain disabled and UI must say "model not configured".
+
+## 2. Environmental sound tagging
+
+- Runtime: sherpa-onnx 1.13.5 `AudioTagging`, CPU, one thread.
+- Model: `sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/model.int8.onnx`.
+- Model size: 27,038,066 bytes.
+- Model SHA-256: `69304b8a1b96bbe6b7d16c24079f0732c65faf3568a14cb82a8238c709afe76c`.
+- Labels: `class_labels_indices.csv`, 14.7 kB, from the same upstream model repository.
+- Model URL:
+  `https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/e4247f89ed94da978e043b3d98a409a32bcbbd34/model.int8.onnx`
+- Labels URL:
+  `https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/e4247f89ed94da978e043b3d98a409a32bcbbd34/class_labels_indices.csv`
+- Pin both files to the same immutable repository commit. Do not use a moving `main` URL.
+- Expected event labels include Dog/Bark, Baby cry, Vehicle horn, Siren, Doorbell, Knock, Glass and Breaking. Detection is probabilistic AudioSet tagging, not a guaranteed alarm system.
+- Do not enable event alerts until per-device thresholds and false-positive tests have been run.
+
+## 3. Voice activity detection
+
+- Runtime: sherpa-onnx `Vad` with Silero VAD, 16 kHz, CPU, one thread.
+- Upstream source: sherpa-onnx ASR model release; supported model variants are documented at
+  `https://k2-fsa.github.io/sherpa/onnx/vad/silero-vad.html`.
+- Candidate int8 file is about 208 KB and supports 16 kHz. A pinned SHA-256 must be copied from the exact upstream release checksum before enabling downloads.
+- Until that hash is checked into code, keep the existing energy gate as a conservative fallback and do not report Silero as installed.
+
+## 4. Storage and runtime policy
+
+- All model downloads are explicit owner actions, resumable where supported, hash-verified and stored under app-private files.
+- No model weights in APK; no background or boot-time microphone activation.
+- One AudioRecord stream only. Resident KWS is the only always-on neural model; ASR and tagging are loaded on demand.
+- Environmental monitoring is a separate opt-in setting.
+- No raw PCM persistence or upload by default.
+- If memory headroom is low, do not load ASR/tagging; return a clear status and keep the wake listener only if it remains within budget.
+
+## 5. Acceptance criteria
+
+- KWS: verify at least 20 positive "Deadshot" utterances across quiet/noisy distances and at least 60 minutes negative audio; record false accepts and missed triggers. Thresholds are tuned from results, not guessed.
+- ASR: test Bangla, English and mixed Bangla-English utterances; report word error observations, not an unsupported accuracy percentage.
+- Audio tagging: use labeled samples for alarm, knock, dog bark, horn, siren, doorbell and glass break; report precision/recall per class.
+- Lifecycle: test permission revoke, app background, screen-off, Android 11 OEM battery restrictions, stop action and process death.
+- Device QA: record peak/steady RAM, CPU, temperature and battery drain on the target Infinix HOT 11S.
+- CI success is not equivalent to device validation.
