@@ -297,7 +297,11 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 destination.length() in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES &&
                 CancellableFileDigest.sha256(destination).equals(QWEN_VISION_PROJECTOR_SHA256, ignoreCase = true)
             ) {
-                saveQwenProjectorSelection(destination)
+                engineMutex.withLock {
+                    if (engine.state.value.isModelLoaded) engine.cleanUp()
+                    initializedProjectorPath = null
+                    saveQwenProjectorSelection(destination)
+                }
                 return@withContext destination
             }
 
@@ -559,6 +563,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         if (initialized is InferenceEngine.State.Error) {
             throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
         }
+        if (engine.state.value.isModelLoaded) engine.cleanUp()
         initializedProjectorPath = null
         engine.loadModel(model.absolutePath)
         val systemPrompt = if (selectedModelId == MODEL_ID_LFM3) {
