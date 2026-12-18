@@ -156,6 +156,48 @@ class AudioModelPackInstaller(
     }
 
     /** True when the pinned model assets are installed and their file hashes still match. */
+    /** Apply the CI-generated DEADSHOT phrase to an already verified model pack without redownloading it. */
+    suspend fun configureInstalledWakeWordPack(): InstalledWakeWordModel = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val directory = File(root, "wake-word/deadshot-en")
+            require(isWakeWordModelPackInstalled()) {
+                "A complete hash-verified Wake Word model pack must be installed before configuring the phrase."
+            }
+            val marker = File(directory, VERIFIED_MARKER)
+            val currentLines = marker.readLines(Charsets.UTF_8)
+            val currentValues = currentLines.mapNotNull { line ->
+                val split = line.indexOf('=')
+                if (split <= 0) null else line.substring(0, split) to line.substring(split + 1)
+            }.toMap()
+            val expectedArchiveSha = AudioModelPackCatalog.wakeWord.assets.single().sha256
+            require(currentValues["archive_sha256"] == expectedArchiveSha) {
+                "Installed Wake Word pack does not match the pinned archive."
+            }
+
+            installBundledDeadshotKeywordFile(directory, expectedArchiveSha)
+            val keywordSha = CancellableFileDigest.sha256(File(directory, "keywords.txt"))
+            val updatedLines = currentLines.filterNot { it.startsWith("keywords.txt=") } +
+                "keywords.txt=$keywordSha"
+            val temporaryMarker = File(directory, "$VERIFIED_MARKER.part")
+            temporaryMarker.writeText(updatedLines.joinToString("\n") + "\n", Charsets.UTF_8)
+            try {
+                java.nio.file.Files.move(
+                    temporaryMarker.toPath(),
+                    marker.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (error: Throwable) {
+                temporaryMarker.delete()
+                throw IOException("Could not atomically update the verified Wake Word marker.", error)
+            }
+            require(isWakeWordInstalled()) {
+                "The configured DEADSHOT wake phrase did not pass its final integrity check."
+            }
+            installedWakeWordModel(directory)
+        }
+    }
+
     suspend fun isWakeWordModelPackInstalled(): Boolean = withContext(Dispatchers.IO) {
         val directory = File(root, "wake-word/deadshot-en")
         val marker = File(directory, VERIFIED_MARKER)
