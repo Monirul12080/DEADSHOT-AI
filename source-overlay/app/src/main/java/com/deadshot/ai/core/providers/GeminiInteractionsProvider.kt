@@ -2,6 +2,7 @@ package com.deadshot.ai.core.providers
 
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelProvider
+import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import kotlinx.coroutines.CancellationException
@@ -12,6 +13,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.Base64
 
 /**
  * Optional online provider using Google's stateless Interactions REST API.
@@ -26,6 +28,8 @@ class GeminiInteractionsProvider(
     override val id: String = "google-gemini-interactions"
     override val supportsPersonalData: Boolean
         get() = allowPersonalData()
+
+    override val supportsImages: Boolean = true
 
     override val isReady: Boolean
         get() = runCatching { !apiKey().isNullOrBlank() }.getOrDefault(false)
@@ -59,7 +63,7 @@ class GeminiInteractionsProvider(
             try {
                 val payload = JSONObject()
                     .put("model", model)
-                    .put("input", request.prompt)
+                    .put("input", buildGeminiInteractionInput(request))
                     .put("store", false)
                 connection.outputStream.use { stream ->
                     stream.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
@@ -129,4 +133,15 @@ private fun collectGeminiOutputText(value: Any?, target: MutableList<String>) {
             }
         }
     }
+}
+
+
+/** Builds the Interactions API text/image input without persisting image bytes. */
+internal fun buildGeminiInteractionInput(request: ModelRequest): Any {
+    val image = request.image ?: return request.prompt
+    require(image.bytes.size <= ModelImage.MAX_BYTES) { "Image payload exceeds the mobile safety limit." }
+    return JSONArray()
+        .put(JSONObject().put("type", "text").put("text", request.prompt))
+        .put(JSONObject().put("type", "image").put("mime_type", image.mimeType)
+            .put("data", Base64.getEncoder().encodeToString(image.bytes)))
 }
