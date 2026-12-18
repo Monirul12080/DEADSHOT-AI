@@ -47,6 +47,7 @@ object AudioUiStateStore {
     private const val MAX_RETAINED_EVENTS = 64
     private const val MAX_PENDING_INTERACTIONS = 128
     private val interactionIds = AtomicLong(0L)
+    private val eventSequenceIds = AtomicLong(0L)
     private val eventLock = Any()
     private val sourceByInteraction = LinkedHashMap<Long, String>()
 
@@ -95,7 +96,7 @@ object AudioUiStateStore {
         )
         appendEventLocked(
             AudioUiEvent.Transcript(
-                sequenceId = id * 2L - 1L,
+                sequenceId = eventSequenceIds.incrementAndGet(),
                 interactionId = id,
                 source = "voice",
                 text = text,
@@ -134,7 +135,7 @@ object AudioUiStateStore {
         // Always append the result; a newer interaction must not erase an older response.
         appendEventLocked(
             AudioUiEvent.Response(
-                sequenceId = id * 2L,
+                sequenceId = eventSequenceIds.incrementAndGet(),
                 interactionId = id,
                 source = source,
                 text = text,
