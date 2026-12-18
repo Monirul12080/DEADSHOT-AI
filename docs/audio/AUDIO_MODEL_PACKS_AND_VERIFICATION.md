@@ -25,9 +25,9 @@ This file is the source-of-truth for model selection. Model weights are download
 - Model SHA-256: `69304b8a1b96bbe6b7d16c24079f0732c65faf3568a14cb82a8238c709afe76c`.
 - Labels: `class_labels_indices.csv`, 14.7 kB, from the same upstream model repository.
 - Model URL:
-  `https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/e4247f89ed94da978e043b3d98a409a32bcbbd34/model.int8.onnx`
+  `https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/c24f9d0fdf7d0b8c0c4f9733aa0cac51fda10c95/model.int8.onnx`
 - Labels URL:
-  `https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/e4247f89ed94da978e043b3d98a409a32bcbbd34/class_labels_indices.csv`
+  `https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/c24f9d0fdf7d0b8c0c4f9733aa0cac51fda10c95/class_labels_indices.csv`
 - Pin both files to the same immutable repository commit. Do not use a moving `main` URL.
 - Expected event labels include Dog/Bark, Baby cry, Vehicle horn, Siren, Doorbell, Knock, Glass and Breaking. Detection is probabilistic AudioSet tagging, not a guaranteed alarm system.
 - Do not enable event alerts until per-device thresholds and false-positive tests have been run.
