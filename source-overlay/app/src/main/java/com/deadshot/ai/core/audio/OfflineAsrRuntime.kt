@@ -78,7 +78,7 @@ class OfflineAsrRuntime(context: Context) {
         val remainingBytes = assets.sumOf { spec ->
             val destination = File(modelDirectory, spec.name)
             if (destination.isFile && destination.length() == spec.size &&
-                CancellableFileDigest.sha256(destination).equals(spec.sha256, ignoreCase = true)
+                CancellableFileDigest.CancellableFileDigest.sha256(destination).equals(spec.sha256, ignoreCase = true)
             ) {
                 0L
             } else {
@@ -101,13 +101,13 @@ class OfflineAsrRuntime(context: Context) {
     private suspend fun downloadVerified(spec: AssetSpec) = withContext(Dispatchers.IO) {
         val destination = File(modelDirectory, spec.name)
         if (destination.isFile && destination.length() == spec.size &&
-            sha256(destination).equals(spec.sha256, ignoreCase = true)
+            CancellableFileDigest.sha256(destination).equals(spec.sha256, ignoreCase = true)
         ) return@withContext
 
         val partial = File(modelDirectory, spec.name + ".part")
         if (partial.length() > spec.size) partial.delete()
         if (partial.isFile && partial.length() == spec.size) {
-            if (CancellableFileDigest.sha256(partial).equals(spec.sha256, ignoreCase = true)) {
+            if (CancellableFileDigest.CancellableFileDigest.sha256(partial).equals(spec.sha256, ignoreCase = true)) {
                 if (destination.exists() && !destination.delete()) throw IOException("Could not replace ${spec.name}.")
                 if (!partial.renameTo(destination)) throw IOException("Could not install completed ASR file ${spec.name}.")
                 return@withContext
@@ -171,7 +171,7 @@ class OfflineAsrRuntime(context: Context) {
                 }
             }
             require(partial.length() == spec.size) { "ASR model ${spec.name} is incomplete. Retry to resume the download." }
-            if (!sha256(partial).equals(spec.sha256, ignoreCase = true)) {
+            if (!CancellableFileDigest.sha256(partial).equals(spec.sha256, ignoreCase = true)) {
                 partial.delete()
                 throw IOException("ASR model ${spec.name} failed SHA-256 verification; the rejected partial was deleted.")
             }

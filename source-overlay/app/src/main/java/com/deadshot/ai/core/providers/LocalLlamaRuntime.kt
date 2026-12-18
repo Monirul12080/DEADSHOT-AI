@@ -143,10 +143,14 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
         val partial = File(modelDirectory, "$QWEN_FILE_NAME.part")
         if (partial.isFile && partial.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
-            val partialIsComplete = runCatching {
+            val partialIsComplete = try {
                 validateGgufHeader(partial)
-                CancellableFileDigest.sha256(partial).equals(QWEN_SHA256, ignoreCase = true)
-            }.getOrDefault(false)
+                CancellableFileDigest.CancellableFileDigest.sha256(partial).equals(QWEN_SHA256, ignoreCase = true)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
             if (partialIsComplete) {
                 if (destination.exists() && !destination.delete()) {
                     throw IOException("Could not replace the previous Qwen model file.")
@@ -253,7 +257,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 partial.delete()
                 throw IOException("The downloaded file is not a valid GGUF model.", error)
             }
-            if (!sha256(partial).equals(QWEN_SHA256, ignoreCase = true)) {
+            if (!CancellableFileDigest.sha256(partial).equals(QWEN_SHA256, ignoreCase = true)) {
                 partial.delete()
                 throw IOException("Qwen SHA-256 verification failed. The rejected partial file was deleted; retry the download.")
             }
