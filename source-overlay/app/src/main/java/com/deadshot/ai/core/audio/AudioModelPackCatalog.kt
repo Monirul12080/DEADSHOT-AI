@@ -74,9 +74,8 @@ object AudioModelPackCatalog {
     )
 
     /**
-     * Sherpa-ONNX's Silero VAD v4 16 kHz-only model.
-     * The official GitHub release asset publishes a SHA-256 digest and size;
-     * do not substitute the larger upstream Silero v5 model.
+     * Official Sherpa-ONNX Silero VAD model for the 16 kHz CPU pipeline.
+     * The exact release asset size and SHA-256 are pinned below.
      */
     val sileroVad = AudioModelPack(
         id = SILERO_VAD_ID,
