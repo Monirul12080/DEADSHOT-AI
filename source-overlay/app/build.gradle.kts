@@ -46,6 +46,43 @@ android {
     }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
+// Sherpa-ONNX publishes Android JNI libraries plus desktop runtime copies as
+// AAR assets. androidResources.ignoreAssetsPatterns alone does not remove AAR
+// assets from the merged asset tree on every AGP version, so prune the four
+// non-Android folders after mergeDebugAssets and before compressDebugAssets.
+val pruneDesktopSherpaAssets by tasks.registering {
+    dependsOn(tasks.named("mergeDebugAssets"))
+    doLast {
+        val mergedAssets = layout.buildDirectory.dir("intermediates/merged_assets").get().asFile
+        if (!mergedAssets.isDirectory) {
+            throw GradleException("Merged Android asset directory was not produced: $mergedAssets")
+        }
+        val desktopPrefixes = listOf(
+            "sherpa-onnx/native/osx-x64/",
+            "sherpa-onnx/native/osx-aarch64/",
+            "sherpa-onnx/native/win-x64/",
+            "sherpa-onnx/native/win-arm64/"
+        )
+        val desktopFiles = fileTree(mergedAssets).matching {
+            desktopPrefixes.forEach { prefix -> include("**/$prefix**") }
+        }.files
+        var removed = 0
+        desktopFiles.forEach { file ->
+            if (file.isFile) {
+                if (!file.delete()) {
+                    throw GradleException("Could not remove non-Android Sherpa asset: $file")
+                }
+                removed++
+            }
+        }
+        logger.lifecycle("DEADSHOT APK optimisation: removed $removed desktop-only Sherpa asset files.")
+    }
+}
+
+tasks.matching { it.name == "compressDebugAssets" }.configureEach {
+    dependsOn(pruneDesktopSherpaAssets)
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
