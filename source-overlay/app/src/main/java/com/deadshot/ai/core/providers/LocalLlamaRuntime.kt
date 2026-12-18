@@ -16,6 +16,9 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.deadshot.ai.core.brain.runCatchingCancellable
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -35,6 +38,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
     private val modelDirectory = File(appContext.filesDir, "models").apply {
         check(exists() || mkdirs()) { "Unable to create private model directory." }
     }
+    // File operations serialize imports/downloads; engine operations serialize
+    // load, unload, inference and the final model-file replacement.
+    private val modelFileMutex = Mutex()
+    private val engineMutex = Mutex()
 
     private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AiChat.getInferenceEngine(appContext)
@@ -70,7 +77,8 @@ class LocalLlamaRuntime private constructor(context: Context) {
             ?: selectedModel?.name
             ?: "No GGUF model installed"
 
-    suspend fun importModel(contentResolver: ContentResolver, uri: Uri): File = withContext(Dispatchers.IO) {
+    suspend fun importModel(contentResolver: ContentResolver, uri: Uri): File =
+        modelFileMutex.withLock { withContext(Dispatchers.IO) {
         val availableBytes = StatFs(modelDirectory.absolutePath).availableBytes
         val maximumByStorage = (availableBytes - MINIMUM_FREE_SPACE_BYTES).coerceAtLeast(0L)
         val importLimit = minOf(MAX_MODEL_BYTES, maximumByStorage)
@@ -85,12 +93,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
             "This model is too large for the configured on-device storage limit."
         }
 
-        val temporaryFile = File(modelDirectory, "$MODEL_FILE_NAME.part")
-        val destination = File(modelDirectory, MODEL_FILE_NAME)
-        if (engine.state.value.isModelLoaded) {
-            engine.cleanUp()
-        }
-
+        val temporaryFile = File.createTempFile(".${MODEL_FILE_NAME}.", ".part", modelDirectory)
         try {
             val input = contentResolver.openInputStream(uri)
                 ?: throw IOException("Android could not open the selected GGUF file.")
@@ -99,6 +102,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 temporaryFile.outputStream().buffered().use { target ->
                     val buffer = ByteArray(COPY_BUFFER_BYTES)
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val read = source.read(buffer)
                         if (read < 0) break
                         copied += read
@@ -119,19 +123,25 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 }
             }
 
-            installModelFile(temporaryFile, "Imported GGUF model")
+            engineMutex.withLock {
+                if (engine.state.value.isModelLoaded) engine.cleanUp()
+                installModelFile(temporaryFile, "Imported GGUF model")
+            }
         } catch (error: Throwable) {
             temporaryFile.delete()
             throw error
+        } finally {
+            if (temporaryFile.exists()) temporaryFile.delete()
         }
-    }
+        } }
 
     /**
      * Downloads the pinned Qwen3.5-2B GGUF only after an explicit owner action.
      * A .part file is retained on network failure and resumed with HTTP Range.
      * The completed file is accepted only after its GGUF header and SHA-256 pass.
      */
-    suspend fun downloadQwen35(): File = withContext(Dispatchers.IO) {
+    suspend fun downloadQwen35(): File =
+        modelFileMutex.withLock { withContext(Dispatchers.IO) {
         val destination = File(modelDirectory, QWEN_FILE_NAME)
         if (destination.isFile &&
             destination.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES &&
@@ -143,18 +153,12 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
         val partial = File(modelDirectory, "$QWEN_FILE_NAME.part")
         if (partial.isFile && partial.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
-            val partialIsComplete = runCatching {
+            val partialIsComplete = runCatchingCancellable {
                 validateGgufHeader(partial)
                 CancellableFileDigest.sha256(partial).equals(QWEN_SHA256, ignoreCase = true)
             }.getOrDefault(false)
             if (partialIsComplete) {
-                if (destination.exists() && !destination.delete()) {
-                    throw IOException("Could not replace the previous Qwen model file.")
-                }
-                if (!partial.renameTo(destination)) {
-                    throw IOException("Could not install the already-complete Qwen model download.")
-                }
-                saveQwenSelection(destination)
+                replaceQwenFile(partial, destination)
                 return@withContext destination
             }
         }
@@ -253,24 +257,46 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 partial.delete()
                 throw IOException("The downloaded file is not a valid GGUF model.", error)
             }
-            if (!sha256(partial).equals(QWEN_SHA256, ignoreCase = true)) {
+            if (!CancellableFileDigest.sha256(partial).equals(QWEN_SHA256, ignoreCase = true)) {
                 partial.delete()
                 throw IOException("Qwen SHA-256 verification failed. The rejected partial file was deleted; retry the download.")
             }
 
-            if (engine.state.value.isModelLoaded) engine.cleanUp()
-            if (destination.exists() && !destination.delete()) {
-                throw IOException("Could not replace the previous Qwen model file.")
-            }
-            if (!partial.renameTo(destination)) {
-                throw IOException("Could not move the verified Qwen model into app-private storage.")
-            }
-            saveQwenSelection(destination)
+            replaceQwenFile(partial, destination)
             destination
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } finally {
             connection?.disconnect()
+        }
+        } }
+
+    private suspend fun replaceQwenFile(partial: File, destination: File) {
+        engineMutex.withLock {
+            if (engine.state.value.isModelLoaded) engine.cleanUp()
+            val backup = File(modelDirectory, "$QWEN_FILE_NAME.previous")
+            if (backup.exists() && !backup.delete()) {
+                throw IOException("Could not clear the previous Qwen model backup.")
+            }
+            val hadPrevious = destination.exists()
+            if (hadPrevious && !destination.renameTo(backup)) {
+                throw IOException("Could not protect the previous Qwen model before replacement.")
+            }
+            try {
+                if (!partial.renameTo(destination)) {
+                    throw IOException("Could not install the verified Qwen model into app-private storage.")
+                }
+                saveQwenSelection(destination)
+            } catch (error: Throwable) {
+                if (destination.exists() && !destination.delete()) {
+                    throw IOException("New Qwen file could not be removed after a failed replacement; previous model remains backed up.", error)
+                }
+                if (hadPrevious && !backup.renameTo(destination)) {
+                    throw IOException("New Qwen installation failed and previous model could not be restored.", error)
+                }
+                throw error
+            }
+            if (backup.exists()) backup.delete()
         }
     }
 
@@ -285,22 +311,23 @@ class LocalLlamaRuntime private constructor(context: Context) {
     }
 
     /** Extracts one model from the signed APK asset pack and records the selected role. */
-    suspend fun installBundledModel(assets: com.deadshot.ai.core.models.BundledModelAssets, modelId: String): File = withContext(Dispatchers.IO) {
-        val files = assets.materializeModel(modelId)
-        if (engine.state.value.isModelLoaded) {
-            engine.cleanUp()
-        }
-        val modelPath = files.modelFile.relativeTo(modelDirectory).invariantSeparatorsPath
-        val projectorPath = files.projectorFile?.relativeTo(modelDirectory)?.invariantSeparatorsPath
-        val saved = preferences.edit()
-            .putString(KEY_MODEL_PATH, modelPath)
-            .putString(KEY_MODEL_ID, modelId)
-            .putString(KEY_PROJECTOR_PATH, projectorPath)
-            .putString(KEY_MODEL_DISPLAY_NAME, files.info.name)
-            .commit()
-        if (!saved) throw IOException("Model was verified and extracted, but its selection could not be saved.")
-        files.modelFile
-    }
+    suspend fun installBundledModel(assets: com.deadshot.ai.core.models.BundledModelAssets, modelId: String): File =
+        modelFileMutex.withLock { withContext(Dispatchers.IO) {
+            val files = assets.materializeModel(modelId)
+            engineMutex.withLock {
+                if (engine.state.value.isModelLoaded) engine.cleanUp()
+                val modelPath = files.modelFile.relativeTo(modelDirectory).invariantSeparatorsPath
+                val projectorPath = files.projectorFile?.relativeTo(modelDirectory)?.invariantSeparatorsPath
+                val saved = preferences.edit()
+                    .putString(KEY_MODEL_PATH, modelPath)
+                    .putString(KEY_MODEL_ID, modelId)
+                    .putString(KEY_PROJECTOR_PATH, projectorPath)
+                    .putString(KEY_MODEL_DISPLAY_NAME, files.info.name)
+                    .commit()
+                if (!saved) throw IOException("Model was verified and extracted, but its selection could not be saved.")
+                files.modelFile
+            }
+        } }
 
     val isQwen35Installed: Boolean
         get() = selectedModel != null && selectedModelId == MODEL_ID_QWEN35
@@ -308,7 +335,8 @@ class LocalLlamaRuntime private constructor(context: Context) {
     val isLfm3OmniInstalled: Boolean
         get() = selectedModel != null && selectedModelId == MODEL_ID_LFM3 && selectedProjector != null
 
-    suspend fun loadSelectedModel() = withContext(Dispatchers.IO) {
+    suspend fun loadSelectedModel() =
+        modelFileMutex.withLock { engineMutex.withLock { withContext(Dispatchers.IO) {
         val model = selectedModel ?: throw IllegalStateException("Choose a GGUF file before loading a local model.")
         if (selectedModelId == MODEL_ID_QWEN35) {
             require(model.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
@@ -362,13 +390,14 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 throw IOException("LFM3 multimodal projector initialization failed (native status " + status + ").")
             }
         }
-    }
+        } } }
 
-    suspend fun unloadModel() = withContext(Dispatchers.IO) {
+    suspend fun unloadModel() = engineMutex.withLock { withContext(Dispatchers.IO) {
         if (engine.state.value.isModelLoaded) engine.cleanUp()
-    }
+    } }
 
-    suspend fun analyzeMedia(mediaFile: File, prompt: String, maxTokens: Int = 256): String = withContext(Dispatchers.IO) {
+    suspend fun analyzeMedia(mediaFile: File, prompt: String, maxTokens: Int = 256): String =
+        engineMutex.withLock { withContext(Dispatchers.IO) {
         require(isLfm3OmniLoaded) { "Load LFM3-Omni and its projector before analysing image or audio media." }
         require(mediaFile.isFile && mediaFile.length() in 1L..MAX_MEDIA_FILE_BYTES) {
             "Selected media file is missing or exceeds the 100 MB mobile safety limit."
@@ -381,9 +410,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
             throw IOException(result.removePrefix(NATIVE_ERROR_PREFIX))
         }
         result.trim()
-    }
+    } }
 
-    suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String = withContext(Dispatchers.IO) {
+    suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String =
+        engineMutex.withLock { withContext(Dispatchers.IO) {
         require(prompt.isNotBlank()) { "Local prompt cannot be blank." }
         require(prompt.length <= MAX_PROMPT_CHARACTERS) {
             "This prompt is too long for the current mobile context profile. Shorten it or reduce saved context."
@@ -395,7 +425,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 .collect { token -> output.append(token) }
         }
         output.toString().trim()
-    }
+    } }
 
     fun modelName(): String = selectedModelDisplayName
 
