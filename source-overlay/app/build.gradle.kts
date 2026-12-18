@@ -33,10 +33,22 @@ android {
     }
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
     androidResources {
-        // .gzasset avoids AAPT's terminal .gz rewriting while retaining the upstream gzip bytes.
+        // .gzasset avoids AAPT's terminal .gz rewriting while retaining upstream gzip bytes.
         noCompress += listOf("gguf", "gzasset")
     }
-    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    packaging {
+        resources {
+            // sherpa-onnx publishes non-Android native libraries as root-level JAR resources.
+            // AAPT asset filters do not remove these JAR resources; exclude only foreign platforms.
+            // Android arm64 .so files are packaged under lib/arm64-v8a and remain untouched.
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "sherpa-onnx/native/osx-*/**",
+                "sherpa-onnx/native/win-*/**",
+                "sherpa-onnx/native/linux-*/**"
+            )
+        }
+    }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
