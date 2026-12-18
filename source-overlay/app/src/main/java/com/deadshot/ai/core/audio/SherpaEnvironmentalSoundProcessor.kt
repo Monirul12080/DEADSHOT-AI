@@ -24,6 +24,7 @@ class SherpaEnvironmentalSoundProcessor(
     private val onEvents: (List<DetectedSoundEvent>) -> Unit,
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
+    private val classificationPending = AtomicBoolean(false)
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "Deadshot-AudioTagging").apply { priority = Thread.NORM_PRIORITY }
     }
@@ -58,7 +59,19 @@ class SherpaEnvironmentalSoundProcessor(
                 result
             }
         }
-        if (ready != null) executor.execute { classify(ready) }
+        if (ready != null && classificationPending.compareAndSet(false, true)) {
+            try {
+                executor.execute {
+                    try {
+                        if (!closed.get()) classify(ready)
+                    } finally {
+                        classificationPending.set(false)
+                    }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                classificationPending.set(false)
+            }
+        }
     }
 
     private fun classify(samples: FloatArray) {
@@ -83,9 +96,15 @@ class SherpaEnvironmentalSoundProcessor(
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
-            executor.shutdownNow()
             synchronized(lock) { window.clear() }
-            runCatching { tagger.release() }
+            // Release the native tagger after any in-flight classification has completed.
+            // Do not free JNI state concurrently with tagger.compute().
+            runCatching {
+                executor.execute { runCatching { tagger.release() } }
+                executor.shutdown()
+            }.onFailure {
+                executor.shutdownNow()
+            }
             lastReported.clear()
         }
     }
