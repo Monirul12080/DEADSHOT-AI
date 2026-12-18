@@ -28,8 +28,8 @@ class DeadshotRuntime(context: Context) {
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
 
-    // Backend-only blueprints are visible to the orchestrator, but are not executable
-    // until their real engine adapters and quality tests have been integrated.
+    // Every specialist is registered below as a bounded text/planning adapter.
+    // Real external engines remain separately gated and are never implied by this registration.
     /**
      * All specialist roles are always available to the Master Brain as backend
      * text/planning adapters. A text adapter is not a substitute for its named
