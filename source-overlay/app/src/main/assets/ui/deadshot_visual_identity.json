@@ -1,0 +1,33 @@
+{
+  "product": "DEADSHOT AI",
+  "visual_identity": {
+    "app_icon": {
+      "selected": "Logo #4",
+      "motif": "orbital eye / silver-blue-violet intelligence mark",
+      "state": "applied_to_launcher"
+    },
+    "master_brain": {
+      "selected": "Orb #10",
+      "motif": "user-selected bottom-right artwork: dark blue-violet plasma vortex with silver-gold orbital shell and illuminated circular pedestal",
+      "asset": "res/drawable-nodpi/deadshot_orb10.jpg",
+      "state": "exact_selected_artwork_displayed_with_subtle_state_aware_pulse"
+    },
+    "home_background": {
+      "selected": "Background #6",
+      "motif": "Moonlit hooded sentinel before an icy-blue full moon, blue-violet cliffs, mist and luminous water",
+      "state": "native_compose_canvas_background_only"
+    },
+    "mobile_home": {
+      "selected": "Existing DEADSHOT Home Screen UI",
+      "motif": "Existing interactive Compose home screen retained; background artwork does not define or replace the UI layout",
+      "state": "existing_interactive_compose_layout_preserved"
+    }
+  },
+  "target": {
+    "platform": "Android",
+    "min_api": 30,
+    "interaction": "touch-first portrait smartphone UI",
+    "memory_strategy": "lightweight native Compose Canvas background; existing selected Orb #10 drawable retained"
+  },
+  "created_utc": "2026-12-18"
+}
