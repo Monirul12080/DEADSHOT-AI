@@ -19,7 +19,9 @@ Last reviewed: 2026-12-18.
 
 ## Implemented but not yet proven on the target phone
 
-- Local Qwen llama.cpp runtime, resumable model download and SHA-256 verification.
+- Local Qwen3.5-2B llama.cpp runtime, resumable text-model download and SHA-256 verification.
+- Matching Qwen3.5-2B Q8_0 vision projector download, SHA-256 verification and libmtmd initialization path; local screen/image requests are routed to Qwen only when the projector is verified and loaded.
+- Explicit Qwen Cloud Model Studio provider using encrypted API-key storage, workspace/region validation, documented Qwen3.5 vision model IDs and explicit opt-in for personal-data transfer.
 - Offline Whisper Tiny ASR download/verification and utterance recording; concurrent model downloads are serialized and HTTP Range resume metadata is checked against the pinned file size.
 - Android AccessibilityService declaration and owner-controlled service settings.
 - Encrypted project history and native Android UI.
@@ -40,11 +42,12 @@ The final ZIP packager does not render videos. It only packages verified inputs 
 1. Merge the reconciled CI and integration changes only after current-head CI passes.
 2. Run the full Android unit tests, native build, APK asset/hash verification and inspect the resulting APK payload.
 3. Install on the physical Android 11 target phone and verify app launch, accessibility permission, storage use and memory behaviour.
-4. Test on-device Qwen load/unload, Bengali/English prompts, interruption recovery and OOM handling.
-5. Test Whisper download resume, integrity, microphone grant/denial, Bengali/English transcription and cleanup.
-6. Implement and validate native TTS adapters; bundled TTS model files are not an active engine by themselves.
-7. Build real narration, music/SFX, timeline, motion graphics, preview, QC and render engines.
-8. Add general web/source verification, asset-rights checks, channel analytics and other provider connections with clear consent and provenance.
-9. Validate the complete creator pipeline end-to-end and verify the exact final ZIP contents on-device.
+4. Test on-device Qwen text and Q8_0 vision projector load/unload, Bengali/English prompts, known-image understanding with networking disabled, interruption recovery and OOM handling.
+5. Test optional Qwen Cloud text/image calls, workspace/region errors, API failure handling and privacy routing: AUTO images stay local, CLOUD_ONLY requires an explicit action, and confidential images never route to cloud.
+6. Test Whisper download resume, integrity, microphone grant/denial, Bengali/English transcription and cleanup.
+7. Implement and validate native TTS adapters; bundled TTS model files are not an active engine by themselves.
+8. Build real narration, music/SFX, timeline, motion graphics, preview, QC and render engines.
+9. Add general web/source verification, asset-rights checks, channel analytics and other provider connections with clear consent and provenance.
+10. Validate the complete creator pipeline end-to-end and verify the exact final ZIP contents on-device.
 
 No feature is release-complete solely because a profile, prompt, checklist or placeholder adapter exists.
