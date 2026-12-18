@@ -76,6 +76,35 @@ private fun DeadshotBackground(modifier: Modifier = Modifier) {
         val left=Path().apply{moveTo(0f,h*.47f);lineTo(w*.08f,h*.52f);lineTo(w*.15f,h*.60f);lineTo(w*.19f,h*.72f);lineTo(w*.10f,h*.82f);lineTo(0f,h*.77f);close()}
         val right=Path().apply{moveTo(w,h*.45f);lineTo(w*.91f,h*.54f);lineTo(w*.84f,h*.65f);lineTo(w*.82f,h*.77f);lineTo(w*.93f,h*.84f);lineTo(w,h*.78f);close()}
         drawPath(left,Color(0xFF030B1B));drawPath(right,Color(0xFF030B1B))
+        // Futuristic skyline framing the sentinel and the Orb, replacing the old cliff/water mood.
+        val towerXs = listOf(.015f, .075f, .145f, .205f, .785f, .855f, .925f)
+        towerXs.forEachIndexed { index, x ->
+            val tw = if (index % 2 == 0) .055f else .038f
+            val top = when (index % 3) { 0 -> .30f; 1 -> .39f; else -> .46f }
+            val tower = Path().apply {
+                moveTo(w*x, h*.78f); lineTo(w*x, h*top)
+                lineTo(w*(x+tw*.34f), h*(top-.035f))
+                lineTo(w*(x+tw*.68f), h*top); lineTo(w*(x+tw), h*(top+.025f))
+                lineTo(w*(x+tw), h*.78f); close()
+            }
+            drawPath(tower, Brush.verticalGradient(
+                listOf(Color(0xFF15345D), Color(0xFF050D20)), startY=h*top, endY=h*.79f
+            ))
+            for (row in 0..7) {
+                val wy = h*(top+.045f+row*.045f)
+                if (wy < h*.77f) {
+                    drawLine(DCyan.copy(alpha=.26f), Offset(w*(x+.012f),wy),
+                        Offset(w*(x+tw-.012f),wy), .7.dp.toPx())
+                }
+            }
+            drawLine(DViolet.copy(alpha=.32f), Offset(w*(x+tw*.5f),h*(top-.035f)),
+                Offset(w*(x+tw*.5f),h*.78f), 1.dp.toPx())
+        }
+        // Holographic circular landing platform beneath the Orb.
+        drawOval(Color(0xAA168DFF), Offset(w*.13f,h*.805f), Size(w*.74f,h*.085f), style=Stroke(2.dp.toPx()))
+        drawOval(Color(0x885E55FF), Offset(w*.20f,h*.82f), Size(w*.60f,h*.065f), style=Stroke(1.4.dp.toPx()))
+        drawOval(Color(0xFF071B35), Offset(w*.24f,h*.825f), Size(w*.52f,h*.07f))
+        drawOval(DCyan.copy(alpha=.75f), Offset(w*.28f,h*.842f), Size(w*.44f,h*.025f), style=Stroke(1.5.dp.toPx()))
         drawLine(DCyan.copy(alpha=.28f),Offset(0f,h*.79f),Offset(w,h*.79f),1.dp.toPx())
         for(i in 0..10){
             val y=h*(.82f+i*.014f)
