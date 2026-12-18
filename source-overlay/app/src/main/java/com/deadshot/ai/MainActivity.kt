@@ -533,7 +533,7 @@ private fun SecurityScreen(
         val audioInstallScope = rememberCoroutineScope()
         var wakeWordModelInstalled by remember { mutableStateOf(false) }
         var wakeWordModelPackInstalled by remember { mutableStateOf(false) }
-        var whisperAsrInstalled by remember { mutableStateOf(runtime.offlineAsr.isInstalled) }
+        var whisperAsrInstalled by remember { mutableStateOf(false) }
         var environmentalSoundModelInstalled by remember { mutableStateOf(false) }
         var sileroVadModelInstalled by remember { mutableStateOf(false) }
         var audioInstallBusy by remember { mutableStateOf(false) }
@@ -543,7 +543,7 @@ private fun SecurityScreen(
             wakeWordModelPackInstalled = runCatching {
                 runtime.audioModelInstaller.isWakeWordModelPackInstalled()
             }.getOrDefault(false)
-            whisperAsrInstalled = runtime.offlineAsr.isInstalled
+            whisperAsrInstalled = runtime.offlineAsr.verifyInstalled()
             wakeWordModelInstalled = runCatching {
                 runtime.audioModelInstaller.isWakeWordInstalled()
             }.getOrDefault(false)
@@ -587,7 +587,7 @@ private fun SecurityScreen(
                         audioInstallScope.launch {
                             try {
                                 runtime.offlineAsr.downloadModel()
-                                whisperAsrInstalled = runtime.offlineAsr.isInstalled
+                                whisperAsrInstalled = runtime.offlineAsr.verifyInstalled()
                                 audioInstallStatus = if (whisperAsrInstalled) {
                                     "Whisper Tiny is installed. Its three model files were size- and SHA-256-verified; voice commands can now transcribe locally when the verified DEADSHOT wake phrase is active."
                                 } else {
