@@ -17,7 +17,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 class SherpaWakeWordProcessor(
     modelConfig: OnlineModelConfig,
     keywordsFile: String,
-    private val wakePhrase: String = "deadshot",
     private val threshold: Float = 0.25f,
     private val onWakeWord: (String) -> Unit,
 ) : AudioFrameProcessor, Closeable {
@@ -50,8 +49,9 @@ class SherpaWakeWordProcessor(
                     while (!closed.get() && spotter.isReady(stream)) {
                         spotter.decode(stream)
                         val result = spotter.getResult(stream)
-                        val detected = result.keyword.trim().lowercase()
-                        if (detected.isNotEmpty() && detected.contains(wakePhrase.lowercase())) {
+                        // This spotter is configured with exactly one verified BPE keyword.
+                        // Sherpa's BPE result text need not equal the original un-tokenized phrase.
+                        if (result.keyword.isNotBlank()) {
                             onWakeWord(result.keyword)
                             spotter.reset(stream)
                             break
