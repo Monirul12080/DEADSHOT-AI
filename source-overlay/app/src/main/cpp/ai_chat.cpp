@@ -580,9 +580,9 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, job
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_deadshot_ai_core_providers_LlamaMultimodalNative_initializeMmproj(JNIEnv *env, jobject, jstring jmmproj_path) {
+Java_com_deadshot_ai_core_providers_QwenVisionNative_initializeProjector(JNIEnv *env, jobject, jstring jmmproj_path) {
     if (!g_model || !g_context) {
-        LOGe("Multimodal projector init requested before the text model is loaded");
+        LOGe("Qwen vision projector initialization requested before the text model is loaded");
         return -1;
     }
     if (g_mtmd) {
@@ -598,13 +598,13 @@ Java_com_deadshot_ai_core_providers_LlamaMultimodalNative_initializeMmproj(JNIEn
     g_mtmd = mtmd_init_from_file(mmproj_path, g_model, params);
     env->ReleaseStringUTFChars(jmmproj_path, mmproj_path);
     if (!g_mtmd) {
-        LOGe("Failed to initialize multimodal projector");
+        LOGe("Failed to initialize Qwen vision projector");
         return -2;
     }
-    if (!mtmd_support_vision(g_mtmd) && !mtmd_support_audio(g_mtmd)) {
+    if (!mtmd_support_vision(g_mtmd)) {
         mtmd_free(g_mtmd);
         g_mtmd = nullptr;
-        LOGe("Loaded mmproj does not advertise image or audio support");
+        LOGe("Loaded Qwen mmproj does not advertise image support");
         return -3;
     }
     return 0;
@@ -612,14 +612,14 @@ Java_com_deadshot_ai_core_providers_LlamaMultimodalNative_initializeMmproj(JNIEn
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_com_deadshot_ai_core_providers_LlamaMultimodalNative_processMediaPrompt(
+Java_com_deadshot_ai_core_providers_QwenVisionNative_processImagePrompt(
         JNIEnv *env,
         jobject,
         jstring jmedia_path,
         jstring jprompt,
         jint max_tokens) {
     if (!g_mtmd || !g_model || !g_context || !g_sampler) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Multimodal projector is not initialized.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen vision projector is not initialized.");
     }
 
     const char *media_path = env->GetStringUTFChars(jmedia_path, nullptr);
@@ -627,7 +627,7 @@ Java_com_deadshot_ai_core_providers_LlamaMultimodalNative_processMediaPrompt(
     if (!media_path || !prompt) {
         if (media_path) env->ReleaseStringUTFChars(jmedia_path, media_path);
         if (prompt) env->ReleaseStringUTFChars(jprompt, prompt);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not read media request.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not read image request.");
     }
 
     const auto bitmap_result = mtmd_helper_bitmap_init_from_file(
@@ -635,7 +635,7 @@ Java_com_deadshot_ai_core_providers_LlamaMultimodalNative_processMediaPrompt(
     env->ReleaseStringUTFChars(jmedia_path, media_path);
     if (!bitmap_result.bitmap) {
         env->ReleaseStringUTFChars(jprompt, prompt);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Unsupported or unreadable media file. Use a common image, WAV, MP3 or FLAC file.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Unsupported or unreadable image file. Use JPEG, PNG or WEBP.");
     }
 
     const std::string media_marker = mtmd_default_marker();
@@ -661,7 +661,7 @@ Java_com_deadshot_ai_core_providers_LlamaMultimodalNative_processMediaPrompt(
     mtmd_bitmap_free(bitmap_result.bitmap);
     if (tokenize_result != 0) {
         mtmd_input_chunks_free(chunks);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Multimodal model could not tokenize the selected media file.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen vision model could not tokenize the selected image.");
     }
 
     llama_pos new_position = current_position;
@@ -676,7 +676,7 @@ Java_com_deadshot_ai_core_providers_LlamaMultimodalNative_processMediaPrompt(
             &new_position);
     mtmd_input_chunks_free(chunks);
     if (eval_result != 0) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Multimodal encoding or decoding failed.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen vision encoding or decoding failed.");
     }
     current_position = new_position;
     stop_generation_position = current_position + std::max(32, std::min((int) max_tokens, 256));
@@ -699,7 +699,7 @@ Java_com_deadshot_ai_core_providers_LlamaMultimodalNative_processMediaPrompt(
         g_batch.clear();
         g_batch.add(token, current_position, 0, true);
         if (llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, g_batch.get()) != 0) {
-            return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Multimodal text decode failed after media processing.");
+            return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen text decode failed after image processing.");
         }
         current_position++;
 
@@ -710,7 +710,7 @@ Java_com_deadshot_ai_core_providers_LlamaMultimodalNative_processMediaPrompt(
 
     chat_add_and_format(ROLE_ASSISTANT, output);
     if (!is_valid_utf8(output.c_str())) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Multimodal model returned invalid UTF-8 output.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen vision returned invalid UTF-8 output.");
     }
     return env->NewStringUTF(output.c_str());
 }
