@@ -57,8 +57,8 @@ class CreatorProjectHistoryStore(rootDirectory: File) {
             content = project.content.take(MAX_CONTENT_CHARS),
             createdAtEpochMs = existing?.createdAtEpochMs ?: project.createdAtEpochMs,
             updatedAtEpochMs = now,
-            archived = existing?.archived ?: project.archived,
-            deletedAtEpochMs = existing?.deletedAtEpochMs ?: project.deletedAtEpochMs
+            archived = project.archived,
+            deletedAtEpochMs = project.deletedAtEpochMs
         )
         if (existing != null && hasMaterialChanges(existing, normalized)) {
             saveVersion(existing)
@@ -78,7 +78,7 @@ class CreatorProjectHistoryStore(rootDirectory: File) {
         return listFiles(projectsDirectory)
             .mapNotNull(::readProject)
             .filter { includeDeleted || it.deletedAtEpochMs == null }
-            .filter { includeArchived || it.archived }
+            .filter { includeArchived || !it.archived }
             .sortedByDescending { it.updatedAtEpochMs }
     }
 

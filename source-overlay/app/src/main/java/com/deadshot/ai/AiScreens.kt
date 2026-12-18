@@ -430,6 +430,7 @@ fun AssistantChatScreen(
                                     if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
                                         val saved = runCatching {
                                             withContext(Dispatchers.IO) {
+                                                val currentProject = projectHistory.get(plan.id)
                                                 projectHistory.save(
                                                     CreatorProjectRecord(
                                                         id = plan.id,
@@ -443,7 +444,9 @@ fun AssistantChatScreen(
                                                             appendLine("TOPIC: $creatorTopic")
                                                             appendLine(workflowSummary)
                                                             append(stepTranscript.toString())
-                                                        }.take(60_000)
+                                                        }.take(60_000),
+                                                        archived = currentProject?.archived ?: false,
+                                                        deletedAtEpochMs = currentProject?.deletedAtEpochMs
                                                     )
                                                 )
                                             }
