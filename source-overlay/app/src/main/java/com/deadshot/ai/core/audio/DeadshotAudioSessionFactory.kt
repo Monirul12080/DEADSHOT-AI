@@ -83,7 +83,7 @@ class SharedStreamCommandTranscriber(
             } finally {
                 synchronized(lock) { resetLocked() }
                 processing.set(false)
-                if (!closed.get()) onCommandComplete()
+                if (!closed.get()) completeCommand()
             }
         }
     }
@@ -177,8 +177,7 @@ class SileroVadCommandTranscriber(
             // A wake phrase with no follow-up speech must not leave the coordinator
             // waiting forever. The bounded VAD is reset before KWS is re-armed.
             vad.reset()
-            elapsedSamples.set(0L)
-            onCommandComplete()
+            completeCommand()
             return
         }
         runCatching { vad.onAudioFrame(samples, sampleRate) }
@@ -186,11 +185,16 @@ class SileroVadCommandTranscriber(
                 if (!closed.get()) onError(error)
                 if (!closed.get() && !processing.get()) {
                     vad.reset()
-                    elapsedSamples.set(0L)
-                    timeoutSignalled.set(true)
-                    onCommandComplete()
+                    vad.reset()
+                    completeCommand()
                 }
             }
+    }
+
+    private fun completeCommand() {
+        elapsedSamples.set(0L)
+        timeoutSignalled.set(false)
+        onCommandComplete()
     }
 
     override fun close() {
