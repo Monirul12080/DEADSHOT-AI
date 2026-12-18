@@ -100,6 +100,26 @@ class CreatorDeliveryPackagerTest {
     }
 
     @Test
+    fun preservesExistingPartFileWhileCreatingFinalArchive() = withTempDirectory { root ->
+        val input = validInput(root)
+        val ownerFile = File(root, "delivery.zip.part").apply {
+            writeText("owner data that must not be removed", Charsets.UTF_8)
+        }
+        val output = File(root, "delivery.zip")
+
+        val result = runBlocking {
+            CreatorDeliveryPackager(CompatibleVideoProbe()).packageDelivery(input, output)
+        }
+
+        assertTrue(output.isFile)
+        assertEquals("owner data that must not be removed", ownerFile.readText(Charsets.UTF_8))
+        assertEquals(8, result.entryNames.size)
+        assertTrue(root.listFiles().orEmpty().none {
+            it.name.startsWith(".delivery.zip.") && it.name.endsWith(".part")
+        })
+    }
+
+    @Test
     fun acceptsFiveThumbnailOptions() = withTempDirectory { root ->
         val result = runBlocking {
             CreatorDeliveryPackager(CompatibleVideoProbe()).packageDelivery(
