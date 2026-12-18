@@ -16,7 +16,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Process
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.sqrt
 
 /**
  * Owner-started shared microphone capture.
@@ -53,11 +52,8 @@ class DeadshotAudioCaptureService : Service() {
                 NotificationChannel(CHANNEL_ID, "DEADSHOT listening", NotificationManager.IMPORTANCE_LOW)
             )
         }
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION") Notification.Builder(this)
-        }.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("DEADSHOT Audio is active")
             .setContentText("Microphone is being used for your enabled audio features.")
             .setOngoing(true)
