@@ -154,7 +154,8 @@ class AudioModelPackInstaller(
         }
     }
 
-    suspend fun isWakeWordInstalled(): Boolean = withContext(Dispatchers.IO) {
+    /** True when the pinned model assets are installed and their file hashes still match. */
+    suspend fun isWakeWordModelPackInstalled(): Boolean = withContext(Dispatchers.IO) {
         val directory = File(root, "wake-word/deadshot-en")
         val marker = File(directory, VERIFIED_MARKER)
         if (!marker.isFile) return@withContext false
@@ -172,6 +173,23 @@ class AudioModelPackInstaller(
             ) return@withContext false
         }
         true
+    }
+
+    /**
+     * A downloaded upstream sample keyword list is not proof that it listens for
+     * "Deadshot". Only expose the KWS model to the service when the keyword file
+     * contains a valid BPE token sequence explicitly tagged with @DEADSHOT.
+     */
+    suspend fun isWakeWordInstalled(): Boolean = withContext(Dispatchers.IO) {
+        if (!isWakeWordModelPackInstalled()) return@withContext false
+        val directory = File(root, "wake-word/deadshot-en")
+        val keywords = File(directory, "keywords.txt")
+        val tokens = File(directory, "tokens.txt")
+        if (!keywords.isFile || !tokens.isFile) return@withContext false
+        DeadshotWakeWordKeywordValidator.isConfiguredForDeadshot(
+            keywordText = keywords.readText(Charsets.UTF_8),
+            tokenText = tokens.readText(Charsets.UTF_8),
+        )
     }
 
     suspend fun installedWakeWordModelOrNull(): InstalledWakeWordModel? = withContext(Dispatchers.IO) {
