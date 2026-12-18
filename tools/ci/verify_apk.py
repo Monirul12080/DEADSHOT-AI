@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Verify the final APK is lean and its bundled model assets are intact."""
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -12,24 +11,20 @@ from pathlib import Path, PurePosixPath
 MAX_APK_BYTES = 600 * 1024 * 1024
 MAX_TTS_BYTES = 64 * 1024 * 1024
 REQUIRED = [
-    "AndroidManifest.xml",
-    "classes.dex",
-    "assets/tts/asset-manifest.json",
+    "AndroidManifest.xml", "classes.dex", "assets/tts/asset-manifest.json",
     "assets/licenses/OPENAI-WHISPER-MIT-LICENSE.txt",
     "assets/licenses/SHERPA-ONNX-APACHE-2.0-LICENSE.txt",
     "assets/tts/tiny-swara/onnx/tiny-swara-int8.onnx",
-    "assets/tts/mithi-tiny/onnx/decoder.onnx.gz",
-    "lib/arm64-v8a/libai-chat.so",
-    "lib/arm64-v8a/libsherpa-onnx-jni.so",
-    "lib/arm64-v8a/libsherpa-onnx-c-api.so",
-    "lib/arm64-v8a/libonnxruntime.so",
+    "assets/tts/mithi-tiny/decoder.safetensors",
+    # AAPT strips a terminal .gz suffix; .gzasset retains the exact compressed payload.
+    "assets/tts/mithi-tiny/onnx/decoder.onnx.gzasset",
+    "lib/arm64-v8a/libai-chat.so", "lib/arm64-v8a/libsherpa-onnx-jni.so",
+    "lib/arm64-v8a/libsherpa-onnx-c-api.so", "lib/arm64-v8a/libonnxruntime.so",
 ]
-
 
 def fail(message: str) -> None:
     print(f"::error::{message}", file=sys.stderr)
     raise SystemExit(1)
-
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -40,26 +35,26 @@ def main() -> None:
         fail(f"APK does not exist: {apk}")
     if apk.stat().st_size > MAX_APK_BYTES:
         fail(f"APK is {apk.stat().st_size:,} bytes; lean-build limit is {MAX_APK_BYTES:,} bytes.")
-
     try:
         with zipfile.ZipFile(apk) as archive:
             names = set(archive.namelist())
             missing = [name for name in REQUIRED if name not in names]
             if missing:
-                fail("APK is missing required files: " + ", ".join(missing))
-
+                nearby = sorted(name for name in names
+                                if name.startswith("assets/tts/mithi-tiny/onnx/"))
+                fail("APK is missing required files: " + ", ".join(missing) +
+                     "; packaged Mithi ONNX paths: " + (", ".join(nearby) or "(none)"))
             gguf = [name for name in names if name.lower().endswith(".gguf")]
             if gguf:
                 fail("Large GGUF model weights must not be embedded in the APK: " + ", ".join(gguf[:8]))
-
             model_manifest_path = "assets/models/asset-manifest.json"
             if model_manifest_path in names:
                 model_manifest = json.loads(archive.read(model_manifest_path))
                 if model_manifest.get("assets_are_bundled") is not False:
                     fail("Model manifest incorrectly marks large model weights as bundled.")
-                if any(str(item.get("path", "")).lower().endswith(".gguf") for item in model_manifest.get("files", [])):
+                if any(str(item.get("path", "")).lower().endswith(".gguf")
+                       for item in model_manifest.get("files", [])):
                     fail("Model manifest contains a GGUF payload entry.")
-
             tts_manifest = json.loads(archive.read("assets/tts/asset-manifest.json"))
             if tts_manifest.get("assets_are_bundled") is not True:
                 fail("TTS asset manifest does not confirm the bundled TTS assets.")
@@ -79,27 +74,22 @@ def main() -> None:
                 digest = hashlib.sha256(data).hexdigest()
                 if digest.lower() != str(item.get("sha256", "")).lower():
                     fail(f"TTS asset SHA-256 mismatch: {archive_path}")
+                if item.get("storage_encoding") == "gzip":
+                    if not relative.endswith(".gzasset") or not data.startswith(bytes((0x1f, 0x8b))):
+                        fail(f"Gzip TTS asset was not preserved under an AAPT-safe path: {archive_path}")
             if total != int(tts_manifest.get("total_size_bytes", -1)):
                 fail("TTS asset total does not match its manifest.")
             if total > MAX_TTS_BYTES:
                 fail(f"TTS payload exceeds the {MAX_TTS_BYTES:,}-byte limit.")
-
-            native_abis = {
-                name.split("/")[1]
-                for name in names
-                if name.startswith("lib/") and len(name.split("/")) > 2
-            }
+            native_abis = {name.split("/")[1] for name in names
+                           if name.startswith("lib/") and len(name.split("/")) > 2}
             if native_abis != {"arm64-v8a"}:
                 fail(f"Unexpected native ABI payloads for the target phone: {sorted(native_abis)}")
-
-            print(
-                f"APK verification passed: {apk.stat().st_size:,} bytes; "
-                f"{len(tts_manifest.get('files', []))} TTS files; {total:,} verified TTS bytes; "
-                f"native ABI={','.join(sorted(native_abis))}."
-            )
+            print(f"APK verification passed: {apk.stat().st_size:,} bytes; "
+                  f"{len(tts_manifest.get('files', []))} TTS files; {total:,} verified TTS bytes; "
+                  f"native ABI={','.join(sorted(native_abis))}.")
     except zipfile.BadZipFile:
         fail("Generated APK is not a valid ZIP/APK archive.")
-
 
 if __name__ == "__main__":
     main()
