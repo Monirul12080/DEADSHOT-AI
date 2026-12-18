@@ -11,6 +11,7 @@ data class VerifiedAudioAsset(
     val url: String,
     val sizeBytes: Long?,
     val sha256: String?,
+    val gitBlobSha1: String? = null,
 )
 
 data class AudioModelPack(
@@ -60,6 +61,7 @@ object AudioModelPackCatalog {
                 url = "https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-small-audio-tagging-2024-04-15/resolve/c24f9d0fdf7d0b8c0c4f9733aa0cac51fda10c95/class_labels_indices.csv",
                 sizeBytes = null,
                 sha256 = null,
+                gitBlobSha1 = "3a2767e81114adecde59992cf6607f31c1862f4c",
             ),
             VerifiedAudioAsset(
                 fileName = "model.int8.onnx",
