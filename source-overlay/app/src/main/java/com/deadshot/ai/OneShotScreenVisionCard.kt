@@ -110,7 +110,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
     }
 
     val localVisionReady = runtime.localModel.isQwen35VisionLoaded
-    val geminiReady = runtime.brain.health().optionalOnlineModelReady &&
+    val QwenCloudReady = runtime.brain.health().optionalOnlineModelReady &&
         runtime.configuration.allowPersonalData()
 
     fun analyzeCapturedImage(mode: ProviderMode) {
@@ -119,12 +119,12 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
             status = "Capture a fresh screen frame first."
             return
         }
-        val providerLabel = if (mode == ProviderMode.LOCAL_ONLY) "LOCAL QWEN" else "GEMINI CLOUD"
+        val providerLabel = if (mode == ProviderMode.LOCAL_ONLY) "LOCAL QWEN" else "QWEN CLOUD"
         analysisBusy = true
         status = if (mode == ProviderMode.LOCAL_ONLY) {
             "Analyzing this image locally with Qwen3.5. The screenshot stays on this device."
         } else {
-            "Sending only this approved image to Gemini. Personal-data transfer is separately enabled."
+            "Sending only this approved image to Qwen Cloud. Personal-data transfer is separately enabled."
         }
         scope.launch {
             val result = runCatching {
@@ -192,7 +192,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !analysisBusy && geminiReady,
+                    enabled = !analysisBusy && QwenCloudReady,
                     onClick = { analyzeCapturedImage(ProviderMode.CLOUD_ONLY) }
                 ) { Text(if (analysisBusy) "ANALYZING…" else "SEND SCREENSHOT TO GEMINI") }
                 OutlinedButton(
@@ -204,9 +204,9 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                         status = "Capture discarded locally. Nothing was uploaded."
                     }
                 ) { Text("DISCARD CAPTURE") }
-                if (!geminiReady) {
+                if (!QwenCloudReady) {
                     Text(
-                        "Gemini cloud analysis requires a connected key and separately enabled personal-data transfer. Local Qwen analysis does not need either.",
+                        "Qwen Cloud cloud analysis requires a connected key and separately enabled personal-data transfer. Local Qwen analysis does not need either.",
                         color = Color(0xFFFFC66D), fontSize = 10.sp
                     )
                     TextButton(onClick = onProviderSettings) { Text("OPEN ONLINE PROVIDER SETTINGS") }
@@ -214,7 +214,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
             }
             if (status.isNotBlank()) Text(status, color = Color(0xFF9DA3AE), fontSize = 10.sp)
             Text(
-                "Do not capture or send passwords, OTPs, banking/payment information or content you do not want processed by Google. Cloud analysis is separate from local Qwen.",
+                "Do not capture or send passwords, OTPs, banking/payment information or content you do not want processed by Alibaba Cloud Model Studio. Cloud analysis is separate from local Qwen.",
                 color = Color(0xFF9DA3AE), fontSize = 9.sp
             )
         }
