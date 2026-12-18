@@ -85,6 +85,7 @@ import com.deadshot.ai.core.device.DeadshotAccessibilityService
 
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.AudioUiStateStore
+import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
 import com.deadshot.ai.core.audio.BundledTtsAssets
 import kotlinx.coroutines.CoroutineScope
@@ -175,6 +176,10 @@ fun AssistantChatScreen(
     }
 
     fun startVoiceInput() {
+        if (AudioCaptureController.isActive) {
+            voiceStatus = "The shared microphone service is already active. Say “Deadshot” to issue a voice command; stop Always-Ready mode before starting a separate manual recording."
+            return
+        }
         stopRecognition()
         if (offlineAsr.isInstalled) {
             isListening = true
