@@ -530,12 +530,16 @@ private fun SecurityScreen(
 
         val audioInstallScope = rememberCoroutineScope()
         var wakeWordModelInstalled by remember { mutableStateOf(false) }
+        var environmentalSoundModelInstalled by remember { mutableStateOf(false) }
         var audioInstallBusy by remember { mutableStateOf(false) }
         var environmentMonitoringEnabled by remember { mutableStateOf(com.deadshot.ai.core.audio.AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) }
         var audioInstallStatus by remember { mutableStateOf("Audio model packs are stored privately and downloaded only when you request them.") }
         LaunchedEffect(runtime.audioModelInstaller) {
             wakeWordModelInstalled = runCatching {
                 runtime.audioModelInstaller.isWakeWordInstalled()
+            }.getOrDefault(false)
+            environmentalSoundModelInstalled = runCatching {
+                runtime.audioModelInstaller.installedEnvironmentalSoundModelOrNull() != null
             }.getOrDefault(false)
             if (wakeWordModelInstalled) {
                 audioInstallStatus = "English Deadshot Wake Word model is installed and hash-verified. Runtime activation is still being integrated."
@@ -614,11 +618,30 @@ private fun SecurityScreen(
                 }
                 OutlinedButton(
                     onClick = {
-                        audioInstallStatus = "Environmental Sound pack is intentionally blocked until the exact label CSV SHA-256 is pinned. No unverified labels will be activated."
+                        audioInstallBusy = true
+                        audioInstallStatus = "Downloading AudioSet INT8 model and verifying its pinned model hash and immutable label file…"
+                        audioInstallScope.launch {
+                            try {
+                                runtime.audioModelInstaller.installEnvironmentalSoundPack()
+                                environmentalSoundModelInstalled =
+                                    runtime.audioModelInstaller.installedEnvironmentalSoundModelOrNull() != null
+                                audioInstallStatus = if (environmentalSoundModelInstalled) {
+                                    "Environmental Sound model installed and verified. Enable monitoring and restart the audio service to activate it."
+                                } else {
+                                    "Environmental model installation did not produce a valid verification marker."
+                                }
+                            } catch (error: Throwable) {
+                                audioInstallStatus = "Environmental Sound installation failed: " + (error.message ?: "unknown error") + ". Any verified partial download can be resumed."
+                            } finally {
+                                audioInstallBusy = false
+                            }
+                        }
                     },
-                    enabled = !audioInstallBusy,
+                    enabled = !audioInstallBusy && !environmentalSoundModelInstalled,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("CHECK ENVIRONMENT SOUND PACK", fontSize = 9.sp) }
+                ) {
+                    Text(if (environmentalSoundModelInstalled) "ENVIRONMENT SOUND MODEL INSTALLED" else "DOWNLOAD & INSTALL ENVIRONMENT SOUND", fontSize = 9.sp)
+                }
             }
         }
 
