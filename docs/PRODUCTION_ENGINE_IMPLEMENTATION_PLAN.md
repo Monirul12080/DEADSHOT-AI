@@ -49,7 +49,7 @@ The catalog contains 15 specialist profiles. Current runtime status is 14 bounde
 **Exit:** current-head CI passes; every claimed feature maps to source/tests/artifact evidence; no stale PR is merged blindly.
 
 ### Phase 1 — Real offline speech foundation
-1. Implement a native eSpeak NG Bengali phonemizer for Tiny-Swara, including a reproducible Android ARM64 build and licence notices.
+1. Resolve the phonemizer licensing gate before implementation: eSpeak NG is GPL-3.0-or-later. Native linking/bundling must not proceed until the app's distribution/licensing model is approved; otherwise select a compatible alternative or a legally reviewed process-isolated integration. Preserve notices and corresponding source obligations.
 2. Implement the compatible ONNX inference adapter and validate sample-rate, tensor shapes, vocabulary/phoneme mapping, streaming/chunking and cancellation.
 3. Add a single speech-engine interface with model manifest, SHA-256 verification, on-demand install/uninstall, memory budget and cache cleanup.
 4. Keep Mithi Tiny disabled until its browser-demo ONNX graphs, gzip decompression, tokenization, text preprocessing and voice conditioning are ported and verified natively. Bundled model files alone do not count as a working engine.
