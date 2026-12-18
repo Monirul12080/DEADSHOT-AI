@@ -126,8 +126,12 @@ def apply_integration_ui_status(project: Path) -> None:
         fail("MainActivity.kt is missing; cannot synchronize the integration status copy.")
     text = target.read_text(encoding="utf-8")
     # A complete branded MainActivity overlay supersedes the legacy copy-only patch.
-    if "SectionHeading(\"SYSTEM SHORTCUTS\"" in text and "DeadshotOrb(state = if (ready)" in text:
-        print("Premium DEADSHOT UI overlay detected; legacy status-copy patch is not required.")
+    # The selected visual-identity Home Screen delegates to DeadshotHomeScreen.
+    if (
+        ("SectionHeading(\"SYSTEM SHORTCUTS\"" in text and "DeadshotOrb(state = if (ready)" in text)
+        or ("DeadshotHomeScreen(" in text and "DeadshotLogoIcon" in text)
+    ):
+        print("Premium DEADSHOT visual identity overlay detected; legacy status-copy patch is not required.")
         return
     replacements = [
         (
