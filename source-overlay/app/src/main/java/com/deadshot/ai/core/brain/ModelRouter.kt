@@ -29,7 +29,8 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                 when (request.providerMode) {
                     ProviderMode.LOCAL_ONLY -> provider.isLocal
                     ProviderMode.CLOUD_ONLY -> !provider.isLocal
-                    ProviderMode.AUTO -> true
+                    // Image requests never cross the device boundary unless the caller explicitly chooses CLOUD_ONLY.
+                    ProviderMode.AUTO -> request.image == null || provider.isLocal
                 } &&
                 when (request.sensitivity) {
                 DataSensitivity.PUBLIC -> true
@@ -45,8 +46,11 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
         return eligible?.let { ModelRouteResult.Available(it) }
             ?: ModelRouteResult.Unavailable(
                 when {
+                    request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
+                        snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
+                        "Local Qwen vision is not ready. Install and load its Q8_0 projector, or explicitly choose an approved Gemini cloud action."
                     request.image != null && snapshot.none { it.isReady && it.supportsImages } ->
-                        "No permitted image-capable provider is ready. Install and load the Qwen3.5 vision projector for offline image analysis, or explicitly choose an approved online provider."
+                        "No permitted image-capable provider is ready. Connect an approved image-capable provider."
                     snapshot.none { it.isReady } ->
                         "No AI model is ready. Download and load Qwen3.5-2B in Security, or connect an optional online provider."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
