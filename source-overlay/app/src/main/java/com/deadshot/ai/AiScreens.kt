@@ -802,10 +802,10 @@ fun AssistantChatScreen(
             ) {
                 DeadshotOrb(
                     state = when {
-                        isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
-                        busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
-                        isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
                         sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
+                        isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
+                        isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
+                        busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
                         else -> "READY"
                     },
                     compact = lines.isNotEmpty()
