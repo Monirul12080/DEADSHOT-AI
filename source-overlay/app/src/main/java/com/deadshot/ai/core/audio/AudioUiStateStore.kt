@@ -118,7 +118,7 @@ object AudioUiStateStore {
         )
         appendEventLocked(
             AudioUiEvent.Transcript(
-                sequenceId = id * 2L - 1L,
+                sequenceId = eventSequenceIds.incrementAndGet(),
                 interactionId = id,
                 source = "environment",
                 text = text,
