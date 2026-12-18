@@ -27,7 +27,6 @@ class SherpaWakeWordProcessor(
             modelConfig = modelConfig,
             keywordsFile = keywordsFile,
             keywordsThreshold = threshold,
-            numThreads = 1,
         )
     )
     private val stream: OnlineStream = spotter.createStream()
