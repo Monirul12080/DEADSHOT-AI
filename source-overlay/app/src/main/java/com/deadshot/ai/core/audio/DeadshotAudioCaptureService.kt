@@ -33,6 +33,7 @@ class DeadshotAudioCaptureService : Service() {
     private val running = AtomicBoolean(false)
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var intelligenceSession: Closeable? = null
+    private val sessionAttachStarted = AtomicBoolean(false)
     val isActive: Boolean get() = running.get()
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var captureThread: Thread? = null
@@ -77,18 +78,21 @@ class DeadshotAudioCaptureService : Service() {
     }
 
     private fun attachIntelligenceSession() {
+        if (!sessionAttachStarted.compareAndSet(false, true)) return
         serviceScope.launch {
             try {
                 val session = AudioIntelligenceServiceBridge.factory?.create(applicationContext, serviceScope)
                 if (!running.get()) {
                     session?.close()
                 } else if (session == null) {
+                    sessionAttachStarted.set(false)
                     AudioUiStateStore.idle("Microphone is active, but verified Wake Word + Whisper model packs are not both installed.")
                 } else {
                     intelligenceSession?.close()
                     intelligenceSession = session
                 }
             } catch (error: Throwable) {
+                sessionAttachStarted.set(false)
                 AudioUiStateStore.error("Audio intelligence could not start: ${error.message ?: "unknown error"}")
             }
         }
@@ -118,6 +122,7 @@ class DeadshotAudioCaptureService : Service() {
             return
         }
         recorder = audioRecord
+        AudioCaptureController.markActive(true)
         captureThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val pcm = ShortArray(FRAME_SAMPLES)
@@ -163,6 +168,7 @@ class DeadshotAudioCaptureService : Service() {
         stopCapture()
         intelligenceSession?.close()
         intelligenceSession = null
+        sessionAttachStarted.set(false)
         serviceScope.cancel()
         super.onDestroy()
     }
