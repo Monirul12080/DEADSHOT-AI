@@ -24,7 +24,15 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
         return snapshot.filter { provider ->
-            provider.isReady && when (request.sensitivity) {
+            provider.isReady &&
+                (request.image == null || provider.supportsImages) &&
+                when (request.providerMode) {
+                    ProviderMode.LOCAL_ONLY -> provider.isLocal
+                    ProviderMode.CLOUD_ONLY -> !provider.isLocal
+                    // Image requests never cross the device boundary unless the caller explicitly chooses CLOUD_ONLY.
+                    ProviderMode.AUTO -> request.image == null || provider.isLocal
+                } &&
+                when (request.sensitivity) {
                 DataSensitivity.PUBLIC -> true
                 DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
                 DataSensitivity.CONFIDENTIAL -> provider.isLocal
@@ -38,12 +46,28 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
         return eligible?.let { ModelRouteResult.Available(it) }
             ?: ModelRouteResult.Unavailable(
                 when {
-                    snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load Qwen3.5-2B in Security, or connect an optional online provider."
+                    request.providerMode == ProviderMode.CLOUD_ONLY &&
+                        request.sensitivity == DataSensitivity.CONFIDENTIAL ->
+                        "Confidential data cannot be sent to Qwen Cloud. Choose the local-only Qwen route."
+                    request.providerMode == ProviderMode.CLOUD_ONLY &&
+                        snapshot.none { !it.isLocal && it.isReady } ->
+                        "Qwen Cloud is not configured or ready. Add the Model Studio API key, workspace ID and region in Security."
+                    request.providerMode == ProviderMode.CLOUD_ONLY &&
+                        request.sensitivity == DataSensitivity.PERSONAL &&
+                        snapshot.any { !it.isLocal && it.isReady } ->
+                        "Personal-data transfer to Qwen Cloud is disabled. Enable the explicit privacy opt-in in Security."
+                    request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
+                        snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
+                        "Local Qwen vision is not ready. Install and load its Q8_0 projector, or explicitly choose the approved Qwen Cloud action."
+                    request.providerMode == ProviderMode.LOCAL_ONLY &&
+                        snapshot.none { it.isReady && it.isLocal } ->
+                        "Local Qwen is not loaded. Install and load Qwen3.5-2B in Security."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
                         "Confidential requests are device-only. Load Qwen3.5-2B to process this message locally."
+                    snapshot.none { it.isReady } ->
+                        "No AI model is ready. Download and load Qwen3.5-2B or configure the optional Qwen Cloud provider."
                     else ->
-                        "No configured provider is permitted to process this data sensitivity."
+                        "No configured Qwen provider is permitted to process this request's data sensitivity."
                 }
             )
     }
