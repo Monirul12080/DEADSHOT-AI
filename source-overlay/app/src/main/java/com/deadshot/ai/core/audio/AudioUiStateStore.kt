@@ -21,7 +21,7 @@ object AudioUiStateStore {
     private val mutable = MutableStateFlow(AudioUiState())
     val state: StateFlow<AudioUiState> = mutable.asStateFlow()
 
-    fun listening() {
+    fun armed() {\n        mutable.value = mutable.value.copy(mode = AudioUiMode.LISTENING, status = "Wake-word listener is active.")\n    }\n\n    fun listening() {
         mutable.value = mutable.value.copy(mode = AudioUiMode.LISTENING, status = "Wake phrase detected. Listening for your command.")
     }
 
