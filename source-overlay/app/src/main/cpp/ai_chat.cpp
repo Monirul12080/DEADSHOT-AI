@@ -580,69 +580,80 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, job
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_com_deadshot_ai_core_providers_Lfm3OmniNative_initializeMmproj(JNIEnv *env, jobject, jstring jmmproj_path) {
+Java_com_deadshot_ai_core_providers_QwenVisionNative_initializeProjector(
+        JNIEnv *env,
+        jobject,
+        jstring jprojector_path) {
     if (!g_model || !g_context) {
-        LOGe("LFM3 mmproj init requested before the text model is loaded");
+        LOGe("Qwen vision projector init requested before the Qwen text model is loaded");
         return -1;
     }
     if (g_mtmd) {
         mtmd_free(g_mtmd);
         g_mtmd = nullptr;
     }
-    const char *mmproj_path = env->GetStringUTFChars(jmmproj_path, nullptr);
+
+    const char *projector_path = env->GetStringUTFChars(jprojector_path, nullptr);
+    if (!projector_path) {
+        LOGe("Could not read Qwen vision-projector path");
+        return -2;
+    }
+
     mtmd_context_params params = mtmd_context_params_default();
     params.use_gpu = false;
     params.print_timings = false;
     params.n_threads = 2;
     params.warmup = false;
-    g_mtmd = mtmd_init_from_file(mmproj_path, g_model, params);
-    env->ReleaseStringUTFChars(jmmproj_path, mmproj_path);
+    g_mtmd = mtmd_init_from_file(projector_path, g_model, params);
+    env->ReleaseStringUTFChars(jprojector_path, projector_path);
+
     if (!g_mtmd) {
-        LOGe("Failed to initialize LFM3 multimodal projector");
-        return -2;
-    }
-    if (!mtmd_support_vision(g_mtmd) && !mtmd_support_audio(g_mtmd)) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
-        LOGe("Loaded mmproj does not advertise image or audio support");
+        LOGe("Failed to initialize the Qwen3.5 vision projector");
         return -3;
     }
+    if (!mtmd_support_vision(g_mtmd)) {
+        mtmd_free(g_mtmd);
+        g_mtmd = nullptr;
+        LOGe("Loaded Qwen projector does not advertise image support");
+        return -4;
+    }
+    LOGi("Qwen3.5 vision projector initialized successfully");
     return 0;
 }
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_com_deadshot_ai_core_providers_Lfm3OmniNative_processMediaPrompt(
+Java_com_deadshot_ai_core_providers_QwenVisionNative_processImagePrompt(
         JNIEnv *env,
         jobject,
-        jstring jmedia_path,
+        jstring jimage_path,
         jstring jprompt,
         jint max_tokens) {
     if (!g_mtmd || !g_model || !g_context || !g_sampler) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:LFM3-Omni projector is not initialized.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen vision projector is not initialized.");
     }
 
-    const char *media_path = env->GetStringUTFChars(jmedia_path, nullptr);
+    const char *image_path = env->GetStringUTFChars(jimage_path, nullptr);
     const char *prompt = env->GetStringUTFChars(jprompt, nullptr);
-    if (!media_path || !prompt) {
-        if (media_path) env->ReleaseStringUTFChars(jmedia_path, media_path);
+    if (!image_path || !prompt) {
+        if (image_path) env->ReleaseStringUTFChars(jimage_path, image_path);
         if (prompt) env->ReleaseStringUTFChars(jprompt, prompt);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not read media request.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not read the Qwen image request.");
     }
 
     const auto bitmap_result = mtmd_helper_bitmap_init_from_file(
-            g_mtmd, media_path, false, mtmd_helper_init_opt_default());
-    env->ReleaseStringUTFChars(jmedia_path, media_path);
+            g_mtmd, image_path, false, mtmd_helper_init_opt_default());
+    env->ReleaseStringUTFChars(jimage_path, image_path);
     if (!bitmap_result.bitmap) {
         env->ReleaseStringUTFChars(jprompt, prompt);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Unsupported or unreadable media file. Use a common image, WAV, MP3 or FLAC file.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not decode the selected JPEG image.");
     }
 
-    const std::string media_marker = mtmd_default_marker();
-    const std::string user_content = std::string(prompt) + "\n" + media_marker;
+    const std::string image_marker = mtmd_default_marker();
+    const std::string user_content = std::string(prompt) + "\n" + image_marker;
     env->ReleaseStringUTFChars(jprompt, prompt);
 
-    // Use the model's embedded chat template; the media marker is consumed by mtmd.
+    // Format the text and image marker with Qwen's embedded chat template.
     const std::string formatted = chat_add_and_format(ROLE_USER, user_content);
     mtmd_input_text input_text = {
         formatted.data(),
@@ -653,15 +664,15 @@ Java_com_deadshot_ai_core_providers_Lfm3OmniNative_processMediaPrompt(
     mtmd_input_chunks *chunks = mtmd_input_chunks_init();
     if (!chunks) {
         mtmd_bitmap_free(bitmap_result.bitmap);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not allocate multimodal input chunks.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not allocate Qwen image input chunks.");
     }
+
     const mtmd_bitmap *bitmaps[1] = { bitmap_result.bitmap };
-    const int32_t tokenize_result = mtmd_tokenize(
-            g_mtmd, chunks, &input_text, bitmaps, 1);
+    const int32_t tokenize_result = mtmd_tokenize(g_mtmd, chunks, &input_text, bitmaps, 1);
     mtmd_bitmap_free(bitmap_result.bitmap);
     if (tokenize_result != 0) {
         mtmd_input_chunks_free(chunks);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:LFM3 could not tokenize the selected media file.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen could not tokenize the selected image.");
     }
 
     llama_pos new_position = current_position;
@@ -676,20 +687,26 @@ Java_com_deadshot_ai_core_providers_Lfm3OmniNative_processMediaPrompt(
             &new_position);
     mtmd_input_chunks_free(chunks);
     if (eval_result != 0) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:LFM3 multimodal encoding or decoding failed.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen image encoding or decoding failed.");
     }
+    if (new_position >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:The image and prompt exceed the current 2K context safety limit.");
+    }
+
     current_position = new_position;
-    stop_generation_position = current_position + std::max(32, std::min((int) max_tokens, 256));
     reset_short_term_states();
     common_sampler_reset(g_sampler);
 
+    const int output_limit = std::max(32, std::min(static_cast<int>(max_tokens), 256));
+    const int available_output = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - current_position;
+    const int generation_limit = std::min(output_limit, available_output);
+    if (generation_limit <= 0) {
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:No context remains for an image-analysis response.");
+    }
+
     std::string output;
     int generated = 0;
-    while (generated < std::max(32, std::min((int) max_tokens, 256))) {
-        if (current_position >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
-            break;
-        }
-
+    while (generated < generation_limit) {
         const llama_token token = common_sampler_sample(g_sampler, g_context, -1);
         common_sampler_accept(g_sampler, token, true);
         if (llama_vocab_is_eog(llama_model_get_vocab(g_model), token)) {
@@ -699,19 +716,18 @@ Java_com_deadshot_ai_core_providers_Lfm3OmniNative_processMediaPrompt(
         g_batch.clear();
         g_batch.add(token, current_position, 0, true);
         if (llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, g_batch.get()) != 0) {
-            return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:LFM3 text decode failed after media processing.");
+            return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen text decoding failed after image processing.");
         }
         current_position++;
 
-        const std::string piece = common_token_to_piece(g_context, token);
-        output += piece;
+        output += common_token_to_piece(g_context, token);
         generated++;
     }
 
-    chat_add_and_format(ROLE_ASSISTANT, output);
     if (!is_valid_utf8(output.c_str())) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:LFM3 returned invalid UTF-8 output.");
+        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen returned incomplete UTF-8 image-analysis output.");
     }
+    chat_add_and_format(ROLE_ASSISTANT, output);
     return env->NewStringUTF(output.c_str());
 }
 
