@@ -31,10 +31,14 @@ data class ModelImage(val mimeType: String, val bytes: ByteArray) {
     companion object { const val MAX_BYTES: Int = 2 * 1024 * 1024 }
 }
 
+enum class ProviderMode { AUTO, LOCAL_ONLY, CLOUD_ONLY }
+
 data class ModelRequest(
     val prompt: String,
     val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
-    val image: ModelImage? = null
+    val image: ModelImage? = null,
+    /** Explicit provider boundary for owner-approved local-only or cloud-only operations. */
+    val providerMode: ProviderMode = ProviderMode.AUTO
 )
 
 data class PendingSkillApproval(
