@@ -141,6 +141,7 @@ class DeadshotAudioCaptureService : Service() {
         captureThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val pcm = ShortArray(FRAME_SAMPLES)
+            var captureErrorReported = false
             try {
                 audioRecord.startRecording()
                 check(audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
@@ -159,6 +160,7 @@ class DeadshotAudioCaptureService : Service() {
             } catch (error: Exception) {
                 // Permission can be revoked or Android can invalidate the recorder mid-session.
                 if (running.get()) {
+                    captureErrorReported = true
                     AudioUiStateStore.error(
                         "Microphone capture stopped: ${error.message ?: error.javaClass.simpleName}"
                     )
@@ -170,7 +172,7 @@ class DeadshotAudioCaptureService : Service() {
                 audioRecord.release()
                 if (recorder === audioRecord) recorder = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
-                if (endedUnexpectedly) {
+                if (endedUnexpectedly && !captureErrorReported) {
                     AudioUiStateStore.error("Microphone capture ended unexpectedly. Start listening again when ready.")
                 }
                 stopSelf()
