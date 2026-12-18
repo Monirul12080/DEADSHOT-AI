@@ -25,7 +25,7 @@ class ScreenVisionRoutingTest {
         val router = ModelRouter(listOf(local, cloud))
         val request = ModelRequest("Describe this screen", DataSensitivity.PERSONAL, ModelImage("image/jpeg", byteArrayOf(1, 2, 3)))
 
-        assertEquals(listOf("qwen-local", "gemini"), router.candidates(request).map { it.id })
+        assertEquals(listOf("qwen-local"), router.candidates(request).map { it.id })
         assertEquals("qwen-local", (router.route(request) as ModelRouteResult.Available).provider.id)
     }
 
