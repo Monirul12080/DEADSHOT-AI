@@ -3,6 +3,9 @@ package com.deadshot.ai.core.audio
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Explicit owner-action entry points for the visible microphone foreground service. */
 object AudioCaptureController {
@@ -10,8 +13,13 @@ object AudioCaptureController {
     var isActive: Boolean = false
         private set
 
+    private val mutableActiveState = MutableStateFlow(false)
+    /** Observable source of truth shared by Chat and Security screens. */
+    val activeState: StateFlow<Boolean> = mutableActiveState.asStateFlow()
+
     internal fun markActive(active: Boolean) {
         isActive = active
+        mutableActiveState.value = active
     }
 
     fun start(context: Context) {
@@ -22,7 +30,7 @@ object AudioCaptureController {
     }
 
     fun stop(context: Context) {
-        isActive = false
+        markActive(false)
         context.stopService(Intent(context, DeadshotAudioCaptureService::class.java))
     }
 }
