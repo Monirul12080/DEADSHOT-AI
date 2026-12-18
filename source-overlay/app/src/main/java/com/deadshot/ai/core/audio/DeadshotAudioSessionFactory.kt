@@ -204,7 +204,6 @@ class DeadshotAudioSessionFactory(
         val wakeProcessor = SherpaWakeWordProcessor(
             modelConfig = wakeModel.config,
             keywordsFile = wakeModel.keywordsFile.absolutePath,
-            wakePhrase = "deadshot",
             onWakeWord = { phrase -> coordinator.onWakeWordDetected(phrase) },
         )
         coordinator = AudioIntelligenceCoordinator(
