@@ -38,8 +38,19 @@ class QwenCloudConfigurationStore(context: Context) {
     fun hasApiKey(): Boolean = !readApiKey().isNullOrBlank()
 
     fun clearApiKey() {
-        check(preferences.edit().remove(KEY_API_KEY).commit()) {
+        check(
+            preferences.edit()
+                .remove(KEY_API_KEY)
+                .putBoolean(KEY_ALLOW_PERSONAL, false)
+                .commit()
+        ) {
             "Could not remove the saved Qwen API key."
+        }
+    }
+
+    fun setAllowPersonalData(allow: Boolean) {
+        check(preferences.edit().putBoolean(KEY_ALLOW_PERSONAL, allow).commit()) {
+            "Could not save the Qwen Cloud privacy setting."
         }
     }
 
