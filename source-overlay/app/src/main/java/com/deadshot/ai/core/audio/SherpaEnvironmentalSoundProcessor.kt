@@ -100,12 +100,17 @@ class SherpaEnvironmentalSoundProcessor(
             // Release the native tagger after any in-flight classification has completed.
             // Do not free JNI state concurrently with tagger.compute().
             runCatching {
-                executor.execute { runCatching { tagger.release() } }
+                executor.execute {
+                    try {
+                        tagger.release()
+                    } finally {
+                        lastReported.clear()
+                    }
+                }
                 executor.shutdown()
             }.onFailure {
                 executor.shutdownNow()
             }
-            lastReported.clear()
         }
     }
 }
