@@ -99,7 +99,6 @@ class OfflineAsrRuntime(context: Context) {
         require(isInstalled) { "Offline ASR files were downloaded but the model pack is incomplete." }
         }
         } }
-    }
 
     private suspend fun downloadVerified(spec: AssetSpec) = withContext(Dispatchers.IO) {
         val destination = File(modelDirectory, spec.name)
