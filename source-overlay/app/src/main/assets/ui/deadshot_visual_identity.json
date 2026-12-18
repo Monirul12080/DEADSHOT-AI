@@ -14,20 +14,20 @@
     },
     "home_background": {
       "selected": "Background #6",
-      "motif": "holographic Earth inside a futuristic control room",
-      "state": "native_compose_canvas"
+      "motif": "Moonlit hooded sentinel before an icy-blue full moon, blue-violet cliffs, mist and luminous water",
+      "state": "native_compose_canvas_background_only"
     },
     "mobile_home": {
-      "selected": "Mobile UI #6",
-      "motif": "portrait command-center layout with central AI core",
-      "state": "implemented_as_interactive_compose_screen"
+      "selected": "Existing DEADSHOT Home Screen UI",
+      "motif": "Existing interactive Compose home screen retained; background artwork does not define or replace the UI layout",
+      "state": "existing_interactive_compose_layout_preserved"
     }
   },
   "target": {
     "platform": "Android",
     "min_api": 30,
     "interaction": "touch-first portrait smartphone UI",
-    "memory_strategy": "compressed 192x319 orb artwork; native canvas background; no full-screen bitmap background"
+    "memory_strategy": "lightweight native Compose Canvas background; existing selected Orb #10 drawable retained"
   },
   "created_utc": "2026-12-18"
 }
