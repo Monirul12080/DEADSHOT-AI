@@ -122,12 +122,14 @@ class DeadshotAudioCaptureService : Service() {
             return
         }
         recorder = audioRecord
-        AudioCaptureController.markActive(true)
         captureThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val pcm = ShortArray(FRAME_SAMPLES)
             try {
                 audioRecord.startRecording()
+                check(audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    "Android did not enter the recording state."
+                }
                 AudioCaptureController.markActive(true)
                 while (running.get() && !Thread.currentThread().isInterrupted) {
                     val count = audioRecord.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
