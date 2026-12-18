@@ -9,11 +9,9 @@ import android.view.accessibility.AccessibilityEvent
 
 /**
  * Owner-enabled bridge for supported, no-root Android accessibility actions.
- *
- * The service deliberately does not collect or persist screen text. A future
- * screen-understanding command must be explicit, foreground-visible and scoped
- * to the owner's request. Android secure windows and protected surfaces remain
- * inaccessible by platform design.
+ * No screen text is collected or persisted in the background. Screen
+ * understanding must be explicit, foreground-visible and owner-requested.
+ * Android secure windows and protected surfaces remain inaccessible.
  */
 class DeadshotAccessibilityService : AccessibilityService() {
 
@@ -27,40 +25,28 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             notificationTimeout = 120L
         }
-        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_CONNECTED, true)
-            .apply()
+        serviceConnected = true
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // Intentionally no background screen scraping or event-content logging.
-        // User-requested UI inspection/actions will be routed through an
-        // explicit, permission-checked command path.
     }
 
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
-        markDisconnected()
+        serviceConnected = false
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        markDisconnected()
+        serviceConnected = false
         super.onDestroy()
     }
 
-    private fun markDisconnected() {
-        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_CONNECTED, false)
-            .apply()
-    }
-
     companion object {
-        private const val PREFS = "deadshot_accessibility"
-        private const val KEY_CONNECTED = "service_connected"
+        @Volatile
+        private var serviceConnected: Boolean = false
 
         fun isEnabled(context: Context): Boolean {
             val expected = ComponentName(context, DeadshotAccessibilityService::class.java)
@@ -71,8 +57,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
             return enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
         }
 
-        fun isConnected(context: Context): Boolean =
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getBoolean(KEY_CONNECTED, false)
+        /** Process-local liveness check; avoids a stale persisted "connected" flag. */
+        fun isConnected(context: Context): Boolean = isEnabled(context) && serviceConnected
     }
 }

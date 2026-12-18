@@ -60,7 +60,7 @@ fun ProfessionalSkillTestPanel(
         ) {
             Text("SPECIALIST SKILL TEST BENCH", color = Color(0xFFFF8999), fontSize = 10.sp)
             Text(
-                "All ${profiles.size} specialist roles are available here in AI-assisted test mode. This checks role instructions and output quality; it does not execute missing external engines.",
+                "All ${profiles.size} specialist roles are ACTIVE in AI-assisted TEST MODE. This checks role instructions and output quality; it does not execute missing production engines.",
                 color = Color(0xFF9AA4B2), fontSize = 10.sp, lineHeight = 15.sp
             )
             Row {
@@ -79,6 +79,10 @@ fun ProfessionalSkillTestPanel(
                         )
                     }
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("TEST MODE: ACTIVE", color = Color(0xFF75D49B), fontSize = 9.sp)
+                Text("PRODUCTION: NOT VERIFIED", color = Color(0xFFFFC66D), fontSize = 9.sp)
             }
             Text(selected.mission, color = Color(0xFFE1E5EC), fontSize = 11.sp, lineHeight = 16.sp)
             OutlinedTextField(
