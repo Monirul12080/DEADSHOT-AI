@@ -13,7 +13,6 @@ class DeadshotBrain(
     val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all()
 ) {
     val taskOrchestrator: TaskOrchestrator = TaskOrchestrator(skillRegistry)
-    /** Backend-only specialist directory. It is never exposed as a user-facing skill menu. */
     /** Plans and sequences registered backend skills; missing adapters fail closed. */
     val workflowOrchestrator = WorkflowOrchestrator(
         taskOrchestrator = taskOrchestrator,

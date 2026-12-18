@@ -341,7 +341,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                                 lines += ChatLine(nextId++, false, assistantTextForMemory)
                                 parsedWorkflow.warning?.let { warning ->
                                     lines += ChatLine(nextId++, false, "WORKFLOW PLAN REJECTED: $warning")
-                                    assistantTextForMemory += "\\nWorkflow plan rejected: $warning"
+                                    assistantTextForMemory += "\nWorkflow plan rejected: $warning"
                                 }
                                 parsedWorkflow.plan?.let { plan ->
                                     lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · ${plan.title} · ${plan.steps.size} steps")
@@ -363,11 +363,11 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                                     }
                                     val workflowSummary = workflowResult.summary()
                                     lines += ChatLine(nextId++, false, workflowSummary)
-                                    assistantTextForMemory += "\\n$workflowSummary"
+                                    assistantTextForMemory += "\n$workflowSummary"
                                 }
                                 parsedOutput.warning?.let { warning ->
                                     lines += ChatLine(nextId++, false, "TOOL REQUEST IGNORED: $warning")
-                                    assistantTextForMemory += "\\nTool request ignored: $warning"
+                                    assistantTextForMemory += "\nTool request ignored: $warning"
                                 }
                                 parsedOutput.task?.let { task ->
                                     val toolResult = brain.taskOrchestrator.execute(task, ownerApproved = false)
