@@ -62,6 +62,7 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.MemoryEntry
@@ -350,7 +351,7 @@ fun AssistantChatScreen(
                     }
                     busy = true
                     scope.launch {
-                        val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatching {
+                        val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
                             val relevantMemory = if (sensitivity != DataSensitivity.PUBLIC) {
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
@@ -454,7 +455,7 @@ fun AssistantChatScreen(
                                     lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · ${plan.title} · ${plan.steps.size} steps")
                                     val stepTranscript = StringBuilder()
                                     if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
-                                        runCatching {
+                                        runCatchingCancellable {
                                             withContext(Dispatchers.IO) {
                                                 projectHistory.save(
                                                     CreatorProjectRecord(
@@ -490,7 +491,7 @@ fun AssistantChatScreen(
                                         if (isCreatorStudioRun && creatorTopic.isNotBlank() &&
                                             step.status != WorkflowStepStatus.RUNNING
                                         ) {
-                                            val checkpointSave = runCatching {
+                                            val checkpointSave = runCatchingCancellable {
                                                 withContext(Dispatchers.IO) {
                                                     val current = projectHistory.get(plan.id)
                                                         ?: throw IllegalStateException("Creator project record is missing.")
@@ -528,7 +529,7 @@ fun AssistantChatScreen(
                                     lines += ChatLine(nextId++, false, workflowSummary)
                                     assistantTextForMemory += "\n$workflowSummary"
                                     if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
-                                        val saved = runCatching {
+                                        val saved = runCatchingCancellable {
                                             withContext(Dispatchers.IO) {
                                                 val currentProject = projectHistory.get(plan.id)
                                                 projectHistory.save(
@@ -584,7 +585,7 @@ fun AssistantChatScreen(
                                     }
                                 }
                                 if (rememberExchange) {
-                                    runCatching {
+                                    runCatchingCancellable {
                                         withContext(Dispatchers.IO) {
                                             memoryStore.saveBounded(
                                                 text = "User: $prompt\nAssistant: $assistantTextForMemory",
@@ -667,7 +668,7 @@ fun AssistantChatScreen(
     LaunchedEffect(showMemory) {
         if (showMemory) {
             memoryBusy = true
-            val entries = runCatching { withContext(Dispatchers.IO) { memoryStore.list() } }.getOrDefault(emptyList())
+            val entries = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.list() } }.getOrDefault(emptyList())
             memoryItems.clear()
             memoryItems.addAll(entries)
             memoryBusy = false
@@ -684,7 +685,7 @@ fun AssistantChatScreen(
                     confirmDeleteAll = false
                     scope.launch {
                         memoryBusy = true
-                        val success = runCatching {
+                        val success = runCatchingCancellable {
                             withContext(Dispatchers.IO) { memoryStore.deleteAll() }
                         }.isSuccess
                         if (success) memoryItems.clear()
@@ -994,8 +995,8 @@ fun ConversationHistoryScreen() {
 
     suspend fun reload() {
         loading = true
-        val memoryResult = runCatching { withContext(Dispatchers.IO) { memoryStore.list() } }
-        val projectResult = runCatching { withContext(Dispatchers.IO) { projectStore.list(includeArchived = true, includeDeleted = true) } }
+        val memoryResult = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.list() } }
+        val projectResult = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.list(includeArchived = true, includeDeleted = true) } }
         entries.clear()
         entries.addAll(memoryResult.getOrDefault(emptyList()))
         projects.clear()
@@ -1007,7 +1008,7 @@ fun ConversationHistoryScreen() {
     }
 
     suspend fun loadVersions(projectId: String) {
-        val result = runCatching { withContext(Dispatchers.IO) { projectStore.versionHistory(projectId) } }
+        val result = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.versionHistory(projectId) } }
         versions.clear()
         versions.addAll(result.getOrDefault(emptyList()))
         if (result.isFailure) status = "Version history failed to load."
@@ -1025,7 +1026,7 @@ fun ConversationHistoryScreen() {
                 TextButton(onClick = {
                     confirmClear = false
                     scope.launch {
-                        val result = runCatching { withContext(Dispatchers.IO) { memoryStore.deleteAll() } }
+                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.deleteAll() } }
                         if (result.isSuccess) {
                             entries.clear()
                             status = "Saved conversation history cleared."
@@ -1046,7 +1047,7 @@ fun ConversationHistoryScreen() {
                 TextButton(onClick = {
                     confirmPermanentDelete = null
                     scope.launch {
-                        val result = runCatching { withContext(Dispatchers.IO) { projectStore.permanentlyDelete(projectId) } }
+                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.permanentlyDelete(projectId) } }
                         status = if (result.getOrDefault(false)) "Project permanently deleted." else "Could not permanently delete project."
                         reload()
                     }
@@ -1075,7 +1076,7 @@ fun ConversationHistoryScreen() {
                                 Text(version.snapshot.status + " · " + version.snapshot.title, color = AiText, fontSize = 10.sp, maxLines = 2)
                                 TextButton(onClick = {
                                     scope.launch {
-                                        val result = runCatching {
+                                        val result = runCatchingCancellable {
                                             withContext(Dispatchers.IO) { projectStore.restoreVersion(projectId, version.id) }
                                         }
                                         status = if (result.getOrDefault(false)) "Project version restored." else "Could not restore that version."
@@ -1153,7 +1154,7 @@ fun ConversationHistoryScreen() {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = {
                                         scope.launch {
-                                            val result = runCatching { withContext(Dispatchers.IO) { memoryStore.delete(entry.id) } }
+                                            val result = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.delete(entry.id) } }
                                             if (result.getOrDefault(false)) entries.removeAll { it.id == entry.id }
                                             else status = "Could not delete this entry."
                                         }
@@ -1178,7 +1179,7 @@ fun ConversationHistoryScreen() {
                                     if (project.deletedAtEpochMs != null || project.archived) {
                                         TextButton(onClick = {
                                             scope.launch {
-                                                val result = runCatching { withContext(Dispatchers.IO) { projectStore.restore(project.id) } }
+                                                val result = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.restore(project.id) } }
                                                 status = if (result.getOrDefault(false)) "Project restored." else "Could not restore project."
                                                 reload()
                                             }
@@ -1186,7 +1187,7 @@ fun ConversationHistoryScreen() {
                                     } else {
                                         TextButton(onClick = {
                                             scope.launch {
-                                                val result = runCatching { withContext(Dispatchers.IO) { projectStore.archive(project.id) } }
+                                                val result = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.archive(project.id) } }
                                                 status = if (result.getOrDefault(false)) "Project archived." else "Could not archive project."
                                                 reload()
                                             }
@@ -1195,7 +1196,7 @@ fun ConversationHistoryScreen() {
                                     if (project.deletedAtEpochMs == null) {
                                         TextButton(onClick = {
                                             scope.launch {
-                                                val result = runCatching { withContext(Dispatchers.IO) { projectStore.delete(project.id) } }
+                                                val result = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.delete(project.id) } }
                                                 status = if (result.getOrDefault(false)) "Project moved to Trash." else "Could not delete project."
                                                 reload()
                                             }
@@ -1257,7 +1258,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             busy = true
             operationMessage = "Downloading the pinned Qwen3.5-2B model. The download can resume after a network interruption; keep at least 1 GiB free."
-            val result = runCatching { runtime.downloadQwen35() }
+            val result = runCatchingCancellable { runtime.downloadQwen35() }
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
@@ -1273,7 +1274,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             busy = true
             operationMessage = "Downloading multilingual Whisper Tiny ASR files (about 99 MB). Downloads resume after network interruptions and each file is SHA-256 verified."
-            val result = runCatching { offlineAsr.downloadModel() }
+            val result = runCatchingCancellable { offlineAsr.downloadModel() }
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
@@ -1289,7 +1290,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             busy = true
             operationMessage = "Checking available RAM, then initializing Qwen3.5 on CPU…"
-            val result = runCatching { runtime.loadSelectedModel() }
+            val result = runCatchingCancellable { runtime.loadSelectedModel() }
             operationMessage = result.fold(
                 onSuccess = { "Qwen3.5 loaded. The Master Brain is ready for local text reasoning." },
                 onFailure = { it.message ?: "The local model could not be loaded." }
@@ -1414,7 +1415,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 onClick = {
                     scope.launch {
                         busy = true
-                        val result = runCatching { runtime.unloadModel() }
+                        val result = runCatchingCancellable { runtime.unloadModel() }
                         operationMessage = result.fold(
                             onSuccess = { "Qwen unloaded from RAM. The verified model file remains in app-private storage." },
                             onFailure = { it.message ?: "Could not unload the local model." }
