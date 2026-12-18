@@ -60,6 +60,24 @@ class ProfessionalSkillRegistrarTest {
     }
 
     @Test
+    fun excludedSpecialistsCanBeSuppliedByDedicatedBackendEngines() {
+        val profiles = ProfessionalSkillCatalog.all().map {
+            it.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+        }
+        val registry = SkillRegistry()
+        ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
+            registry = registry,
+            profiles = profiles,
+            generate = { Result.success(ModelResponse("text plan only", "test-provider")) },
+            excludedSkillIds = setOf("research_verification")
+        )
+
+        assertEquals(14, registry.all().size)
+        assertTrue(registry.find("research_verification") == null)
+        assertTrue(registry.find("documentary_scriptwriter") != null)
+    }
+
+    @Test
     fun specifiedOnlyProfilesAreNotRegisteredAsExecutableAdapters() {
         val registry = SkillRegistry()
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(

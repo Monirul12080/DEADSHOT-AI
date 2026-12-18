@@ -1,5 +1,6 @@
 package com.deadshot.ai.core.research
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -67,10 +68,10 @@ class OpenScholarlyResearchRepository(
 
         return coroutineScope {
             val crossref = async(Dispatchers.IO) {
-                runCatching { parseCrossref(getJson(crossrefUrl(normalized))) }
+                captureProvider { parseCrossref(getJson(crossrefUrl(normalized))) }
             }
             val europePmc = async(Dispatchers.IO) {
-                runCatching { parseEuropePmc(getJson(europePmcUrl(normalized))) }
+                captureProvider { parseEuropePmc(getJson(europePmcUrl(normalized))) }
             }
             val crossrefResult = crossref.await()
             val europePmcResult = europePmc.await()
@@ -108,6 +109,14 @@ class OpenScholarlyResearchRepository(
     fun europePmcUrl(query: String): String =
         EUROPE_PMC_ENDPOINT + URLEncoder.encode(query, StandardCharsets.UTF_8.name()) +
             "&format=json&pageSize=$RESULTS_PER_PROVIDER&resultType=core"
+
+    private suspend fun <T> captureProvider(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
 
     private fun parseCrossref(root: JSONObject): List<PublicResearchSource> {
         val items = root.optJSONObject("message")?.optJSONArray("items") ?: JSONArray()
