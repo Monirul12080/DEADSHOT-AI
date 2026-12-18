@@ -144,11 +144,16 @@ class SileroVadCommandTranscriber(
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
     private val processing = AtomicBoolean(false)
+    private val timeoutSignalled = AtomicBoolean(false)
+    private val elapsedSamples = java.util.concurrent.atomic.AtomicLong(0L)
+
     private val vad = SherpaSileroVadProcessor(modelPath) { segment, sampleRate ->
-        if (closed.get() || sampleRate != 16_000 || segment.size < MIN_SEGMENT_SAMPLES ||
+        if (closed.get() || sampleRate != SAMPLE_RATE || segment.size < MIN_SEGMENT_SAMPLES ||
             !processing.compareAndSet(false, true)
         ) return@SherpaSileroVadProcessor
 
+        elapsedSamples.set(0L)
+        timeoutSignalled.set(false)
         val ownedSegment = segment.copyOf()
         scope.launch {
             try {
@@ -164,11 +169,27 @@ class SileroVadCommandTranscriber(
     }
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
-        if (closed.get() || processing.get() || sampleRate != 16_000 || samples.isEmpty()) return
+        if (closed.get() || processing.get() || sampleRate != SAMPLE_RATE || samples.isEmpty()) return
+        val elapsed = elapsedSamples.addAndGet(samples.size.toLong())
+        if (elapsed >= MAX_COMMAND_CAPTURE_SAMPLES && !processing.get() &&
+            timeoutSignalled.compareAndSet(false, true)
+        ) {
+            // A wake phrase with no follow-up speech must not leave the coordinator
+            // waiting forever. The bounded VAD is reset before KWS is re-armed.
+            vad.reset()
+            elapsedSamples.set(0L)
+            onCommandComplete()
+            return
+        }
         runCatching { vad.onAudioFrame(samples, sampleRate) }
             .onFailure { error ->
                 if (!closed.get()) onError(error)
-                if (processing.compareAndSet(true, false) && !closed.get()) onCommandComplete()
+                if (!closed.get() && !processing.get()) {
+                    vad.reset()
+                    elapsedSamples.set(0L)
+                    timeoutSignalled.set(true)
+                    onCommandComplete()
+                }
             }
     }
 
@@ -177,7 +198,10 @@ class SileroVadCommandTranscriber(
     }
 
     companion object {
+        private const val SAMPLE_RATE = 16_000
         private const val MIN_SEGMENT_SAMPLES = 8_000 // Reject segments shorter than 500 ms.
+        private const val MAX_COMMAND_CAPTURE_SECONDS = 20L
+        private const val MAX_COMMAND_CAPTURE_SAMPLES = SAMPLE_RATE * MAX_COMMAND_CAPTURE_SECONDS
     }
 }
 
