@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class DeadshotAudioCaptureService : Service() {
     private val running = AtomicBoolean(false)
+    val isActive: Boolean get() = running.get()
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var captureThread: Thread? = null
 
