@@ -25,6 +25,7 @@ data class AudioModelPack(
 object AudioModelPackCatalog {
     const val WAKE_WORD_ID = "wake-word-en-gigaspeech-2024-01-01"
     const val SOUND_TAGGING_ID = "sound-tagging-zipformer-int8-2024-04-15"
+    const val SILERO_VAD_ID = "silero-vad-v4-16khz-sherpa"
 
     /**
      * The upstream archive is the authoritative install unit. SHA-256 is pinned
@@ -72,6 +73,25 @@ object AudioModelPackCatalog {
         )
     )
 
+    /**
+     * Sherpa-ONNX's Silero VAD v4 16 kHz-only model.
+     * The official GitHub release asset publishes a SHA-256 digest and size;
+     * do not substitute the larger upstream Silero v5 model.
+     */
+    val sileroVad = AudioModelPack(
+        id = SILERO_VAD_ID,
+        displayName = "Silero Voice Activity Detection (16 kHz)",
+        language = null,
+        assets = listOf(
+            VerifiedAudioAsset(
+                fileName = "silero_vad.onnx",
+                url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+                sizeBytes = 643_854L,
+                sha256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+            )
+        )
+    )
+
     /** Event labels to surface as user-facing alerts; model scores remain probabilistic. */
     val monitoredSoundLabels = setOf(
         "Bark",
@@ -93,6 +113,7 @@ object AudioModelPackCatalog {
     fun find(id: String): AudioModelPack? = when (id) {
         WAKE_WORD_ID -> wakeWord
         SOUND_TAGGING_ID -> environmentalSound
+        SILERO_VAD_ID -> sileroVad
         else -> null
     }
 }
