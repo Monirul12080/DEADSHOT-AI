@@ -58,6 +58,34 @@ jobs:
           set -euo pipefail
           python3 tools/ci/bundle_tts_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
+      - name: Exclude non-Android Sherpa runtime assets from the APK
+        shell: bash
+        env:
+          PROJECT_ROOT: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path(os.environ["PROJECT_ROOT"]) / "app" / "build.gradle.kts"
+          source = path.read_text(encoding="utf-8")
+          marker = "androidResources {"
+          if marker not in source:
+              raise SystemExit("androidResources block was not found; refusing an unsafe build edit.")
+          if "sherpa-onnx/native/*" in source:
+              raise SystemExit("Sherpa asset-pruning rule already exists; inspect the source instead of duplicating it.")
+          replacement = marker + '''
+                  // The Sherpa AAR also ships desktop runtime binaries as Android assets.
+                  // Android uses the arm64-v8a .so files under lib/, not these desktop copies.
+                  ignoreAssetsPatterns += listOf(
+                      "sherpa-onnx/native/*",
+                      "sherpa-onnx/native/*/*",
+                      "sherpa-onnx/native/*/*/*"
+                  )'''
+          path.write_text(source.replace(marker, replacement, 1), encoding="utf-8")
+          print("Configured AAPT to omit non-Android Sherpa runtime assets.")
+          PY
+
       - name: Test CI helper scripts
         shell: bash
         run: |
@@ -244,6 +272,25 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/ci/verify_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
+
+      - name: Verify Android-only Sherpa payload
+        shell: bash
+        env:
+          APK_PATH: ${{ steps.apk.outputs.apk_path }}
+        run: |
+          set -euo pipefail
+          if unzip -Z1 "$APK_PATH" | grep -q '^assets/sherpa-onnx/native/'; then
+            echo "::error::Desktop Sherpa runtime assets are still packaged in the APK."
+            exit 1
+          fi
+          unzip -Z1 "$APK_PATH" | grep -q '^lib/arm64-v8a/libsherpa-onnx-jni.so        uses: actions/upload-artifact@v4
+        with:
+          name: DEADSHOT-AI-debug-${{ github.run_number }}
+          path: ${{ steps.apk.outputs.apk_path }}
+          if-no-files-found: error
+          retention-days: 7
+
+          echo "Verified: no desktop Sherpa assets; Android arm64 JNI runtime is present."
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
