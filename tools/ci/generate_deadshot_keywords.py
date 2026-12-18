@@ -54,18 +54,22 @@ def build_keyword_line(pieces: list[str], vocabulary: set[str]) -> str:
     missing = [piece for piece in pieces if piece not in vocabulary]
     if missing:
         raise ValueError("BPE pieces are absent from tokens.txt: " + ", ".join(missing))
-    return " ".join(pieces) + " @DEADSHOT\n"
+    return " ".join(pieces) + "\n"
 
 
 def validate_keyword_file(keyword_text: str, vocabulary: set[str]) -> bool:
     lines = [line.strip() for line in keyword_text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
     if len(lines) != 1:
         return False
-    parts = lines[0].split()
-    if not parts or parts[-1] != "@DEADSHOT":
-        return False
-    pieces = parts[:-1]
-    return bool(pieces) and pieces[0].startswith("▁") and all(piece in vocabulary for piece in pieces)
+    pieces = lines[0].split()
+    # For Sherpa's English BPE mode the keyword file contains only BPE pieces.
+    # The original phrase is kept in the separate provenance manifest; "@..."
+    # suffixes are used by other modeling units, not by BPE.
+    return (
+        bool(pieces)
+        and pieces[0].startswith("▁")
+        and all(piece in vocabulary for piece in pieces)
+    )
 
 
 def download_pinned_archive(destination: Path) -> None:
