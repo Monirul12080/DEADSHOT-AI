@@ -48,6 +48,21 @@ class LocalLlamaRuntime private constructor(context: Context) {
         AiChat.getInferenceEngine(appContext)
     }
 
+    init {
+        // Retire a previously selected LFM3 model without deleting any private user files.
+        if (preferences.getString(KEY_MODEL_ID, null) == LEGACY_LFM3_MODEL_ID) {
+            check(
+                preferences.edit()
+                    .remove(KEY_MODEL_PATH)
+                    .remove(KEY_MODEL_ID)
+                    .remove(KEY_PROJECTOR_PATH)
+                    .remove(KEY_PROJECTOR_VERIFIED_SHA256)
+                    .remove(KEY_MODEL_DISPLAY_NAME)
+                    .commit()
+            ) { "Could not clear the retired multimodal model selection." }
+        }
+    }
+
     val state: StateFlow<InferenceEngine.State>
         get() = engine.state
 
@@ -488,25 +503,6 @@ class LocalLlamaRuntime private constructor(context: Context) {
         }
     }
 
-    /** Extracts one model from the signed APK asset pack and records the selected role. */
-    suspend fun installBundledModel(assets: com.deadshot.ai.core.models.BundledModelAssets, modelId: String): File =
-        modelFileMutex.withLock { withContext(Dispatchers.IO) {
-            val files = assets.materializeModel(modelId)
-            engineMutex.withLock {
-                if (engine.state.value.isModelLoaded) engine.cleanUp()
-                val modelPath = files.modelFile.relativeTo(modelDirectory).invariantSeparatorsPath
-                val projectorPath = files.projectorFile?.relativeTo(modelDirectory)?.invariantSeparatorsPath
-                val saved = preferences.edit()
-                    .putString(KEY_MODEL_PATH, modelPath)
-                    .putString(KEY_MODEL_ID, modelId)
-                    .putString(KEY_PROJECTOR_PATH, projectorPath)
-                    .putString(KEY_MODEL_DISPLAY_NAME, files.info.name)
-                    .commit()
-                if (!saved) throw IOException("Model was verified and extracted, but its selection could not be saved.")
-                files.modelFile
-            }
-        } }
-
     val isQwen35Installed: Boolean
         get() = selectedModel != null && selectedModelId == MODEL_ID_QWEN35
 
@@ -686,6 +682,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MAX_SCREEN_IMAGE_BYTES = 2 * 1024 * 1024
         private const val MINIMUM_QWEN_SIZE_BYTES = 1_000L * 1024L * 1024L
         private const val MODEL_ID_QWEN35 = "qwen35"
+        private const val LEGACY_LFM3_MODEL_ID = "lfm3_omni"
         private const val NATIVE_ERROR_PREFIX = "__DEADSHOT_NATIVE_ERROR__:"
         private const val COPY_BUFFER_BYTES = 64 * 1024
         private const val MAX_MODEL_BYTES = 1_500L * 1024L * 1024L
