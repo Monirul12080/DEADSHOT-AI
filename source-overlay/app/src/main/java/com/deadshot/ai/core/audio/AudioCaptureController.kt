@@ -31,6 +31,7 @@ object AudioCaptureController {
 
     fun stop(context: Context) {
         markActive(false)
+        AudioUiStateStore.idle("Microphone listening stopped by owner.")
         context.stopService(Intent(context, DeadshotAudioCaptureService::class.java))
     }
 }
