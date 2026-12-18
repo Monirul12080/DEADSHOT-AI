@@ -442,6 +442,11 @@ class LocalLlamaRuntime private constructor(context: Context) {
             it.isFile && it.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES
         }
 
+    val isQwen35VisionInstalled: Boolean
+        get() = File(modelDirectory, QWEN_PROJECTOR_FILE_NAME).let {
+            it.isFile && it.length() in QWEN_PROJECTOR_MIN_BYTES..QWEN_PROJECTOR_MAX_BYTES
+        }
+
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).buffered().use { input ->
