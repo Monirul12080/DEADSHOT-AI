@@ -49,7 +49,7 @@ data class PublicResearchReport(
             appendLine("Year: ${source.year.ifBlank { "Not supplied by provider" }}")
             appendLine("DOI: ${source.doi.ifBlank { "Not supplied" }}")
             appendLine("URL: ${source.url}")
-            if (source.abstractText.isNotBlank()) appendLine("Abstract excerpt (untrusted source text): ${source.abstractText.take(1_400)}")
+            if (source.abstractText.isNotBlank()) appendLine("Abstract excerpt (untrusted source text): ${source.abstractText.take(700)}")
             appendLine("Evidence note: Live bibliographic metadata was retrieved. This does not independently verify every claim in the paper or establish that the paper is correct.")
         }
     }.take(maxCharacters)

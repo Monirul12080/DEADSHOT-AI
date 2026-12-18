@@ -30,7 +30,7 @@ class DeadshotRuntime(context: Context) {
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
 
-    // Every specialist is registered below as a bounded text/planning adapter.
+    // Fourteen specialists use bounded text/planning adapters; the research role is replaced by a dedicated open-scholarly search adapter.
     // Real external engines remain separately gated and are never implied by this registration.
     /**
      * All specialist roles are always available to the Master Brain as backend

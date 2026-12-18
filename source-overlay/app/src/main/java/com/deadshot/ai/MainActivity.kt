@@ -529,6 +529,10 @@ private fun SecurityScreen(
         }
 
         SecurityNote(
+            "OWNER-TRIGGERED PHONE COMMANDS",
+            "In Chat, use exact commands: “Deadshot go back”, “Deadshot go home”, “Deadshot open recent apps”, “Deadshot open notifications”, “Deadshot open quick settings”, or “Deadshot inspect screen”. Bangla equivalents are supported. Screen inspection reads accessible foreground text only—not a screenshot or OCR—skips password fields and does not collect in the background or upload screen text."
+        )
+        SecurityNote(
             "OWNER APPROVAL",
             "Sensitive actions such as publishing, sending messages, payments, account changes and deleting data must ask for approval before execution."
         )
@@ -538,7 +542,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "BACKEND SKILLS",
-            "Specialist skills, agents and tools stay behind the Master Brain. They are not exposed as separate app menus."
+            "All 15 specialist roles stay behind the Master Brain. Research can fetch public scholarly metadata from Crossref and Europe PMC; the remaining production roles still need their real media, analytics and account engines."
         )
         SecurityNote(
             "OFFLINE BANGLA & MULTILINGUAL TTS ASSETS",
