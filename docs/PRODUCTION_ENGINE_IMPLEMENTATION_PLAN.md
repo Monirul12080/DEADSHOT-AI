@@ -16,7 +16,7 @@ This plan converts the 15 backend specialist profiles into real, testable produc
 
 ## Current baseline
 
-The catalog contains 15 specialist profiles. Current runtime status is 14 bounded model-assisted text/planning adapters and one narrow Crossref/Europe PMC scholarly metadata connector. The connector is not general web research or independent claim verification. Qwen3.5-2B Q4_K_M is selected as the local Master Brain; the previously selected Qwen3.5-2B Q8_0 vision mmproj (~362 MB) is not yet installed or initialized in the runtime. The current Screen Vision PR routes image requests to optional Gemini instead; this is an interim fallback, not the owner's final local-vision architecture. LFM3-Omni is a separate multimodal path and must not silently replace Qwen vision. TTS assets are bundled by CI, but native Bengali/English inference adapters are not implemented. The Android app has no complete timeline/motion/render production engine yet.
+The catalog contains 15 specialist profiles. Current runtime status is 14 bounded model-assisted text/planning adapters and one narrow Crossref/Europe PMC scholarly metadata connector. The connector is not general web research or independent claim verification. Qwen3.5-2B Q4_K_M is the local Master Brain. Its matching Q8_0 vision mmproj (~362 MB) is now being integrated as the only local vision adapter. Online image understanding uses the optional Qwen Cloud Model Studio provider; it does not replace the on-device Qwen brain. No alternate multimodal model is part of the selected design. TTS assets are bundled by CI, but native Bengali/English inference adapters are not implemented. The Android app has no complete timeline/motion/render production engine yet.
 
 ## Specialist implementation matrix
 
@@ -53,12 +53,21 @@ The catalog contains 15 specialist profiles. Current runtime status is 14 bounde
 2. Pin the projector source, immutable revision, expected byte size, SHA-256 and Apache-2.0 attribution. The currently identified Q8_0 projector record is SHA-256 `3dc9c77a3323342e6a08b85cf715bf8d8d20704fb50723ba2458487703cb9c24`; verify the exact upstream file metadata before shipping.
 3. Add explicit, owner-triggered download with HTTP Range resume, bounded storage checks, cancellation, temporary-file cleanup, GGUF header validation and SHA-256 verification. Do not bundle the 362 MB projector into the APK; install it on demand in app-private storage.
 4. Keep Qwen text inference available if the projector is absent. Expose distinct states: text model installed/loaded, vision projector installed/verified, and vision adapter initialized. Never infer vision readiness from text-model readiness.
-5. Generalize the existing libmtmd JNI bridge so Qwen3.5 mmproj and LFM3-Omni use correctly named adapters. Initialize the Qwen projector only after Qwen text model load; release projector resources on unload/model switch; guard concurrent inference and projector changes with the existing engine mutex.
-6. Extend `LocalLlamaProvider` to advertise `supportsImages` only when the Qwen projector is verified and initialized. Image requests default to local-only and never cross the device boundary automatically. Route JPEG bytes to local Qwen through a bounded cache temp file and delete it in `finally`. Gemini is reachable only through an explicit CLOUD_ONLY action and the existing personal-data opt-in; confidential data remains device-only.
+5. Use a Qwen-specific libmtmd JNI bridge for the selected Qwen3.5 mmproj. Initialize the projector only after the Qwen text model loads; release projector resources on unload/model switch; guard concurrent inference and projector changes with the existing engine mutex. Do not add another multimodal model path.
+6. Extend `LocalLlamaProvider` to advertise `supportsImages` only when the Qwen projector is verified and initialized. Image requests default to local-only and never cross the device boundary automatically. Route JPEG bytes to local Qwen through a bounded cache temp file and delete it in `finally`. Qwen Cloud is reachable only through an explicit CLOUD_ONLY action and a separate personal-data opt-in; confidential data remains device-only.
 7. Add tests for checksum/size rejection, partial resume, missing projector, wrong projector, image routing to local Qwen, no fallback to text-only Qwen, and no cloud transfer without opt-in. Validate Qwen3.5 chat-template/image-marker handling against a pinned llama.cpp `llama-mtmd-cli` fixture.
-8. Keep LFM3-Omni separate and optional. It must not be substituted for the selected Qwen3.5 local vision path.
+8. Keep the selected vision implementation Qwen-only. Do not add a second multimodal model or background vision provider.
 
 **Exit:** local Qwen3.5 text + Q8_0 mmproj loads together on ARM64; a known test image is interpreted locally with network disabled; a missing projector cleanly leaves Qwen text chat usable; target-device memory/thermal/storage gates pass.
+
+### Phase 1B — Optional online Qwen vision
+1. Use Alibaba Cloud Model Studio's OpenAI-compatible multimodal Chat Completions API with a documented Qwen3.5 vision-capable cloud model (default qwen3.5-flash).
+2. Store the Model Studio API key encrypted with Android Keystore. Store workspace ID, region and model ID as validated configuration; no key or endpoint secret is embedded in the APK.
+3. Require explicit CLOUD_ONLY mode for images and a separate opt-in for personal data. AUTO image requests remain local-only; confidential data is blocked from all cloud providers.
+4. Make the local Qwen3.5-2B model the sole Master Brain. The cloud model is a larger Qwen-family inference service, not the same 2B GGUF weights. Never silently switch a local request to cloud.
+5. Validate image payload encoding, response parsing, invalid workspace/region/model errors, quota failures, cancellation and no-upload behavior.
+
+**Exit:** online Qwen image analysis works with an owner-configured Model Studio account, while offline Qwen vision continues to work without network access.
 
 ### Phase 1 — Real offline speech foundation
 1. Resolve the phonemizer licensing gate before implementation: eSpeak NG is GPL-3.0-or-later. Native linking/bundling must not proceed until the app's distribution/licensing model is approved; otherwise select a compatible alternative or a legally reviewed process-isolated integration. Preserve notices and corresponding source obligations. In parallel, evaluate Mithi Tiny's Apache-2.0 pipeline as a possible route that avoids an eSpeak dependency; its browser-demo graphs still require native preprocessing and inference validation.
