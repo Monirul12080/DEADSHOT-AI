@@ -110,7 +110,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
     }
 
     val localVisionReady = runtime.localModel.isQwen35VisionLoaded
-    val QwenCloudReady = runtime.brain.health().optionalOnlineModelReady &&
+    val qwenCloudReady = runtime.brain.health().optionalOnlineModelReady &&
         runtime.configuration.allowPersonalData()
 
     fun analyzeCapturedImage(mode: ProviderMode) {
@@ -192,9 +192,9 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !analysisBusy && QwenCloudReady,
+                    enabled = !analysisBusy && qwenCloudReady,
                     onClick = { analyzeCapturedImage(ProviderMode.CLOUD_ONLY) }
-                ) { Text(if (analysisBusy) "ANALYZING…" else "SEND SCREENSHOT TO GEMINI") }
+                ) { Text(if (analysisBusy) "ANALYZING…" else "ANALYZE WITH QWEN CLOUD") }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !analysisBusy,
@@ -204,9 +204,9 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                         status = "Capture discarded locally. Nothing was uploaded."
                     }
                 ) { Text("DISCARD CAPTURE") }
-                if (!QwenCloudReady) {
+                if (!qwenCloudReady) {
                     Text(
-                        "Qwen Cloud cloud analysis requires a connected key and separately enabled personal-data transfer. Local Qwen analysis does not need either.",
+                        "Qwen Cloud analysis requires a connected key and separately enabled personal-data transfer. Local Qwen analysis does not need either.",
                         color = Color(0xFFFFC66D), fontSize = 10.sp
                     )
                     TextButton(onClick = onProviderSettings) { Text("OPEN ONLINE PROVIDER SETTINGS") }
