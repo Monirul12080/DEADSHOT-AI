@@ -84,7 +84,7 @@ class WorkflowOrchestrator(
         plan: WorkflowPlan,
         ownerApprovedStepIds: Set<String> = emptySet(),
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
-        onStep: (WorkflowStepResult) -> Unit = {}
+        onStep: suspend (WorkflowStepResult) -> Unit = {}
     ): WorkflowExecutionResult {
         val order = try {
             validatedOrder(plan)

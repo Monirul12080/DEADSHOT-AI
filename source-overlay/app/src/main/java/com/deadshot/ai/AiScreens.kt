@@ -463,6 +463,45 @@ fun AssistantChatScreen(
                                         val stepText = "WORKFLOW STEP ${step.stepId} · $label\\n${step.message}".take(2_400)
                                         stepTranscript.appendLine(stepText)
                                         lines += ChatLine(nextId++, false, stepText)
+
+                                        // Persist every terminal step as an encrypted progress snapshot.
+                                        // A killed process therefore leaves the last completed stage in History.
+                                        if (isCreatorStudioRun && creatorTopic.isNotBlank() &&
+                                            step.status != WorkflowStepStatus.RUNNING
+                                        ) {
+                                            val checkpointSave = runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    val current = projectHistory.get(plan.id)
+                                                        ?: throw IllegalStateException("Creator project record is missing.")
+                                                    val projectStatus = when (step.status) {
+                                                        WorkflowStepStatus.NEEDS_APPROVAL,
+                                                        WorkflowStepStatus.PENDING -> "PAUSED_FOR_APPROVAL"
+                                                        WorkflowStepStatus.FAILED -> "FAILED"
+                                                        WorkflowStepStatus.BLOCKED -> "BLOCKED"
+                                                        else -> "RUNNING"
+                                                    }
+                                                    projectHistory.save(
+                                                        current.copy(
+                                                            status = projectStatus,
+                                                            content = buildString {
+                                                                appendLine("PROJECT: ${plan.title}")
+                                                                appendLine("FORMAT: $creatorFormat")
+                                                                appendLine("TOPIC: $creatorTopic")
+                                                                appendLine("LATEST CHECKPOINT: ${step.stepId} · $label")
+                                                                append(stepTranscript.toString())
+                                                            }.take(60_000)
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                            if (checkpointSave.isFailure) {
+                                                lines += ChatLine(
+                                                    nextId++,
+                                                    false,
+                                                    "HISTORY CHECKPOINT WARNING · ${checkpointSave.exceptionOrNull()?.message ?: "Progress could not be saved."}"
+                                                )
+                                            }
+                                        }
                                     }
                                     val workflowSummary = workflowResult.summary()
                                     lines += ChatLine(nextId++, false, workflowSummary)
