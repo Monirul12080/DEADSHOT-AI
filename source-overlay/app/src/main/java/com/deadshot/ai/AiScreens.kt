@@ -957,7 +957,7 @@ fun AssistantChatScreen(
 }
 
 /** Copies an owner-selected image into short-lived private cache. */
-private fun copyLfm3MediaToPrivateCache(context: Context, uri: android.net.Uri): File {
+private fun copyQwenImageToPrivateCache(context: Context, uri: android.net.Uri): File {
     val resolver = context.contentResolver
     val mime = resolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
     val displayName = runCatching {
