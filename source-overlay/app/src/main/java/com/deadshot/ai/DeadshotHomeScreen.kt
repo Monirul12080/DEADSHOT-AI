@@ -157,7 +157,7 @@ fun DeadshotHomeScreen(
                 DeadshotLogoIcon(Modifier.size(47.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text("DEADSHOT AI", color = DText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.7.sp)
-                    Text("PERSONAL AI BRAIN", color = DCyan, fontSize = 8.sp, letterSpacing = 2.1.sp)
+                    Text("YOUR ULTIMATE AI ASSISTANT", color = DCyan, fontSize = 8.sp, letterSpacing = 1.45.sp)
                 }
                 Surface(
                     color = Color(0xB30B1D31),
@@ -194,7 +194,7 @@ fun DeadshotHomeScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     Box(Modifier.size(8.dp).background(statusColor, CircleShape))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("MASTER BRAIN STATUS", color = DCyan, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text("DEADSHOT SYSTEM STATUS", color = DCyan, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                         Text(coreStatus, color = DText, fontSize = 9.sp)
                     }
                     Text("◈", color = DViolet, fontSize = 20.sp)
@@ -207,7 +207,7 @@ fun DeadshotHomeScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF155BB8), contentColor = Color.White),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Text("TALK TO DEADSHOT", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) { Text("Tap to Talk", fontSize = 15.sp, fontWeight = FontWeight.Bold); Text("Speak • Ask • Create", fontSize = 10.sp, color = Color(0xFFBFEFFF)) }
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
