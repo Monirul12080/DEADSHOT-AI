@@ -9,8 +9,8 @@ Workflow branch: automation/smart-parallel-development
 - Private repository; admin/write access verified.
 - 15 branches observed.
 - 4 open PRs observed: #2, #3, #5, #6.
-- PR #3 run 50333376415 and PR #6 run 50333226445 remain in progress at the combined unit-test/APK-build step. PR #5's earlier run failed; a fix-triggered rerun 50334246274 is queued.
-- PR #5 current-head run 50332949330 failed Kotlin compilation at OneShotScreenCaptureService.kt:161 (Any assigned to VirtualDisplay?). The minimal null-check fix was committed as 9306f0094a; rerun 50334246274 is queued and must prove the fix.
+- PR #3 run 50333376415 and PR #6 run 50333226445 remain in progress at the combined unit-test/APK-build step. PR #5 rerun 50334257806 is in progress after the minimal capture-service fix.
+- PR #5 current-head run 50332949330 failed Kotlin compilation at OneShotScreenCaptureService.kt:161 (Any assigned to VirtualDisplay?). The minimal null-check fix was committed as 9306f0094a; rerun 50334257806 is in progress on commit 9306f0094a and must prove the fix.
 - PR #2 reports mergeable=false / mergeable_state=dirty; conflict resolution is blocked pending base/head reconciliation.
 - Main head observed: e77fbd1ee2329453fcc423054175a47f38b9a4e5.
 
@@ -43,7 +43,7 @@ Workflow branch: automation/smart-parallel-development
 
 ## Workflow implementation
 - Branch automation/smart-parallel-development created from main.
-- PR #7 opened as draft: https://github.com/Monirul12080/DEADSHOT-AI/pull/7
+- PR #7 opened as draft: https://github.com/Monirul12080/DEADSHOT-AI/pull/7. Current tracker commit: bb2bd518db8ad30300f9ce8f6df174b02cab8b6e; CI run 50334294451 is in progress.
 - Added SMART_PARALLEL_DEVELOPMENT_WORKFLOW.md and this evidence-based tracker. Documentation-only change; PR #7 CI run 50334183621 is in progress.
 
 ## Active work and acceptance criteria
