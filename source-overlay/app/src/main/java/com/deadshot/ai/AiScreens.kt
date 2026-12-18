@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.PendingSkillApproval
@@ -470,12 +471,36 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                                     onClick = {
                                         scope.launch {
                                             busy = true
-                                            pendingApprovals.removeAll { it.id == approval.id }
-                                            lines += ChatLine(
-                                                nextId++,
-                                                false,
-                                                "Approval acknowledged, but no executable action adapter is registered in this foundation build. No device action was performed."
+                                            // Execute only the exact registered skill request shown to the owner.
+                                            // The approval flag is supplied by this button interaction, never by model text.
+                                            val task = BrainTask(
+                                                id = approval.id,
+                                                instruction = approval.instruction,
+                                                skillId = approval.skillId,
+                                                actionKind = approval.actionKind,
+                                                requiresApproval = true
                                             )
+                                            val execution = runCatching {
+                                                brain.taskOrchestrator.execute(task, ownerApproved = true)
+                                            }
+                                            val outcome = execution.fold(
+                                                onSuccess = { result ->
+                                                    when (result.status) {
+                                                        com.deadshot.ai.core.brain.TaskStatus.SUCCEEDED ->
+                                                            "Task completed: ${result.message}"
+                                                        com.deadshot.ai.core.brain.TaskStatus.BLOCKED ->
+                                                            "Task blocked: ${result.message}"
+                                                        com.deadshot.ai.core.brain.TaskStatus.FAILED ->
+                                                            "Task failed: ${result.message}"
+                                                        com.deadshot.ai.core.brain.TaskStatus.NEEDS_APPROVAL ->
+                                                            "Task still requires owner approval: ${result.message}"
+                                                        else -> "Task status: ${result.status}. ${result.message}"
+                                                    }
+                                                },
+                                                onFailure = { "Task execution error: ${it.message ?: "unknown error"}" }
+                                            )
+                                            pendingApprovals.removeAll { it.id == approval.id }
+                                            lines += ChatLine(nextId++, false, outcome)
                                             busy = false
                                         }
                                     },
