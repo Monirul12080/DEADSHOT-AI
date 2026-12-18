@@ -268,7 +268,7 @@ class AudioModelPackInstaller(
         )
     }
 
-    private fun installBundledDeadshotKeywordFile(directory: File, expectedArchiveSha256: String?) {
+    private suspend fun installBundledDeadshotKeywordFile(directory: File, expectedArchiveSha256: String?) {
         require(!expectedArchiveSha256.isNullOrBlank()) {
             "Pinned KWS archive hash is required before installing the Deadshot keyword file."
         }
