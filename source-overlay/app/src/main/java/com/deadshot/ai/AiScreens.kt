@@ -114,6 +114,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
     var isListening by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("") }
+    var allowSystemSpeechRecognition by remember { mutableStateOf(false) }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
@@ -169,6 +170,10 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
             }
             return
         }
+        if (!allowSystemSpeechRecognition) {
+            voiceStatus = "Offline Whisper is not installed. Download the offline ASR pack, or explicitly allow Android speech recognition below. The system service may send audio to its provider."
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             voiceStatus = "No offline ASR model or compatible Android speech-recognition service is available."
             return
@@ -222,6 +227,8 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            // This is only a preference; a third-party recognizer may ignore it.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to DEADSHOT")
         }
         runCatching { recognizer.startListening(intent) }
@@ -569,6 +576,19 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                     enabled = !busy && !isListening && !isSpeaking
                 ) { Text("MIC") }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = allowSystemSpeechRecognition,
+                    onCheckedChange = { allowSystemSpeechRecognition = it },
+                    enabled = !isListening && !busy
+                )
+                Text(
+                    "Allow Android speech-service fallback (may use internet; provider may ignore offline preference)",
+                    color = AiMuted,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp
+                )
+            }
             Button(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = connected && !busy && draft.isNotBlank(),
@@ -679,7 +699,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
             Text(
-                "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR; otherwise it falls back to the Android speech-recognition service. Native Bengali TTS adapters are still under validation. Media understanding is not enabled in this build.",
+                "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR. Android speech-service fallback is off by default and requires the checkbox above; that service may use internet and may ignore Android's offline preference. Native Bengali TTS adapters are still under validation. Media understanding is not enabled in this build.",
                 color = AiMuted,
                 fontSize = 9.sp,
                 lineHeight = 13.sp
