@@ -587,7 +587,7 @@ private fun SecurityScreen(
                                 wakeWordModelInstalled = runtime.audioModelInstaller.isWakeWordInstalled()
                                 audioInstallStatus = when {
                                     wakeWordModelInstalled -> "Deadshot BPE keyword file and model assets are verified. Install Whisper ASR, then start the microphone service to activate voice commands."
-                                    wakeWordModelPackInstalled -> "Model archive installed and file hashes verified, but its sample keyword file is not a validated BPE sequence tagged @DEADSHOT. The listener remains disabled until a proper keyword file is generated."
+                                    wakeWordModelPackInstalled -> "Model archive installed and file hashes verified, but its sample keyword file is not a validated BPE sequence generated from the pinned DEADSHOT phrase. The listener remains disabled until a proper keyword file is generated."
                                     else -> "Installation finished without a valid model verification marker. The listener remains disabled."
                                 }
                             } catch (error: Throwable) {
