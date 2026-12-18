@@ -28,7 +28,7 @@ data class AudioModelInstallProgress(
     val totalBytes: Long,
 )
 
-data class InstalledWakeWordModel(
+data class InstalledEnvironmentalSoundModel(val modelFile: File, val labelsFile: File)\n\ndata class InstalledWakeWordModel(
     val directory: File,
     val config: OnlineModelConfig,
     val keywordsFile: File,
@@ -177,6 +177,30 @@ class AudioModelPackInstaller(
         val directory = File(root, "wake-word/deadshot-en")
         if (!isWakeWordInstalled()) return@withContext null
         installedWakeWordModel(directory)
+    }
+
+    suspend fun installedEnvironmentalSoundModelOrNull(): InstalledEnvironmentalSoundModel? = withContext(Dispatchers.IO) {
+        val directory = File(root, "environment/audio-tagging")
+        val marker = File(directory, VERIFIED_MARKER)
+        if (!marker.isFile) return@withContext null
+        val values = marker.readLines(Charsets.UTF_8).mapNotNull { line ->
+            val split = line.indexOf('=')
+            if (split <= 0) null else line.substring(0, split) to line.substring(split + 1)
+        }.toMap()
+        for (spec in AudioModelPackCatalog.environmentalSound.assets) {
+            val expectedHash = spec.sha256?.takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
+                ?: return@withContext null
+            val expectedSize = spec.sizeBytes ?: return@withContext null
+            val file = File(directory, spec.fileName)
+            if (values[spec.fileName] != expectedHash || !file.isFile ||
+                file.length() != expectedSize ||
+                !CancellableFileDigest.sha256(file).equals(expectedHash, true)
+            ) return@withContext null
+        }
+        InstalledEnvironmentalSoundModel(
+            modelFile = File(directory, "model.int8.onnx"),
+            labelsFile = File(directory, "class_labels_indices.csv"),
+        )
     }
 
     private fun installedWakeWordModel(directory: File): InstalledWakeWordModel {
