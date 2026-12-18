@@ -533,7 +533,7 @@ private fun SecurityScreen(
 
         SecurityNote(
             "OWNER-TRIGGERED PHONE COMMANDS",
-            "In Chat, use exact commands: “Deadshot go back”, “Deadshot go home”, “Deadshot open recent apps”, “Deadshot open notifications”, “Deadshot open quick settings”, or “Deadshot inspect screen”. Bangla equivalents are supported. Screen inspection reads accessible foreground text only—not a screenshot or OCR—skips password fields and does not collect in the background or upload screen text."
+            "In Chat, use exact commands: “Deadshot go back”, “Deadshot go home”, “Deadshot open recent apps”, “Deadshot open notifications”, “Deadshot open quick settings”, or “Deadshot inspect screen”. Bangla equivalents are supported. The chat inspect command reads accessible foreground text only—not a screenshot or OCR—and skips password fields. Separate screenshot vision requires Android's one-shot capture consent and a second explicit analysis action: local Qwen stays on-device; Gemini requires the personal-data opt-in."
         )
         SecurityNote(
             "OWNER APPROVAL",
