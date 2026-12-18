@@ -14,14 +14,13 @@ class DeadshotWakeWordKeywordValidatorTest {
         OT 4
         ▁FOR 5
         EV 6
-        ER 7
     """.trimIndent()
 
     @Test
-    fun acceptsOnlyADeadshotTaggedBpeSequenceFromThePinnedVocabulary() {
+    fun acceptsOnlySpaceSeparatedBpePiecesFromThePinnedVocabulary() {
         assertTrue(
-            DeadshotWakeWordKeywordValidator.isConfiguredForDeadshot(
-                "▁DE AD SH OT @DEADSHOT",
+            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
+                "▁DE AD SH OT",
                 tokens
             )
         )
@@ -30,18 +29,24 @@ class DeadshotWakeWordKeywordValidatorTest {
     @Test
     fun rejectsUpstreamSampleKeywordInsteadOfTreatingItAsDeadshot() {
         assertFalse(
-            DeadshotWakeWordKeywordValidator.isConfiguredForDeadshot(
-                "▁FOR EV ER",
+            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
+                "▁FOR EV",
                 tokens
             )
         )
     }
 
     @Test
-    fun rejectsPlainTextEvenWhenOriginalPhraseMarkerIsPresent() {
+    fun rejectsPlainTextAndNonBpeOriginalPhraseSuffix() {
         assertFalse(
-            DeadshotWakeWordKeywordValidator.isConfiguredForDeadshot(
-                "DEADSHOT @DEADSHOT",
+            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
+                "DEADSHOT",
+                tokens
+            )
+        )
+        assertFalse(
+            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
+                "▁DE AD SH OT @DEADSHOT",
                 tokens
             )
         )
@@ -50,24 +55,24 @@ class DeadshotWakeWordKeywordValidatorTest {
     @Test
     fun rejectsPiecesThatDoNotExistInTheModelVocabulary() {
         assertFalse(
-            DeadshotWakeWordKeywordValidator.isConfiguredForDeadshot(
-                "▁DE AD NOT_A_TOKEN @DEADSHOT",
+            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
+                "▁DE AD NOT_A_TOKEN",
                 tokens
             )
         )
     }
 
     @Test
-    fun rejectsMultipleKeywordEntriesAndWrongOriginalPhrase() {
+    fun rejectsMultipleKeywordEntriesAndMissingWordBoundary() {
         assertFalse(
-            DeadshotWakeWordKeywordValidator.isConfiguredForDeadshot(
-                "▁DE AD SH OT @DEADSHOT\n▁FOR EV ER",
+            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
+                "▁DE AD SH OT\n▁FOR EV",
                 tokens
             )
         )
         assertFalse(
-            DeadshotWakeWordKeywordValidator.isConfiguredForDeadshot(
-                "▁DE AD SH OT @FOREVER",
+            DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
+                "DE AD",
                 tokens
             )
         )
