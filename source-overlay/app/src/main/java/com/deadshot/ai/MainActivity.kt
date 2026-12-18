@@ -429,7 +429,7 @@ private fun SecurityScreen(
         if (result.resultCode == Activity.RESULT_OK && data != null) {
             screenCaptureBytes?.fill(0)
             screenCaptureBytes = null
-            screenAnalysisStatus = "Android approved the one-time capture. Capturing one frame…"
+            screenAnalysisStatus = "Android approved the one-time capture. Switch to the app you want DEADSHOT to inspect now; one frame will be captured after a 5-second countdown…"
             screenCaptureBusy = true
             val serviceIntent = Intent(context, OneShotScreenCaptureService::class.java).apply {
                 action = OneShotScreenCaptureService.ACTION_CAPTURE
@@ -620,7 +620,7 @@ private fun SecurityScreen(
             ) {
                 Text("ONE-TIME VISUAL SCREEN INSPECTION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Capture exactly one frame only after Android shows its screen-capture consent dialog. No continuous recording, background capture, or automatic upload. The preview remains in app memory and is cleared when you discard it or leave Security.",
+                    "Capture exactly one frame only after Android shows its screen-capture consent dialog. After approving, switch to the target app within 5 seconds. No continuous recording, background capture, or automatic upload. The preview remains in app memory and is cleared when you discard it or leave Security.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
                 Button(
