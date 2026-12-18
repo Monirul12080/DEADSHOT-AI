@@ -130,6 +130,57 @@ class SharedStreamCommandTranscriber(
     }
 }
 
+/**
+ * Silero-backed post-wake command segmenter using the already shared 16 kHz stream.
+ * The VAD owns no microphone and emits bounded speech segments directly to Whisper.
+ */
+class SileroVadCommandTranscriber(
+    modelPath: String,
+    private val asr: OfflineAsrRuntime,
+    private val scope: CoroutineScope,
+    private val onTranscript: suspend (OfflineTranscription) -> Unit,
+    private val onError: (Throwable) -> Unit,
+    private val onCommandComplete: () -> Unit,
+) : AudioFrameProcessor, Closeable {
+    private val closed = AtomicBoolean(false)
+    private val processing = AtomicBoolean(false)
+    private val vad = SherpaSileroVadProcessor(modelPath) { segment, sampleRate ->
+        if (closed.get() || sampleRate != 16_000 || segment.size < MIN_SEGMENT_SAMPLES ||
+            !processing.compareAndSet(false, true)
+        ) return@SherpaSileroVadProcessor
+
+        val ownedSegment = segment.copyOf()
+        scope.launch {
+            try {
+                val result = asr.transcribeSamples(ownedSegment)
+                if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+            } catch (error: Throwable) {
+                if (!closed.get()) onError(error)
+            } finally {
+                processing.set(false)
+                if (!closed.get()) onCommandComplete()
+            }
+        }
+    }
+
+    override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
+        if (closed.get() || processing.get() || sampleRate != 16_000 || samples.isEmpty()) return
+        runCatching { vad.onAudioFrame(samples, sampleRate) }
+            .onFailure { error ->
+                if (!closed.get()) onError(error)
+                if (processing.compareAndSet(true, false) && !closed.get()) onCommandComplete()
+            }
+    }
+
+    override fun close() {
+        if (closed.compareAndSet(false, true)) vad.close()
+    }
+
+    companion object {
+        private const val MIN_SEGMENT_SAMPLES = 8_000 // Reject segments shorter than 500 ms.
+    }
+}
+
 /** Service lifecycle bridge: only the foreground service owns the mic; runtime supplies processors. */
 fun interface AudioIntelligenceSessionFactory {
     suspend fun create(context: Context, scope: CoroutineScope): Closeable?
@@ -186,21 +237,39 @@ class DeadshotAudioSessionFactory(
             )
         }
         lateinit var coordinator: AudioIntelligenceCoordinator
-        val commandTranscriber = SharedStreamCommandTranscriber(
-            asr = asr,
-            scope = scope,
-            onTranscript = { transcription ->
-                val interactionId = AudioUiStateStore.transcript(transcription.text)
-                val request = ModelRequest(
-                    prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",
-                    sensitivity = DataSensitivity.PERSONAL,
-                )
-                val response = brain.generate(request).getOrThrow()
-                AudioUiStateStore.response(interactionId, response.text)
-            },
-            onError = { error -> AudioUiStateStore.error("Voice command failed: ${error.message ?: "unknown error"}") },
-            onCommandComplete = { coordinator.finishCommand() },
-        )
+        val onTranscript: suspend (OfflineTranscription) -> Unit = { transcription ->
+            val interactionId = AudioUiStateStore.transcript(transcription.text)
+            val request = ModelRequest(
+                prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",
+                sensitivity = DataSensitivity.PERSONAL,
+            )
+            val response = brain.generate(request).getOrThrow()
+            AudioUiStateStore.response(interactionId, response.text)
+        }
+        val onError: (Throwable) -> Unit = { error ->
+            AudioUiStateStore.error("Voice command failed: ${error.message ?: "unknown error"}")
+        }
+        val onCommandComplete: () -> Unit = { coordinator.finishCommand() }
+        val sileroModel = installer.installedSileroVadModelOrNull()
+        val commandTranscriber: AudioFrameProcessor = if (sileroModel != null) {
+            SileroVadCommandTranscriber(
+                modelPath = sileroModel.modelFile.absolutePath,
+                asr = asr,
+                scope = scope,
+                onTranscript = onTranscript,
+                onError = onError,
+                onCommandComplete = onCommandComplete,
+            )
+        } else {
+            // Safe fallback until the owner installs the small hash-pinned Silero VAD model.
+            SharedStreamCommandTranscriber(
+                asr = asr,
+                scope = scope,
+                onTranscript = onTranscript,
+                onError = onError,
+                onCommandComplete = onCommandComplete,
+            )
+        }
         val wakeProcessor = SherpaWakeWordProcessor(
             modelConfig = wakeModel.config,
             keywordsFile = wakeModel.keywordsFile.absolutePath,
