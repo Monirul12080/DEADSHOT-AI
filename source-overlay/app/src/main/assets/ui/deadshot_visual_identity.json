@@ -15,19 +15,19 @@
     "home_background": {
       "selected": "Background #6",
       "motif": "Moonlit hooded sentinel before an icy-blue full moon, blue-violet cliffs, mist and luminous water",
-      "state": "native_compose_canvas_background_only"
+      "state": "selected_reference_only_exact_runtime_asset_not_yet_integrated"
     },
     "mobile_home": {
       "selected": "Existing DEADSHOT Home Screen UI",
-      "motif": "Existing interactive Compose home screen retained; background artwork does not define or replace the UI layout",
-      "state": "existing_interactive_compose_layout_preserved"
+      "motif": "Four-screen shell is implemented; the selected Background #6 composition must be integrated as the exact approved background asset without adding extra top-level destinations or replacing Orb #10.",
+      "state": "four_screen_shell_integrated_background_6_pending"
     }
   },
   "target": {
     "platform": "Android",
     "min_api": 30,
     "interaction": "touch-first portrait smartphone UI",
-    "memory_strategy": "lightweight native Compose Canvas background; existing selected Orb #10 drawable retained"
+    "memory_strategy": "Logo #4 and Orb #10 are exact packaged assets; Background #6 is selected but not currently packaged or displayed. Do not substitute a generated Canvas approximation."
   },
   "created_utc": "2026-12-18"
 }
