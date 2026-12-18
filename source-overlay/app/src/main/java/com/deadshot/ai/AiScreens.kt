@@ -472,37 +472,44 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                                     onClick = {
                                         scope.launch {
                                             busy = true
-                                            // Execute only the exact registered skill request shown to the owner.
-                                            // The approval flag is supplied by this button interaction, never by model text.
-                                            val task = BrainTask(
-                                                id = approval.id,
-                                                instruction = approval.instruction,
-                                                skillId = approval.skillId,
-                                                actionKind = approval.actionKind,
-                                                requiresApproval = true
-                                            )
-                                            val execution = runCatching {
-                                                brain.taskOrchestrator.execute(task, ownerApproved = true)
+                                            try {
+                                                // Execute only the exact registered skill request shown to the owner.
+                                                // The approval flag is supplied by this button interaction, never by model text.
+                                                val task = BrainTask(
+                                                    id = approval.id,
+                                                    instruction = approval.instruction,
+                                                    skillId = approval.skillId,
+                                                    actionKind = approval.actionKind,
+                                                    requiresApproval = true
+                                                )
+                                                val execution = try {
+                                                    Result.success(brain.taskOrchestrator.execute(task, ownerApproved = true))
+                                                } catch (cancelled: CancellationException) {
+                                                    throw cancelled
+                                                } catch (error: Exception) {
+                                                    Result.failure(error)
+                                                }
+                                                val outcome = execution.fold(
+                                                    onSuccess = { result ->
+                                                        when (result.status) {
+                                                            com.deadshot.ai.core.brain.TaskStatus.SUCCEEDED ->
+                                                                "Task completed: ${result.message}"
+                                                            com.deadshot.ai.core.brain.TaskStatus.BLOCKED ->
+                                                                "Task blocked: ${result.message}"
+                                                            com.deadshot.ai.core.brain.TaskStatus.FAILED ->
+                                                                "Task failed: ${result.message}"
+                                                            com.deadshot.ai.core.brain.TaskStatus.NEEDS_APPROVAL ->
+                                                                "Task still requires owner approval: ${result.message}"
+                                                            else -> "Task status: ${result.status}. ${result.message}"
+                                                        }
+                                                    },
+                                                    onFailure = { "Task execution error: ${it.message ?: "unknown error"}" }
+                                                )
+                                                pendingApprovals.removeAll { it.id == approval.id }
+                                                lines += ChatLine(nextId++, false, outcome)
+                                            } finally {
+                                                busy = false
                                             }
-                                            val outcome = execution.fold(
-                                                onSuccess = { result ->
-                                                    when (result.status) {
-                                                        com.deadshot.ai.core.brain.TaskStatus.SUCCEEDED ->
-                                                            "Task completed: ${result.message}"
-                                                        com.deadshot.ai.core.brain.TaskStatus.BLOCKED ->
-                                                            "Task blocked: ${result.message}"
-                                                        com.deadshot.ai.core.brain.TaskStatus.FAILED ->
-                                                            "Task failed: ${result.message}"
-                                                        com.deadshot.ai.core.brain.TaskStatus.NEEDS_APPROVAL ->
-                                                            "Task still requires owner approval: ${result.message}"
-                                                        else -> "Task status: ${result.status}. ${result.message}"
-                                                    }
-                                                },
-                                                onFailure = { "Task execution error: ${it.message ?: "unknown error"}" }
-                                            )
-                                            pendingApprovals.removeAll { it.id == approval.id }
-                                            lines += ChatLine(nextId++, false, outcome)
-                                            busy = false
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = AiAccent)

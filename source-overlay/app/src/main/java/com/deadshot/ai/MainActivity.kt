@@ -275,11 +275,13 @@ private fun SecurityScreen(
     onOfflineSettings: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
     DisposableEffect(context) {
         val owner = context as? LifecycleOwner
         val refresh = {
+            accessibilityInstalled = DeadshotAccessibilityService.isInstalled(context)
             accessibilityEnabled = DeadshotAccessibilityService.isEnabled(context)
             accessibilityConnected = DeadshotAccessibilityService.isConnected(context)
         }
@@ -346,16 +348,22 @@ private fun SecurityScreen(
                 Text("DEADSHOT PHONE CONTROL · ACCESSIBILITY", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
-                        accessibilityEnabled && accessibilityConnected -> "ENABLED · SERVICE CONNECTED"
-                        accessibilityEnabled -> "ENABLED IN ANDROID · WAITING FOR SERVICE"
-                        else -> "NOT ENABLED · OWNER ACTION REQUIRED"
+                        !accessibilityInstalled -> "NOT DISCOVERED BY ANDROID"
+                        accessibilityEnabled && accessibilityConnected -> "INSTALLED · ENABLED · CONNECTED"
+                        accessibilityEnabled -> "INSTALLED · ENABLED · NOT CONNECTED"
+                        else -> "INSTALLED · NOT ENABLED"
                     },
-                    color = if (accessibilityEnabled && accessibilityConnected) Color(0xFF75D49B) else Color(0xFFFF8999),
+                    color = if (accessibilityInstalled && accessibilityEnabled && accessibilityConnected) Color(0xFF75D49B) else Color(0xFFFF8999),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Android Settings must list DEADSHOT AI Phone Control under installed accessibility services. Enable it there, then return to this screen to verify the connection.",
+                    when {
+                        !accessibilityInstalled -> "Android is not reporting DEADSHOT AI Phone Control in its installed accessibility-service list. Confirm this updated app is installed, then reopen this page."
+                        accessibilityEnabled && !accessibilityConnected -> "Android shows the service enabled, but it has not connected to the app process. Reopen Accessibility Settings and toggle DEADSHOT off, then on."
+                        !accessibilityEnabled -> "Android has discovered the service. Open Accessibility Settings, find DEADSHOT AI Phone Control under installed or downloaded services, and enable it."
+                        else -> "Android has discovered and enabled the service, and the service connection is active."
+                    },
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
                 Button(
@@ -367,7 +375,7 @@ private fun SecurityScreen(
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                 ) {
-                    Text(if (accessibilityEnabled) "OPEN ACCESSIBILITY SETTINGS" else "ENABLE PHONE CONTROL")
+                    Text(if (accessibilityInstalled && accessibilityEnabled) "OPEN ACCESSIBILITY SETTINGS" else "ENABLE PHONE CONTROL")
                 }
             }
         }

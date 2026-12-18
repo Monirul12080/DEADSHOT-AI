@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityEvent
 
 /**
@@ -47,6 +48,20 @@ class DeadshotAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile
         private var serviceConnected: Boolean = false
+
+        /** Android's installed-service inventory, independent of the enabled toggle. */
+        fun isInstalled(context: Context): Boolean {
+            val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+                ?: return false
+            return runCatching {
+                manager.installedAccessibilityServiceList.any { entry ->
+                    val resolved = entry.resolveInfo?.serviceInfo
+                    resolved != null &&
+                        resolved.packageName == context.packageName &&
+                        resolved.name == DeadshotAccessibilityService::class.java.name
+                }
+            }.getOrDefault(false)
+        }
 
         fun isEnabled(context: Context): Boolean {
             val expected = ComponentName(context, DeadshotAccessibilityService::class.java)
