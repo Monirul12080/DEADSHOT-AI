@@ -104,10 +104,14 @@ class CreatorProjectHistoryStore(
     fun permanentlyDelete(id: String): Boolean {
         val project = projectFile(id)
         if (!project.isFile) return false
-        if (!project.delete()) throw IOException("Could not permanently delete project record.")
         val versions = versionDirectory(id)
+        // Remove recoverable snapshots first. If cleanup fails, keep the current
+        // project record so the owner does not lose the only remaining copy.
         if (versions.exists() && !versions.deleteRecursively()) {
-            throw IOException("Project was deleted, but its version history could not be fully removed.")
+            throw IOException("Could not permanently delete project versions; the current project was preserved.")
+        }
+        if (!project.delete()) {
+            throw IOException("Project versions were removed, but the current project record could not be deleted.")
         }
         return true
     }

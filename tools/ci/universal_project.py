@@ -214,19 +214,60 @@ def prepare(repo: Path, output: Path) -> None:
     print(f"Android project root: {project}")
 
 def sdk(project: Path, output: Path) -> None:
-    gradle_files = [project / "app" / "build.gradle.kts", project / "app" / "build.gradle",
-                    project / "build.gradle.kts", project / "build.gradle"]
-    text = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in gradle_files if p.is_file())
-    match = re.search(r'compileSdk[^0-9]{0,24}([0-9]+)', text)
-    compile_sdk = match.group(1) if match else None
-    if not compile_sdk:
-        fail("Could not detect compileSdk from app/build.gradle(.kts). Please declare compileSdk = <API level>.")
-    build_tools_match = re.search(r'buildToolsVersion[^0-9]{0,16}([0-9.]+)', text)
+    gradle_files = [
+        project / "app" / "build.gradle.kts", project / "app" / "build.gradle",
+        project / "build.gradle.kts", project / "build.gradle"
+    ]
+    text = "\n".join(
+        p.read_text(encoding="utf-8", errors="replace")
+        for p in gradle_files if p.is_file()
+    )
+
+    def required(pattern: str, label: str) -> str:
+        match = re.search(pattern, text, re.MULTILINE)
+        if not match:
+            fail(f"Could not detect {label} from the Android Gradle configuration.")
+        return match.group(1)
+
+    compile_sdk = required(r'\bcompileSdk(?:Version)?\s*(?:=\s*|\(\s*)([0-9]+)', "compileSdk")
+    min_sdk = required(r'\bminSdk(?:Version)?\s*(?:=\s*|\(\s*)([0-9]+)', "minSdk")
+    target_sdk = required(r'\btargetSdk(?:Version)?\s*(?:=\s*|\(\s*)([0-9]+)', "targetSdk")
+    if int(min_sdk) > int(target_sdk):
+        fail(f"Invalid Android SDK range: minSdk {min_sdk} exceeds targetSdk {target_sdk}.")
+
+    build_tools_match = re.search(r'\bbuildToolsVersion\s*(?:=\s*)["\']([0-9.]+)["\']', text)
+    ndk_match = re.search(r'\bndkVersion\s*(?:=\s*)["\']([^"\']+)["\']', text)
+    cmake_match = re.search(
+        r'\bcmake\s*\{[^}]*?\bversion\s*=\s*["\']([^"\']+)["\']',
+        text, re.DOTALL
+    )
     build_tools = build_tools_match.group(1) if build_tools_match else ""
+    ndk_version = ndk_match.group(1) if ndk_match else ""
+    cmake_version = cmake_match.group(1) if cmake_match else ""
+
+    platform_match = re.search(r'-DANDROID_PLATFORM=android-([0-9]+)', text)
+    if platform_match and int(platform_match.group(1)) != int(min_sdk):
+        fail(
+            f"Native CMake ANDROID_PLATFORM android-{platform_match.group(1)} "
+            f"does not match minSdk {min_sdk}."
+        )
+
+    values = {
+        "compile_sdk": compile_sdk,
+        "min_sdk": min_sdk,
+        "target_sdk": target_sdk,
+        "build_tools": build_tools,
+        "ndk_version": ndk_version,
+        "cmake_version": cmake_version,
+    }
     with output.open("a", encoding="utf-8") as stream:
-        stream.write(f"compile_sdk={compile_sdk}\n")
-        stream.write(f"build_tools={build_tools}\n")
-    print(f"Detected compileSdk={compile_sdk}, buildTools={build_tools or 'runner default'}")
+        for key, value in values.items():
+            stream.write(f"{key}={value}\n")
+    print(
+        f"Detected compileSdk={compile_sdk}, minSdk={min_sdk}, targetSdk={target_sdk}, "
+        f"buildTools={build_tools or 'runner default'}, "
+        f"NDK={ndk_version or 'not required'}, CMake={cmake_version or 'not required'}"
+    )
 
 def validate_android_entry_points(project: Path) -> None:
     """Fail CI if the installed app cannot launch or Android cannot discover its accessibility service."""

@@ -1,0 +1,45 @@
+# DEADSHOT AI implementation status
+
+Status is based on source inspection and GitHub Actions evidence, not roadmap labels alone.
+Last reviewed: 2026-12-18.
+
+## Partial work completed in this integration
+
+- Android CI detects compileSdk, minSdk, targetSdk, optional Build Tools, NDK and CMake versions from the imported Gradle project and installs only the declared components.
+- CI checks that the native CMake Android platform agrees with minSdk.
+- CI checks the launcher activity and protected AccessibilityService declaration, and validates the service XML.
+- The Creator Delivery Packager accepts only real, already-rendered media, requires one MP4 documentary, exactly three MP4 Shorts, one UTF-8 metadata TXT and either three or five image thumbnails. It validates MP4 signatures, media compatibility, 2K dimensions, archive entries, entry lengths and the generated ZIP checksum.
+- Packaging uses an attempt-specific temporary file so it cannot delete an unrelated owner file named `<archive>.part`.
+- Creator History encrypts project records and snapshots, bounds retained projects/versions, and provides save, archive, restore, soft delete, permanent delete and version restore. It stores text workflow artefacts, not rendered video assets.
+
+## Implemented but not yet proven on the target phone
+
+- Local Qwen llama.cpp runtime, resumable model download and SHA-256 verification.
+- Offline Whisper Tiny ASR download/verification and utterance recording.
+- Android AccessibilityService declaration and owner-controlled service settings.
+- Encrypted project history and native Android UI.
+- Native arm64-v8a packaging and compact TTS model asset delivery.
+
+CI success is not physical-device validation. Installation, permission flows, thermal behaviour, memory headroom and OEM-specific Accessibility compatibility remain unverified on the Infinix HOT 11S / Android 11.
+
+## Text/planning adapters versus production engines
+
+The backend specialist catalogue and orchestration protocol do not by themselves provide media production. Model-assisted text/planning adapters can draft scripts, research plans, storyboards and checklists. The scholarly research connector retrieves public bibliographic metadata from Crossref and Europe PMC; it is not general-web research and does not independently verify every source claim.
+
+The following remain production integrations until the corresponding engine exists and passes tests: native Bengali/English TTS, voice-profile selection and direction, audio mixing/mastering, timeline generation, motion-graphics rendering, FFmpeg/Remotion export, visual coverage and narration-sync analysis, asset licensing verification, YouTube analytics access, competitor monitoring and publishing/channel-management connectors.
+
+The final ZIP packager does not render videos. It only packages verified inputs once all requested assets already exist.
+
+## Remaining release gates
+
+1. Merge the reconciled CI and integration changes only after current-head CI passes.
+2. Run the full Android unit tests, native build, APK asset/hash verification and inspect the resulting APK payload.
+3. Install on the physical Android 11 target phone and verify app launch, accessibility permission, storage use and memory behaviour.
+4. Test on-device Qwen load/unload, Bengali/English prompts, interruption recovery and OOM handling.
+5. Test Whisper download resume, integrity, microphone grant/denial, Bengali/English transcription and cleanup.
+6. Implement and validate native TTS adapters; bundled TTS model files are not an active engine by themselves.
+7. Build real narration, music/SFX, timeline, motion graphics, preview, QC and render engines.
+8. Add general web/source verification, asset-rights checks, channel analytics and other provider connections with clear consent and provenance.
+9. Validate the complete creator pipeline end-to-end and verify the exact final ZIP contents on-device.
+
+No feature is release-complete solely because a profile, prompt, checklist or placeholder adapter exists.

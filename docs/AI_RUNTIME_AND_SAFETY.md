@@ -61,7 +61,7 @@ The target device is an Android 11 Infinix HOT 11S with 6 GB RAM, Helio G88 and 
 ## Master Brain and skill execution
 
 - Qwen3.5 is the only local provider allowed to mark the Master Brain as ready.
-- The runtime exposes a backend-only catalogue of fifteen professional specialist profiles, including Sound Designer and Professional Video Editor. These are blueprints, not active tools: none is registered as executable until its real engine adapter, licence checks and integration tests pass. The only currently registered executable skill is the read-only local capability-catalogue lookup.
+- The runtime exposes a backend-only catalogue of fifteen professional specialist profiles, including Sound Designer and Professional Video Editor. Registered model-assisted specialist adapters can produce bounded text/planning artefacts only; they are not real media-production engines. The read-only local capability-catalogue lookup and the separately implemented Crossref/Europe PMC scholarly metadata connector have their own limited data contracts.
 - Each profile declares required engines, output contracts and blocking evidence gates. SkillQualityEvaluator rejects missing required evidence, failures, unknown checks, duplicate checks and model-only self-ratings.
 - No device action, file modification, messaging, payment, publishing or channel management is performed by an LLM response alone. Owner approval and an independently registered tool adapter are required.
 - Adding or improving skills does not retrain model weights. Any future fine-tuning is a separate training task requiring a suitable dataset, compute budget and evaluation.

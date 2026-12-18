@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, 'ui/**', 'ai/**']
   pull_request:
-    branches: ['ui/**']
+    branches: [main, 'ui/**', 'ai/**']
   workflow_dispatch:
 
 permissions:
@@ -79,6 +79,10 @@ jobs:
         env:
           COMPILE_SDK: ${{ steps.sdk-config.outputs.compile_sdk }}
           BUILD_TOOLS: ${{ steps.sdk-config.outputs.build_tools }}
+          MIN_SDK: ${{ steps.sdk-config.outputs.min_sdk }}
+          TARGET_SDK: ${{ steps.sdk-config.outputs.target_sdk }}
+          NDK_VERSION: ${{ steps.sdk-config.outputs.ndk_version }}
+          CMAKE_VERSION: ${{ steps.sdk-config.outputs.cmake_version }}
         run: |
           set -euo pipefail
 
@@ -110,7 +114,8 @@ jobs:
 
           echo "Using Android SDK: $SDK"
           echo "Using sdkmanager: $SDKMANAGER"
-          echo "Required compileSdk: android-$COMPILE_SDK"
+          echo "Required Android SDK levels: compileSdk=$COMPILE_SDK, minSdk=$MIN_SDK, targetSdk=$TARGET_SDK"
+          echo "Required native toolchain: NDK=${NDK_VERSION:-not required}, CMake=${CMAKE_VERSION:-not required}"
 
           # sdkmanager may prompt several times. Keep the sdkmanager exit status
           # while avoiding a false failure from yes receiving SIGPIPE at EOF.
@@ -126,18 +131,24 @@ jobs:
             exit "$LICENSE_STATUS"
           fi
 
-          PACKAGES=("platform-tools" "platforms;android-${COMPILE_SDK}" "ndk;29.0.13113456" "cmake;3.31.6")
+          PACKAGES=("platform-tools" "platforms;android-${COMPILE_SDK}")
           if [ -n "$BUILD_TOOLS" ]; then
             PACKAGES+=("build-tools;${BUILD_TOOLS}")
           fi
+          if [ -n "$NDK_VERSION" ]; then
+            PACKAGES+=("ndk;${NDK_VERSION}")
+          fi
+          if [ -n "$CMAKE_VERSION" ]; then
+            PACKAGES+=("cmake;${CMAKE_VERSION}")
+          fi
           "$SDKMANAGER" --install "${PACKAGES[@]}"
 
-          if [ ! -d "$SDK/ndk/29.0.13113456" ]; then
-            echo "::error::Required Android NDK 29.0.13113456 was not installed."
+          if [ -n "$NDK_VERSION" ] && [ ! -d "$SDK/ndk/$NDK_VERSION" ]; then
+            echo "::error::Required Android NDK $NDK_VERSION was not installed."
             exit 1
           fi
-          if [ ! -d "$SDK/cmake/3.31.6" ]; then
-            echo "::error::Required CMake 3.31.6 was not installed."
+          if [ -n "$CMAKE_VERSION" ] && [ ! -d "$SDK/cmake/$CMAKE_VERSION" ]; then
+            echo "::error::Required CMake $CMAKE_VERSION was not installed."
             exit 1
           fi
 
