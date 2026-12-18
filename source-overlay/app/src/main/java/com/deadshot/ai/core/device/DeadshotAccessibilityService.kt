@@ -68,8 +68,8 @@ class DeadshotAccessibilityService : AccessibilityService() {
             if (!isConnected(context)) return false
             val service = activeService ?: return false
             val globalAction = when (action) {
-                AccessibilityDiagnosticAction.BACK -> GLOBAL_ACTION_BACK
-                AccessibilityDiagnosticAction.RECENTS -> GLOBAL_ACTION_RECENTS
+                AccessibilityDiagnosticAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
+                AccessibilityDiagnosticAction.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
             }
             return runCatching { service.performGlobalAction(globalAction) }.getOrDefault(false)
         }
