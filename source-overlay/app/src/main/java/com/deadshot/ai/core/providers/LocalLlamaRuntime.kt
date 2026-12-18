@@ -71,10 +71,12 @@ class LocalLlamaRuntime private constructor(context: Context) {
         get() = isModelLoaded && selectedModelId == MODEL_ID_QWEN35
 
     val isQwen35VisionInstalled: Boolean
-        get() = isQwen35Installed && selectedProjector?.let {
-            it.name == QWEN_VISION_PROJECTOR_FILE &&
-                it.length() in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES
-        } == true
+        get() = isQwen35Installed &&
+            preferences.getString(KEY_PROJECTOR_VERIFIED_SHA256, null) == QWEN_VISION_PROJECTOR_SHA256 &&
+            selectedProjector?.let {
+                it.name == QWEN_VISION_PROJECTOR_FILE &&
+                    it.length() in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES
+            } == true
 
     val isQwen35VisionLoaded: Boolean
         get() = isQwen35Loaded && isQwen35VisionInstalled &&
@@ -436,6 +438,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
     private fun saveQwenProjectorSelection(file: File) {
         val saved = preferences.edit()
             .putString(KEY_PROJECTOR_PATH, file.name)
+            .putString(KEY_PROJECTOR_VERIFIED_SHA256, QWEN_VISION_PROJECTOR_SHA256)
             .commit()
         if (!saved) throw IOException("Qwen vision projector is verified, but its selection could not be saved.")
     }
@@ -477,6 +480,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         // Keep only the exact Qwen3.5 projector; never carry an LFM3 or imported mmproj across model switches.
         if (selectedProjector?.name != QWEN_VISION_PROJECTOR_FILE) {
             editor.remove(KEY_PROJECTOR_PATH)
+            editor.remove(KEY_PROJECTOR_VERIFIED_SHA256)
         }
         if (!editor.commit()) {
             throw IOException("Qwen is verified, but its model selection could not be saved.")
@@ -658,6 +662,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
             .putString(KEY_MODEL_PATH, MODEL_FILE_NAME)
             .putString(KEY_MODEL_ID, "imported")
             .remove(KEY_PROJECTOR_PATH)
+            .remove(KEY_PROJECTOR_VERIFIED_SHA256)
             .putString(KEY_MODEL_DISPLAY_NAME, displayName)
             .commit()
         if (!saved) {
@@ -683,6 +688,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val KEY_MODEL_PATH = "selected_model_path"
         private const val KEY_MODEL_ID = "selected_model_id"
         private const val KEY_PROJECTOR_PATH = "selected_projector_path"
+        private const val KEY_PROJECTOR_VERIFIED_SHA256 = "selected_projector_verified_sha256"
         private const val KEY_MODEL_DISPLAY_NAME = "selected_model_display_name"
         private const val MODEL_FILE_NAME = "deadshot-local.gguf"
         private const val QWEN_FILE_NAME = "qwen3.5-2b-Q4_K_M.gguf"
