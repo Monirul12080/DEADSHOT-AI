@@ -18,7 +18,7 @@ import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
-import com.deadshot.ai.core.skills.ModelAssistedSpecialistSkill
+import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 
 /** Wires local AI, local memory/knowledge, and optional online Gemini. */
 class DeadshotRuntime(context: Context) {
@@ -71,13 +71,11 @@ class DeadshotRuntime(context: Context) {
     )
 
     init {
-        professionalSkillProfiles
-            .filter { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }
-            .forEach { profile ->
-                skillRegistry.register(
-                    ModelAssistedSpecialistSkill(profile) { request -> brain.generate(request) }
-                )
-            }
+        ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
+            registry = skillRegistry,
+            profiles = professionalSkillProfiles,
+            generate = { request -> brain.generate(request) }
+        )
     }
 
     fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
