@@ -76,7 +76,7 @@ dependencies {
     implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
         // The Android AAR already embeds the Kotlin API classes; its generated POM
         // also references the standalone JVM JAR, which would duplicate every class.
-        exclude(group = "com.github.k2-fsa", module = "sherpa-onnx-jvm")
+        exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
     }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
