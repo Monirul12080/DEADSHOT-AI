@@ -11,6 +11,7 @@ import com.deadshot.ai.core.workflow.WorkflowStatus
 import com.deadshot.ai.core.workflow.WorkflowStepSpec
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -135,6 +136,35 @@ class WorkflowOrchestratorTest {
         )
         assertEquals(WorkflowStatus.BLOCKED, result.status)
         assertTrue(!invoked)
+    }
+
+    @Test
+    fun suspendingProgressCheckpointIsAwaitedBeforeTheNextStepStarts() = runBlocking {
+        var firstStepCheckpointSaved = false
+        val registry = SkillRegistry().apply {
+            register(testSkill("first") { Result.success("first output") })
+            register(testSkill("second") {
+                assertTrue("The first step checkpoint must be saved before step two runs.", firstStepCheckpointSaved)
+                Result.success("second output")
+            })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+
+        val result = runner.execute(
+            WorkflowPlan("test-workflow", "Checkpoint order", listOf(
+                WorkflowStepSpec("first-step", "first", "First step"),
+                WorkflowStepSpec("second-step", "second", "Second step", listOf("first-step"))
+            )),
+            onStep = { step ->
+                if (step.stepId == "first-step" && step.status == WorkflowStepStatus.SUCCEEDED) {
+                    delay(5)
+                    firstStepCheckpointSaved = true
+                }
+            }
+        )
+
+        assertTrue(firstStepCheckpointSaved)
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
     }
 
     private fun testSkill(
