@@ -23,16 +23,18 @@ object ConversationContextBuilder {
         require(maxCharacters >= 0) { "Conversation context character limit cannot be negative." }
         if (maxItems == 0 || maxCharacters == 0) return ""
 
-        val selected = entries.asSequence()
+        val selected = entries
             .filter { it.includeInModelContext && it.text.isNotBlank() }
             .takeLast(maxItems)
-        return buildString {
-            for (entry in selected) {
-                val line = if (entry.isUser) "User: ${entry.text}" else "DEADSHOT: ${entry.text}"
-                if (isNotEmpty()) append('\n')
-                append(line)
-                if (length >= maxCharacters) break
-            }
-        }.takeLast(maxCharacters)
+        val output = StringBuilder()
+        for (entry in selected) {
+            if (output.isNotEmpty()) output.append('\n')
+            val remaining = maxCharacters - output.length
+            if (remaining <= 0) break
+            val line = if (entry.isUser) "User: ${entry.text}" else "DEADSHOT: ${entry.text}"
+            output.append(line.take(remaining))
+            if (output.length >= maxCharacters) break
+        }
+        return output.toString()
     }
 }
