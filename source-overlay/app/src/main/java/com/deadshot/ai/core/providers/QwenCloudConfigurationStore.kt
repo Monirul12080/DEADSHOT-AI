@@ -65,7 +65,7 @@ class QwenCloudConfigurationStore(context: Context) {
         val selectedModel = modelId.trim().lowercase()
         require(WORKSPACE_ID.matches(workspace)) { "Workspace ID contains unsupported characters." }
         require(selectedRegion in SUPPORTED_REGIONS) { "Select a supported Qwen Cloud region." }
-        require(MODEL_ID.matches(selectedModel)) { "Enter a valid Qwen model ID, such as qwen3.5-flash." }
+        require(selectedModel in SUPPORTED_MODELS) { "Choose a documented Qwen3.5 vision-capable cloud model." }
         val saved = preferences.edit()
             .putString(KEY_WORKSPACE, workspace)
             .putString(KEY_REGION, selectedRegion)
@@ -79,7 +79,7 @@ class QwenCloudConfigurationStore(context: Context) {
         hasApiKey() &&
             WORKSPACE_ID.matches(workspaceId()) &&
             region() in SUPPORTED_REGIONS &&
-            MODEL_ID.matches(modelId())
+            modelId() in SUPPORTED_MODELS
 
     companion object {
         const val DEFAULT_REGION = "ap-southeast-1"
@@ -91,6 +91,13 @@ class QwenCloudConfigurationStore(context: Context) {
         private const val KEY_MODEL = "model_id"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"
         private val WORKSPACE_ID = Regex("^[A-Za-z0-9-]{1,63}$")
-        private val MODEL_ID = Regex("^qwen[0-9.]+-[a-z0-9-]{1,48}$")
+        val SUPPORTED_MODELS = setOf(
+            "qwen3.5-flash",
+            "qwen3.5-plus",
+            "qwen3.5-397b-a17b",
+            "qwen3.5-122b-a10b",
+            "qwen3.5-27b",
+            "qwen3.5-35b-a3b"
+        )
     }
 }
