@@ -12,10 +12,10 @@ import json
 import shutil
 from pathlib import Path
 
-QWEN_REPO = "SoAIHQ/Qwen3.5-2B-GGUF"
-QWEN_REV = "377fa65bb36aa83414de1ab3b40f6f15b0324cdc"
-QWEN_FILE = "Qwen3.5-2B-Q4_K_M.gguf"
-QWEN_SHA256 = "a8b50de00b780c0f3c16f07cb041a1ecd678b6e22fd8cde91e57fe4b5031523b"
+QWEN_REPO = "gguf/Qwen3.5-2B-GGUF"
+QWEN_REV = "19bb3a8fe3d2976d563e3c61e69c75e61806f2bc"
+QWEN_FILE = "qwen3.5-2b-Q4_K_M.gguf"
+QWEN_SHA256 = "9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d"
 
 
 def main() -> None:
