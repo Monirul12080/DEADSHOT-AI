@@ -559,16 +559,210 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                Button(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = connected && !busy && draft.isNotBlank(),
-                onClick = { submitPrompt() }
-            ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }re offline preference)",
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                DeadshotOrb(
+                    state = when {
+                        isListening -> "LISTENING"
+                        busy -> "THINKING"
+                        isSpeaking -> "SPEAKING"
+                        else -> "READY"
+                    },
+                    compact = lines.isNotEmpty()
+                )
+                Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+                Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
+            }
+            Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
+            if (!qwenRuntime.isModelLoaded) {
+                Text("Qwen engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
+            }
+            if (!connected) {
+                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
+                        Text("Open Security to download Qwen3.5-2B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
+                        Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
+                    }
+                }
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(lines, key = { it.id }) { line ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = if (line.isUser) Color(0xFF25202A) else AiPanel),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(line.text, color = AiText, fontSize = 13.sp)
+                            if (!line.isUser) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (busy) item { Text("DEADSHOT is thinking…", color = AiMuted, fontSize = 12.sp) }
+                items(pendingApprovals, key = { it.id }) { approval ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF241921)),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(13.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                "OWNER APPROVAL REQUIRED",
+                                color = Color(0xFFFFA4B0),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp
+                            )
+                            Text(approval.skillName, color = AiText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Action: ${approval.actionKind.name} · Risk: ${approval.risk.name}",
+                                color = AiMuted,
+                                fontSize = 9.sp
+                            )
+                            Text(approval.instruction, color = AiText, fontSize = 11.sp, lineHeight = 15.sp)
+                            Text(approval.reason, color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
+                            Text(
+                                "Nothing has run yet. Approving allows only this exact registered skill request.",
+                                color = Color(0xFFFFD58A),
+                                fontSize = 9.sp,
+                                lineHeight = 13.sp
+                            )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !busy,
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            try {
+                                                // Execute only the exact registered skill request shown to the owner.
+                                                // The approval flag is supplied by this button interaction, never by model text.
+                                                val task = BrainTask(
+                                                    id = approval.id,
+                                                    instruction = approval.instruction,
+                                                    skillId = approval.skillId,
+                                                    actionKind = approval.actionKind,
+                                                    requiresApproval = true
+                                                )
+                                                val execution = try {
+                                                    Result.success(brain.taskOrchestrator.execute(task, ownerApproved = true))
+                                                } catch (cancelled: CancellationException) {
+                                                    throw cancelled
+                                                } catch (error: Exception) {
+                                                    Result.failure(error)
+                                                }
+                                                val outcome = execution.fold(
+                                                    onSuccess = { result ->
+                                                        when (result.status) {
+                                                            com.deadshot.ai.core.brain.TaskStatus.SUCCEEDED ->
+                                                                "Task completed: ${result.message}"
+                                                            com.deadshot.ai.core.brain.TaskStatus.BLOCKED ->
+                                                                "Task blocked: ${result.message}"
+                                                            com.deadshot.ai.core.brain.TaskStatus.FAILED ->
+                                                                "Task failed: ${result.message}"
+                                                            com.deadshot.ai.core.brain.TaskStatus.NEEDS_APPROVAL ->
+                                                                "Task still requires owner approval: ${result.message}"
+                                                            else -> "Task status: ${result.status}. ${result.message}"
+                                                        }
+                                                    },
+                                                    onFailure = { "Task execution error: ${it.message ?: "unknown error"}" }
+                                                )
+                                                pendingApprovals.removeAll { it.id == approval.id }
+                                                lines += ChatLine(nextId++, false, outcome)
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AiAccent)
+                                ) { Text("APPROVE") }
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !busy,
+                                    onClick = {
+                                        scope.launch {
+                                            pendingApprovals.removeAll { it.id == approval.id }
+                                            lines += ChatLine(nextId++, false, "Task request declined. No skill was executed.")
+                                        }
+                                    }
+                                ) { Text("DECLINE") }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = publicPrompt, onCheckedChange = {
+                    publicPrompt = it
+                    if (it) localOnlyPrompt = false
+                })
+                Text("This message contains no personal/private information", color = AiMuted, fontSize = 11.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = localOnlyPrompt, onCheckedChange = {
+                    localOnlyPrompt = it
+                    if (it) publicPrompt = false
+                })
+                Text("Sensitive: keep this request on this device only", color = AiMuted, fontSize = 11.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
+                Text("Remember this exchange locally (encrypted)", color = AiMuted, fontSize = 11.sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(1f),
+                    enabled = connected && !busy,
+                    placeholder = { Text("Message DEADSHOT…") },
+                    minLines = 2,
+                    maxLines = 5,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            startVoiceInput()
+                        } else {
+                            recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    enabled = !busy && !isListening && !isSpeaking
+                ) { Text("MIC") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = allowSystemSpeechRecognition,
+                    onCheckedChange = { allowSystemSpeechRecognition = it },
+                    enabled = !isListening && !busy
+                )
+                Text(
+                    "Allow Android speech-service fallback (may use internet; provider may ignore offline preference)",
                     color = AiMuted,
                     fontSize = 9.sp,
                     lineHeight = 13.sp
                 )
             }
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = connected && !busy && draft.isNotBlank(),
+                onClick = { submitPrompt() }
+            ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
