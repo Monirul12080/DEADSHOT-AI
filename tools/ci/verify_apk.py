@@ -81,6 +81,20 @@ def main() -> None:
                 fail("TTS asset total does not match its manifest.")
             if total > MAX_TTS_BYTES:
                 fail(f"TTS payload exceeds the {MAX_TTS_BYTES:,}-byte limit.")
+            # The sherpa-onnx AAR includes desktop dylib/DLL copies as assets.
+            # They are never executable on Android and needlessly inflate the APK.
+            desktop_prefixes = (
+                "sherpa-onnx/native/osx-x64/",
+                "sherpa-onnx/native/osx-aarch64/",
+                "sherpa-onnx/native/win-x64/",
+                "sherpa-onnx/native/win-arm64/",
+            )
+            desktop_assets = sorted(
+                name for name in names if any(name.startswith(prefix) for prefix in desktop_prefixes)
+            )
+            if desktop_assets:
+                fail("Desktop Sherpa binaries must not be packaged in the Android APK: " +
+                     ", ".join(desktop_assets[:12]))
             native_abis = {name.split("/")[1] for name in names
                            if name.startswith("lib/") and len(name.split("/")) > 2}
             if native_abis != {"arm64-v8a"}:
