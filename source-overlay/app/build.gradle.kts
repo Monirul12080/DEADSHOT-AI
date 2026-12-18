@@ -33,8 +33,11 @@ android {
     }
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
     androidResources {
-        // .gzasset avoids AAPT's terminal .gz rewriting while retaining the upstream gzip bytes.
+        // .gzasset avoids AAPT's terminal .gz rewriting while retaining upstream gzip bytes.
         noCompress += listOf("gguf", "gzasset")
+        // Desktop sherpa-onnx distributions are bundled as assets by the Maven AAR.
+        // They are not executable on Android; keep the arm64 .so files under lib/ intact.
+        ignoreAssetsPatterns += listOf("<file>*.dll", "<file>*.dylib")
     }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }

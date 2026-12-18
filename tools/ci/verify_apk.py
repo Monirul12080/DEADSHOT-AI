@@ -22,6 +22,16 @@ REQUIRED = [
     "lib/arm64-v8a/libsherpa-onnx-c-api.so", "lib/arm64-v8a/libonnxruntime.so",
 ]
 
+
+def find_desktop_sherpa_assets(names: set[str]) -> list[str]:
+    """Return non-Android sherpa runtime assets that must never ship in this APK."""
+    return sorted(
+        name for name in names
+        if name.startswith("sherpa-onnx/native/")
+        and len(PurePosixPath(name).parts) >= 4
+        and PurePosixPath(name).parts[2].lower().startswith(("osx-", "win-"))
+    )
+
 def fail(message: str) -> None:
     print(f"::error::{message}", file=sys.stderr)
     raise SystemExit(1)
@@ -39,6 +49,12 @@ def main() -> None:
         with zipfile.ZipFile(apk) as archive:
             names = set(archive.namelist())
             missing = [name for name in REQUIRED if name not in names]
+            desktop_assets = find_desktop_sherpa_assets(names)
+            if desktop_assets:
+                fail(
+                    "Desktop-only Windows/macOS sherpa native assets must not be packaged "
+                    "in the Android APK: " + ", ".join(desktop_assets[:12])
+                )
             if missing:
                 nearby = sorted(name for name in names
                                 if name.startswith("assets/tts/mithi-tiny/onnx/"))
