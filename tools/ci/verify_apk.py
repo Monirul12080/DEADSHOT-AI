@@ -12,6 +12,7 @@ MAX_APK_BYTES = 600 * 1024 * 1024
 MAX_TTS_BYTES = 64 * 1024 * 1024
 REQUIRED = [
     "AndroidManifest.xml", "classes.dex", "assets/tts/asset-manifest.json",
+    "assets/audio/deadshot-keywords.txt", "assets/audio/deadshot-keywords-manifest.json",
     "assets/licenses/OPENAI-WHISPER-MIT-LICENSE.txt",
     "assets/licenses/SHERPA-ONNX-APACHE-2.0-LICENSE.txt",
     "assets/tts/tiny-swara/onnx/tiny-swara-int8.onnx",
@@ -55,6 +56,21 @@ def main() -> None:
                 if any(str(item.get("path", "")).lower().endswith(".gguf")
                        for item in model_manifest.get("files", [])):
                     fail("Model manifest contains a GGUF payload entry.")
+            wake_keywords = archive.read("assets/audio/deadshot-keywords.txt").decode("utf-8")
+            wake_manifest = json.loads(archive.read("assets/audio/deadshot-keywords-manifest.json"))
+            expected_archive_sha256 = "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"
+            if wake_manifest.get("phrase") != "DEADSHOT" or wake_manifest.get("tokens_type") != "bpe":
+                fail("Bundled wake-word configuration is not a DEADSHOT BPE keyword.")
+            if wake_manifest.get("model_archive_sha256") != expected_archive_sha256:
+                fail("Bundled DEADSHOT keyword was not generated from the pinned KWS archive.")
+            expected_keyword = " ".join(wake_manifest.get("token_pieces", [])) + " @DEADSHOT"
+            if wake_keywords.strip() != expected_keyword:
+                fail("Bundled DEADSHOT keyword text does not match its generation manifest.")
+            if hashlib.sha256(wake_keywords.encode("utf-8")).hexdigest() != wake_manifest.get("keyword_file_sha256"):
+                fail("Bundled DEADSHOT keyword file SHA-256 does not match its manifest.")
+            if not wake_manifest.get("bpe_model_sha256") or not wake_manifest.get("tokens_sha256"):
+                fail("Bundled DEADSHOT keyword manifest is missing tokenizer provenance.")
+
             tts_manifest = json.loads(archive.read("assets/tts/asset-manifest.json"))
             if tts_manifest.get("assets_are_bundled") is not True:
                 fail("TTS asset manifest does not confirm the bundled TTS assets.")
