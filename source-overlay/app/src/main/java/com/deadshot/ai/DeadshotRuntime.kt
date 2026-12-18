@@ -30,15 +30,16 @@ class DeadshotRuntime(context: Context) {
 
     // Backend-only blueprints are visible to the orchestrator, but are not executable
     // until their real engine adapters and quality tests have been integrated.
-    private val modelAssistedTextSkillIds = setOf(
-        "documentary_story_architect",
-        "documentary_scriptwriter",
-        "cinematic_storyboard_director",
-        "motion_graphics_typography",
-        "voice_director",
-        "thumbnail_metadata_strategist",
-        "documentary_quality_controller"
-    )
+    /**
+     * All specialist roles are always available to the Master Brain as backend
+     * text/planning adapters. A text adapter is not a substitute for its named
+     * production engine: live research, media rendering, licence verification,
+     * analytics, persistent project operations and device control remain blocked
+     * until their real integrations are installed and independently validated.
+     */
+    private val modelAssistedTextSkillIds = ProfessionalSkillCatalog.all()
+        .map { it.id }
+        .toSet()
     val professionalSkillProfiles = ProfessionalSkillCatalog.all().map { profile ->
         if (profile.id in modelAssistedTextSkillIds) {
             profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
