@@ -302,6 +302,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 if (!partial.renameTo(destination)) throw IOException("Could not install completed " + label + ".")
                 return@withContext destination
             }
+            partial.delete()
         }
 
         val offset = partial.length()
@@ -332,13 +333,13 @@ class LocalLlamaRuntime private constructor(context: Context) {
             if (offset > 0L && !append) partial.delete()
             val actualOffset = if (append) offset else 0L
             val contentRange = connection.getHeaderField("Content-Range")
-            val rangeStart = Regex("""bytes\\s+(\\d+)-\\d+/\\d+""", RegexOption.IGNORE_CASE)
+            val rangeStart = Regex("""bytes\s+(\d+)-\d+/\d+""", RegexOption.IGNORE_CASE)
                 .find(contentRange.orEmpty())?.groupValues?.getOrNull(1)?.toLongOrNull()
             if (append) require(rangeStart == actualOffset) {
                 "The server did not resume " + label + " at the requested byte offset."
             }
             val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
-            val totalFromRange = Regex("""bytes\\s+\\d+-\\d+/(\\d+)""", RegexOption.IGNORE_CASE)
+            val totalFromRange = Regex("""bytes\s+\d+-\d+/(\d+)""", RegexOption.IGNORE_CASE)
                 .find(contentRange.orEmpty())?.groupValues?.getOrNull(1)?.toLongOrNull()
             val expectedTotal = totalFromRange ?: if (contentLength > 0L) actualOffset + contentLength else -1L
             if (expectedTotal > 0L) {
