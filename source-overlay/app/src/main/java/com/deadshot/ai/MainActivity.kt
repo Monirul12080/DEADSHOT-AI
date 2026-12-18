@@ -414,9 +414,9 @@ private fun SecurityScreen(
     val profile = remember { DeviceProfileReader.read(context) }
     val health = runtime.brain.health()
     val providerStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + GEMINI ONLINE READY"
-        health.optionalOnlineModelReady -> "GEMINI ONLINE READY"
-        health.localModelReady -> "QWEN LOCAL READY · GEMINI NOT CONNECTED"
+        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + QWEN CLOUD ONLINE READY"
+        health.optionalOnlineModelReady -> "QWEN CLOUD ONLINE READY"
+        health.localModelReady -> "QWEN LOCAL READY · QWEN CLOUD NOT CONNECTED"
         else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
     }
     val localModel = runtime.localModel
@@ -445,7 +445,7 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
-            "Manage optional Gemini credentials and data-routing preferences.",
+            "Manage optional Qwen Cloud credentials and data-routing preferences.",
             onProviderSettings
         )
         SecurityStatusCard(
@@ -454,6 +454,8 @@ private fun SecurityScreen(
             if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the Qwen3.5-2B model for offline reasoning.",
             onOfflineSettings
         )
+
+        OneShotScreenVisionCard(runtime = runtime, onProviderSettings = onProviderSettings)
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
