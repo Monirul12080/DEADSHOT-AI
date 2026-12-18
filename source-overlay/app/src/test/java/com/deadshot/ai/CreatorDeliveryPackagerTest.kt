@@ -119,7 +119,7 @@ class CreatorDeliveryPackagerTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnsupportedThumbnailCount() = withTempDirectory { root ->
         runBlocking {
-            CreatorDeliveryPackager().packageDelivery(
+            CreatorDeliveryPackager(CompatibleVideoProbe()).packageDelivery(
                 validInput(root, thumbnailCount = 4),
                 File(root, "delivery.zip")
             )
@@ -130,14 +130,14 @@ class CreatorDeliveryPackagerTest {
     fun rejectsFakeMp4WithoutContainerSignature() = withTempDirectory { root ->
         val input = validInput(root)
         input.finalDocumentary.writeText("not a video")
-        runBlocking { CreatorDeliveryPackager().packageDelivery(input, File(root, "delivery.zip")) }
+        runBlocking { CreatorDeliveryPackager(CompatibleVideoProbe()).packageDelivery(input, File(root, "delivery.zip")) }
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsMismatchedThumbnailExtensionAndBytes() = withTempDirectory { root ->
         val input = validInput(root)
         input.thumbnails.first().writeText("not a png")
-        runBlocking { CreatorDeliveryPackager().packageDelivery(input, File(root, "delivery.zip")) }
+        runBlocking { CreatorDeliveryPackager(CompatibleVideoProbe()).packageDelivery(input, File(root, "delivery.zip")) }
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -145,6 +145,6 @@ class CreatorDeliveryPackagerTest {
         val input = validInput(root).copy(shorts = listOf(validInput(root).finalDocumentary, File(root, "x.mp4"), File(root, "y.mp4")))
         mp4(input.shorts[1])
         mp4(input.shorts[2])
-        runBlocking { CreatorDeliveryPackager().packageDelivery(input, File(root, "delivery.zip")) }
+        runBlocking { CreatorDeliveryPackager(CompatibleVideoProbe()).packageDelivery(input, File(root, "delivery.zip")) }
     }
 }

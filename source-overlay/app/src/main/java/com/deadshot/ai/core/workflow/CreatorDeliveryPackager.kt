@@ -5,7 +5,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import com.deadshot.ai.core.media.AndroidCreatorVideoMediaProbe
-import com.deadshot.ai.core.media.CreatorVideoFacts
 import com.deadshot.ai.core.media.CreatorVideoMediaProbe
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
