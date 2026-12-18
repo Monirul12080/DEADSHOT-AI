@@ -62,7 +62,8 @@ class CreatorDeliveryPackager(
         }
         require(parent.isDirectory && parent.canWrite()) { "Final delivery directory is not writable." }
 
-        val totalInputBytes = entries.sumOf { it.first.length() }
+        val expectedSizes = entries.associate { (file, name) -> name to file.length() }
+        val totalInputBytes = expectedSizes.values.sum()
         require(totalInputBytes <= MAX_TOTAL_INPUT_BYTES) {
             "Delivery inputs exceed the supported 3.5 GiB packaging limit."
         }
@@ -70,10 +71,9 @@ class CreatorDeliveryPackager(
             "Not enough free storage to create a ZIP copy. Keep at least 256 MiB beyond the package size."
         }
 
-        val temporary = File(parent, output.name + ".part")
-        if (temporary.exists() && !temporary.delete()) {
-            throw IOException("Could not clear an earlier incomplete ZIP.")
-        }
+        // Never delete a predictable *.part path: it may be an unrelated owner file.
+        // A unique sibling temp file is owned solely by this packaging attempt.
+        val temporary = File.createTempFile(".${output.name}.", ".part", parent)
         try {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(temporary))).use { zip ->
                 // MP4 and image formats are already compressed; avoid expensive recompression on mobile.
@@ -99,10 +99,35 @@ class CreatorDeliveryPackager(
             currentCoroutineContext().ensureActive()
             val expectedNames = entries.map { it.second }.sorted()
             val actualNames = ZipFile(temporary).use { archive ->
-                archive.entries().asSequence().map { it.name }.toList().sorted()
-            }
-            require(actualNames == expectedNames) {
-                "ZIP validation failed: the archive does not contain exactly the required deliverables."
+                val zipEntries = archive.entries().asSequence().toList()
+                val names = zipEntries.map { it.name }.sorted()
+                require(names == expectedNames) {
+                    "ZIP validation failed: the archive does not contain exactly the required deliverables."
+                }
+                zipEntries.forEach { entry ->
+                    val expectedSize = expectedSizes[entry.name]
+                        ?: throw IOException("ZIP contains an unexpected entry: ${entry.name}")
+                    require(entry.size == expectedSize) {
+                        "ZIP entry size does not match its source: ${entry.name}"
+                    }
+                    var verifiedBytes = 0L
+                    archive.getInputStream(entry).use { stream ->
+                        val buffer = ByteArray(COPY_BUFFER_BYTES)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = stream.read(buffer)
+                            if (read < 0) break
+                            verifiedBytes += read
+                            require(verifiedBytes <= expectedSize) {
+                                "ZIP entry is larger than its source: ${entry.name}"
+                            }
+                        }
+                    }
+                    require(verifiedBytes == expectedSize) {
+                        "ZIP entry is truncated: ${entry.name}"
+                    }
+                }
+                names
             }
 
             try {
