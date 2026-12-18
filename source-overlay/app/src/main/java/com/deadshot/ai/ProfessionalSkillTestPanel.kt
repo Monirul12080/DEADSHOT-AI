@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +48,7 @@ fun ProfessionalSkillTestPanel(
     var task by remember { mutableStateOf("") }
     var resultText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var publicTest by remember { mutableStateOf(false) }
     val selected = profiles.firstOrNull { it.id == selectedId } ?: profiles.first()
 
     Card(
@@ -85,6 +87,25 @@ fun ProfessionalSkillTestPanel(
                 Text("PRODUCTION: NOT VERIFIED", color = Color(0xFFFFC66D), fontSize = 9.sp)
             }
             Text(selected.mission, color = Color(0xFFE1E5EC), fontSize = 11.sp, lineHeight = 16.sp)
+            Text(
+                "PRODUCTION READINESS: ${selected.readiness.name}",
+                color = Color(0xFFFFC66D), fontSize = 9.sp
+            )
+            Text(
+                "ENGINE DEPENDENCIES: ${selected.requiredEngines.joinToString(" · ")}",
+                color = Color(0xFF9AA4B2), fontSize = 9.sp, lineHeight = 14.sp
+            )
+            Text(
+                "QUALITY GATES: ${selected.qualityGates.size} checks · Results from the model are advisory, not production evidence.",
+                color = Color(0xFF9AA4B2), fontSize = 9.sp
+            )
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Checkbox(checked = publicTest, onCheckedChange = { publicTest = it })
+                Text(
+                    "This test contains no private/personal information (allow optional online AI)",
+                    color = Color(0xFF9AA4B2), fontSize = 9.sp
+                )
+            }
             OutlinedTextField(
                 value = task,
                 onValueChange = { task = it.take(2_000) },
@@ -110,6 +131,8 @@ fun ProfessionalSkillTestPanel(
                         appendLine("3. Do not invent sources, measurements, file outputs, test evidence or approvals.")
                         appendLine("4. Identify assumptions, risks, likely errors and concrete next checks.")
                         appendLine("5. Produce the most useful specialist deliverable possible from the supplied information.")
+                        appendLine("6. Organise the answer under: DELIVERABLE; ASSUMPTIONS; GATE-BY-GATE REVIEW (PASS / FAIL / NEEDS INPUT); LIKELY FAILURE MODES; REQUIRED REAL ENGINES; NEXT TESTS.")
+                        appendLine("7. A PASS written by the model is only a proposed self-check and is not reproducible test evidence.")
                         appendLine()
                         appendLine("OWNER TEST TASK:")
                         append(task.trim())
@@ -117,7 +140,8 @@ fun ProfessionalSkillTestPanel(
                     busy = true
                     resultText = "Running ${selected.displayName} test…"
                     scope.launch {
-                        val response = brain.generate(ModelRequest(request, DataSensitivity.PERSONAL))
+                        val sensitivity = if (publicTest) DataSensitivity.PUBLIC else DataSensitivity.PERSONAL
+                        val response = brain.generate(ModelRequest(request, sensitivity))
                         resultText = response.fold(
                             onSuccess = { it.text },
                             onFailure = { "Skill test failed: ${it.message ?: "model unavailable"}" }
