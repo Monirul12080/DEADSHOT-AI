@@ -4,9 +4,9 @@
 
 ### Qwen3.5-2B Q4_K_M
 - Role: the only selected on-device Master Brain for Bengali-first multilingual text reasoning.
-- Source: \`SoAIHQ/Qwen3.5-2B-GGUF@377fa65bb36aa83414de1ab3b40f6f15b0324cdc\`.
-- File: \`Qwen3.5-2B-Q4_K_M.gguf\`.
-- SHA-256: \`a8b50de00b780c0f3c16f07cb041a1ecd678b6e22fd8cde91e57fe4b5031523b\`.
+- Source: \`gguf/Qwen3.5-2B-GGUF@19bb3a8fe3d2976d563e3c61e69c75e61806f2bc\`.
+- File: \`qwen3.5-2b-Q4_K_M.gguf\`.
+- SHA-256: \`9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d\`.
 - License: Apache-2.0.
 - The GGUF weights are **not embedded in the APK**. The owner starts a one-time download from Security. The download supports HTTP Range resume, is stored in app-private storage, checks the GGUF header and verifies the pinned SHA-256 before selection.
 - The model card's 262,144-token context is not enabled in the mobile build. The app uses a conservative 2,048-token context profile.
