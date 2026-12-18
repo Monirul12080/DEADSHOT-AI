@@ -3,6 +3,7 @@ package com.deadshot.ai
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelProvider
+import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.ModelRouteResult
@@ -136,6 +137,62 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
+    fun imageRequestsRouteOnlyToImageCapableProviders() {
+        val textOnlyLocal = StubProvider(
+            "local", supportsPersonalData = true, isLocal = true, supportsImages = false
+        )
+        val imageCapableCloud = StubProvider(
+            "gemini", supportsPersonalData = true, supportsImages = true
+        )
+        val router = ModelRouter(listOf(textOnlyLocal, imageCapableCloud))
+        val request = ModelRequest(
+            "Describe the visible interface.",
+            DataSensitivity.PERSONAL,
+            ModelImage("image/jpeg", byteArrayOf(1, 2, 3, 4))
+        )
+
+        val candidates = router.candidates(request)
+        assertEquals(listOf("gemini"), candidates.map { it.id })
+        assertEquals("gemini", (router.route(request) as ModelRouteResult.Available).provider.id)
+    }
+
+    @Test
+    fun imageRequestNeverFallsBackToTextOnlyLocalProvider() = runBlocking {
+        val local = StubProvider(
+            "local", supportsPersonalData = true, isLocal = true, supportsImages = false,
+            failureMessage = "local text engine"
+        )
+        val cloud = StubProvider(
+            "gemini", supportsPersonalData = true, supportsImages = true,
+            failureMessage = "cloud image service unavailable"
+        )
+        val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
+        val result = brain.generate(
+            ModelRequest(
+                "Describe this screen.",
+                DataSensitivity.PERSONAL,
+                ModelImage("image/jpeg", byteArrayOf(1, 2, 3, 4))
+            )
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(0, local.generateCalls)
+        assertEquals(1, cloud.generateCalls)
+    }
+
+    @Test
+    fun textOnlyRequestsRemainEligibleForLocalAndCloudProviders() {
+        val local = StubProvider("local", supportsPersonalData = true, isLocal = true)
+        val cloud = StubProvider("gemini", supportsPersonalData = true, supportsImages = true)
+        val router = ModelRouter(listOf(local, cloud))
+
+        assertEquals(
+            listOf("local", "gemini"),
+            router.candidates(ModelRequest("ordinary text", DataSensitivity.PERSONAL)).map { it.id }
+        )
+    }
+
+    @Test
     fun duplicateProviderIdsAreRejected() {
         val router = ModelRouter()
         val first = StubProvider("duplicate", supportsPersonalData = false)
@@ -154,7 +211,8 @@ class ModelRouterIntegrationTest {
         override val supportsPersonalData: Boolean,
         override val isLocal: Boolean = false,
         override val isReady: Boolean = true,
-        private val failureMessage: String? = null
+        private val failureMessage: String? = null,
+        override val supportsImages: Boolean = false
     ) : ModelProvider {
         var generateCalls: Int = 0
             private set

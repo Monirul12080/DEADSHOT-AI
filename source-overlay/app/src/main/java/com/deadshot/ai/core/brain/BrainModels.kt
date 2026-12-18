@@ -22,9 +22,30 @@ data class BrainTaskResult(
 
 enum class DataSensitivity { PUBLIC, PERSONAL, CONFIDENTIAL }
 
+/**
+ * One owner-approved image attached to a single model request.
+ * Screen captures are deliberately bounded and held only in memory.
+ */
+data class ModelImage(
+    val mimeType: String,
+    val bytes: ByteArray
+) {
+    init {
+        require(mimeType == "image/jpeg") { "Only compressed JPEG images are supported." }
+        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES) {
+            "Image payload must be between 1 byte and ${MAX_BYTES} bytes."
+        }
+    }
+
+    companion object {
+        const val MAX_BYTES: Int = 2 * 1024 * 1024
+    }
+}
+
 data class ModelRequest(
     val prompt: String,
-    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
+    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+    val image: ModelImage? = null
 )
 
 data class PendingSkillApproval(
@@ -51,6 +72,9 @@ sealed class ModelRouteResult {
 interface ModelProvider {
     val id: String
     val supportsPersonalData: Boolean
+
+    /** True only when the provider can genuinely interpret attached image bytes. */
+    val supportsImages: Boolean get() = false
 
     /** True only when inference stays on this Android device. */
     val isLocal: Boolean get() = false

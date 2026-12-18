@@ -12,6 +12,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.Base64
 
 /**
  * Optional online provider using Google's stateless Interactions REST API.
@@ -26,6 +27,8 @@ class GeminiInteractionsProvider(
     override val id: String = "google-gemini-interactions"
     override val supportsPersonalData: Boolean
         get() = allowPersonalData()
+
+    override val supportsImages: Boolean = true
 
     override val isReady: Boolean
         get() = runCatching { !apiKey().isNullOrBlank() }.getOrDefault(false)
@@ -59,7 +62,7 @@ class GeminiInteractionsProvider(
             try {
                 val payload = JSONObject()
                     .put("model", model)
-                    .put("input", request.prompt)
+                    .put("input", buildGeminiInteractionInput(request))
                     .put("store", false)
                 connection.outputStream.use { stream ->
                     stream.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
@@ -129,4 +132,27 @@ private fun collectGeminiOutputText(value: Any?, target: MutableList<String>) {
             }
         }
     }
+}
+
+
+/**
+ * Builds the official Interactions API input shape. Text-only requests keep the
+ * existing string contract; image requests use explicit text/image content blocks.
+ * Images are Base64 encoded in memory and are never written to disk.
+ */
+internal fun buildGeminiInteractionInput(request: ModelRequest): Any {
+    val image = request.image ?: return request.prompt
+    require(image.bytes.size <= ModelImage.MAX_BYTES) { "Image payload exceeds the mobile safety limit." }
+    return JSONArray()
+        .put(
+            JSONObject()
+                .put("type", "text")
+                .put("text", request.prompt)
+        )
+        .put(
+            JSONObject()
+                .put("type", "image")
+                .put("mime_type", image.mimeType)
+                .put("data", Base64.getEncoder().encodeToString(image.bytes))
+        )
 }

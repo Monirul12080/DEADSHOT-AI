@@ -1,6 +1,11 @@
 package com.deadshot.ai
 
+import android.app.Activity
+import android.graphics.BitmapFactory
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.provider.Settings
 import androidx.lifecycle.Lifecycle
@@ -8,6 +13,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +27,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,7 +36,10 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.deadshot.ai.core.device.DeviceProfileReader
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
+import com.deadshot.ai.core.device.OneShotScreenCaptureService
+import com.deadshot.ai.core.device.OneShotScreenCaptureSession
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.ModelImage
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.workflow.TopicIdea
 import com.deadshot.ai.core.workflow.TopicIdeaParser
@@ -397,6 +410,74 @@ private fun SecurityScreen(
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
     var accessibilityActionStatus by remember { mutableStateOf("") }
+
+    // One-shot visual inspection: Android permission per capture, in-memory preview,
+    // and a separate owner action before any image is sent to Gemini.
+    val screenScope = rememberCoroutineScope()
+    val projectionManager = remember(context) {
+        requireNotNull(context.getSystemService(MediaProjectionManager::class.java))
+    }
+    var screenCaptureBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var screenCaptureBusy by remember { mutableStateOf(false) }
+    var screenAnalysisBusy by remember { mutableStateOf(false) }
+    var screenAnalysisStatus by remember { mutableStateOf("") }
+
+    val screenCaptureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            screenCaptureBytes?.fill(0)
+            screenCaptureBytes = null
+            screenAnalysisStatus = "Android approved the one-time capture. Capturing one frame…"
+            screenCaptureBusy = true
+            val serviceIntent = Intent(context, OneShotScreenCaptureService::class.java).apply {
+                action = OneShotScreenCaptureService.ACTION_CAPTURE
+                putExtra(OneShotScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(OneShotScreenCaptureService.EXTRA_RESULT_DATA, data)
+            }
+            try {
+                context.startForegroundService(serviceIntent)
+            } catch (error: Exception) {
+                screenCaptureBusy = false
+                screenAnalysisStatus = "Could not start the one-shot capture service: ${error.message ?: "service unavailable"}"
+            }
+        } else {
+            screenCaptureBusy = false
+            screenAnalysisStatus = "Screen capture was cancelled. No image was captured."
+        }
+    }
+
+    DisposableEffect(context) {
+        OneShotScreenCaptureSession.onResult = { result ->
+            Handler(Looper.getMainLooper()).post {
+                screenCaptureBusy = false
+                result.fold(
+                    onSuccess = { bytes ->
+                        screenCaptureBytes?.fill(0)
+                        screenCaptureBytes = bytes
+                        screenAnalysisStatus = "One frame captured. It stays on this device until you discard it or explicitly send it for analysis."
+                    },
+                    onFailure = { error ->
+                        screenAnalysisStatus = "Screen capture failed: ${error.message ?: "unknown error"}"
+                    }
+                )
+            }
+        }
+        onDispose {
+            OneShotScreenCaptureSession.onResult = null
+            runCatching {
+                context.stopService(Intent(context, OneShotScreenCaptureService::class.java))
+            }
+            screenCaptureBytes?.fill(0)
+            screenCaptureBytes = null
+        }
+    }
+
+    val screenPreview = remember(screenCaptureBytes) {
+        screenCaptureBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    }
+
     DisposableEffect(context) {
         val owner = context as? LifecycleOwner
         val refresh = {
@@ -528,6 +609,116 @@ private fun SecurityScreen(
             }
         }
 
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("ONE-TIME VISUAL SCREEN INSPECTION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Capture exactly one frame only after Android shows its screen-capture consent dialog. No continuous recording, background capture, or automatic upload. The preview remains in app memory and is cleared when you discard it or leave Security.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !screenCaptureBusy && !screenAnalysisBusy,
+                    onClick = {
+                        screenAnalysisStatus = "Waiting for Android's screen-capture permission…"
+                        runCatching {
+                            screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
+                        }.onFailure {
+                            screenAnalysisStatus = "Could not request screen capture: ${it.message ?: "permission unavailable"}"
+                        }
+                    }
+                ) {
+                    Text(if (screenCaptureBusy) "CAPTURING ONE FRAME…" else "CAPTURE SCREEN ONCE")
+                }
+                if (screenPreview != null) {
+                    Image(
+                        bitmap = screenPreview.asImageBitmap(),
+                        contentDescription = "Owner-approved one-time screen capture preview",
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                    Text(
+                        "Preview only. This image has not been uploaded.",
+                        color = Color(0xFF8ED6B1), fontSize = 10.sp
+                    )
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !screenAnalysisBusy &&
+                            runtime.brain.health().optionalOnlineModelReady &&
+                            runtime.configuration.allowPersonalData(),
+                        onClick = {
+                            val captured = screenCaptureBytes?.copyOf()
+                            if (captured == null) {
+                                screenAnalysisStatus = "Capture a fresh screen frame first."
+                            } else {
+                                screenAnalysisBusy = true
+                                screenAnalysisStatus = "Sending this screenshot to Google Gemini for analysis. It is not sent to local Qwen."
+                                screenScope.launch {
+                                    val imagePayload = runCatching {
+                                        ModelImage("image/jpeg", captured)
+                                    }.getOrElse {
+                                        captured.fill(0)
+                                        screenAnalysisBusy = false
+                                        screenAnalysisStatus = it.message ?: "Invalid screen image."
+                                        return@launch
+                                    }
+                                    val response = runtime.brain.generate(
+                                        ModelRequest(
+                                            prompt = "Analyze this owner-approved Android screen capture. Describe the visible app/interface and explain what appears to be happening. Give practical next steps only when supported by visible evidence. Do not reproduce or transcribe passwords, one-time codes, payment details, private identifiers, or other secrets; if such information appears, warn that sensitive content is visible and avoid repeating it. Clearly state anything you cannot determine from the image.",
+                                            sensitivity = DataSensitivity.PERSONAL,
+                                            image = imagePayload
+                                        )
+                                    )
+                                    captured.fill(0)
+                                    screenCaptureBytes?.fill(0)
+                                    screenCaptureBytes = null
+                                    screenAnalysisBusy = false
+                                    screenAnalysisStatus = response.fold(
+                                        onSuccess = { "GEMINI SCREEN ANALYSIS\n${it.text}" },
+                                        onFailure = { "SCREEN ANALYSIS NOT SENT / FAILED\n${it.message ?: "No image-capable provider is allowed. Connect Gemini and enable personal-data transfer."}" }
+                                    )
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (screenAnalysisBusy) "ANALYZING…" else "SEND SCREENSHOT TO GEMINI")
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !screenAnalysisBusy,
+                        onClick = {
+                            screenCaptureBytes?.fill(0)
+                            screenCaptureBytes = null
+                            screenAnalysisStatus = "Captured image discarded locally. Nothing was uploaded."
+                        }
+                    ) { Text("DISCARD CAPTURE") }
+                    if (!runtime.brain.health().optionalOnlineModelReady ||
+                        !runtime.configuration.allowPersonalData()
+                    ) {
+                        Text(
+                            "Gemini must be connected and the separate personal-data transfer permission enabled in Online Provider settings before image analysis can be sent.",
+                            color = Color(0xFFFFC66D), fontSize = 10.sp, lineHeight = 14.sp
+                        )
+                        TextButton(onClick = onProviderSettings) { Text("OPEN ONLINE PROVIDER SETTINGS") }
+                    }
+                }
+                if (screenAnalysisStatus.isNotBlank()) {
+                    Text(screenAnalysisStatus, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                }
+                Text(
+                    "Do not capture or send screens containing passwords, OTPs, banking/payment information, or content you do not want processed by Google. Gemini is a cloud service; its processing is separate from local Qwen.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+                )
+            }
+        }
+
         SecurityNote(
             "OWNER-TRIGGERED PHONE COMMANDS",
             "In Chat, use exact commands: “Deadshot go back”, “Deadshot go home”, “Deadshot open recent apps”, “Deadshot open notifications”, “Deadshot open quick settings”, or “Deadshot inspect screen”. Bangla equivalents are supported. Screen inspection reads accessible foreground text only—not a screenshot or OCR—skips password fields and does not collect in the background or upload screen text."
@@ -538,7 +729,7 @@ private fun SecurityScreen(
         )
         SecurityNote(
             "ANDROID PERMISSIONS",
-            "Microphone, Accessibility and screen capture are requested only when the related feature is enabled. Android permission dialogs cannot be bypassed."
+            "Microphone and Accessibility are enabled only through Android settings/permission flows. Visual screen inspection asks for Android screen-capture consent for every one-frame session; sending the preview to Gemini requires a separate owner tap and personal-data transfer permission."
         )
         SecurityNote(
             "BACKEND SKILLS",

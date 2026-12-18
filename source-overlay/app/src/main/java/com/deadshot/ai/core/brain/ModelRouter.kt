@@ -24,7 +24,9 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
     fun candidates(request: ModelRequest): List<ModelProvider> {
         val snapshot = providers
         return snapshot.filter { provider ->
-            provider.isReady && when (request.sensitivity) {
+            provider.isReady &&
+                (request.image == null || provider.supportsImages) &&
+                when (request.sensitivity) {
                 DataSensitivity.PUBLIC -> true
                 DataSensitivity.PERSONAL -> provider.isLocal || provider.supportsPersonalData
                 DataSensitivity.CONFIDENTIAL -> provider.isLocal
@@ -38,6 +40,8 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
         return eligible?.let { ModelRouteResult.Available(it) }
             ?: ModelRouteResult.Unavailable(
                 when {
+                    request.image != null && snapshot.none { it.isReady && it.supportsImages } ->
+                        "No image-capable provider is ready. Connect Gemini; the local Qwen model is text-only."
                     snapshot.none { it.isReady } ->
                         "No AI model is ready. Download and load Qwen3.5-2B in Security, or connect an optional online provider."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
