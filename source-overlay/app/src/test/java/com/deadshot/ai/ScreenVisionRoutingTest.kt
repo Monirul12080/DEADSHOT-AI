@@ -7,11 +7,12 @@ import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.ModelRouteResult
-import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.ModelRouter
-import com.deadshot.ai.core.providers.buildGeminiInteractionInput
+import com.deadshot.ai.core.brain.ProviderMode
+import com.deadshot.ai.core.providers.buildQwenUserMessage
+import com.deadshot.ai.core.providers.extractQwenChatCompletionText
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,20 +20,24 @@ import java.util.Base64
 
 class ScreenVisionRoutingTest {
     @Test
-    fun imageRequestsPreferVerifiedLocalQwenVision() {
+    fun automaticImageRequestsPreferOnlyLocalQwenVision() {
         val local = StubProvider("qwen-local", isLocal = true, supportsImages = true)
-        val cloud = StubProvider("gemini", supportsImages = true)
+        val cloud = StubProvider("qwen-cloud", supportsImages = true)
         val router = ModelRouter(listOf(local, cloud))
-        val request = ModelRequest("Describe this screen", DataSensitivity.PERSONAL, ModelImage("image/jpeg", byteArrayOf(1, 2, 3)))
+        val request = ModelRequest(
+            "Describe this screen",
+            DataSensitivity.PERSONAL,
+            ModelImage("image/jpeg", byteArrayOf(1, 2, 3))
+        )
 
         assertEquals(listOf("qwen-local"), router.candidates(request).map { it.id })
         assertEquals("qwen-local", (router.route(request) as ModelRouteResult.Available).provider.id)
     }
 
     @Test
-    fun localOnlyVisionNeverFallsBackToGemini() = runBlocking {
+    fun localOnlyVisionNeverFallsBackToQwenCloud() = runBlocking {
         val local = StubProvider("qwen-local", isLocal = true, supportsImages = true, fail = true)
-        val cloud = StubProvider("gemini", supportsImages = true)
+        val cloud = StubProvider("qwen-cloud", supportsImages = true)
         val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
         val request = ModelRequest(
             "Describe",
@@ -48,9 +53,9 @@ class ScreenVisionRoutingTest {
     }
 
     @Test
-    fun cloudVisionRequiresExplicitCloudOnlyMode() {
+    fun qwenCloudVisionRequiresExplicitCloudOnlyMode() {
         val local = StubProvider("qwen-local", isLocal = true, supportsImages = true)
-        val cloud = StubProvider("gemini", supportsImages = true)
+        val cloud = StubProvider("qwen-cloud", supportsImages = true)
         val router = ModelRouter(listOf(local, cloud))
         val request = ModelRequest(
             "Describe",
@@ -59,15 +64,17 @@ class ScreenVisionRoutingTest {
             ProviderMode.CLOUD_ONLY
         )
 
-        assertEquals(listOf("gemini"), router.candidates(request).map { it.id })
+        assertEquals(listOf("qwen-cloud"), router.candidates(request).map { it.id })
     }
 
     @Test
     fun automaticImageRequestsNeverUploadWhenLocalVisionIsUnavailable() = runBlocking {
         val local = StubProvider("qwen-local", isLocal = true, supportsImages = false)
-        val cloud = StubProvider("gemini", supportsImages = true)
+        val cloud = StubProvider("qwen-cloud", supportsImages = true)
         val brain = DeadshotBrain(modelRouter = ModelRouter(listOf(local, cloud)))
-        val result = brain.generate(ModelRequest("Describe", DataSensitivity.PERSONAL, ModelImage("image/jpeg", byteArrayOf(1, 2, 3))))
+        val result = brain.generate(
+            ModelRequest("Describe", DataSensitivity.PERSONAL, ModelImage("image/jpeg", byteArrayOf(1, 2, 3)))
+        )
 
         assertTrue(result.isFailure)
         assertEquals(0, local.calls)
@@ -77,7 +84,7 @@ class ScreenVisionRoutingTest {
     @Test
     fun confidentialImageNeverRoutesToCloudEvenWhenCloudOnlyIsRequested() {
         val local = StubProvider("qwen-local", isLocal = true, supportsImages = true)
-        val cloud = StubProvider("gemini", supportsImages = true)
+        val cloud = StubProvider("qwen-cloud", supportsImages = true)
         val router = ModelRouter(listOf(local, cloud))
         val request = ModelRequest(
             "Describe",
@@ -90,21 +97,32 @@ class ScreenVisionRoutingTest {
     }
 
     @Test
-    fun imagePayloadUsesTextAndBase64ImageBlocks() {
+    fun qwenCloudImagePayloadUsesOpenAiCompatibleDataUrl() {
         val bytes = byteArrayOf(10, 20, 30, 40)
-        val input = buildGeminiInteractionInput(
+        val message = buildQwenUserMessage(
             ModelRequest("Describe", DataSensitivity.PERSONAL, ModelImage("image/jpeg", bytes))
-        ) as JSONArray
-        assertEquals("text", input.getJSONObject(0).getString("type"))
-        assertEquals("Describe", input.getJSONObject(0).getString("text"))
-        assertEquals("image", input.getJSONObject(1).getString("type"))
-        assertEquals("image/jpeg", input.getJSONObject(1).getString("mime_type"))
-        assertEquals(Base64.getEncoder().encodeToString(bytes), input.getJSONObject(1).getString("data"))
+        )
+        assertEquals("user", message.getString("role"))
+        val content = message.getJSONArray("content")
+        assertEquals("image_url", content.getJSONObject(0).getString("type"))
+        val dataUrl = content.getJSONObject(0).getJSONObject("image_url").getString("url")
+        assertEquals("data:image/jpeg;base64," + Base64.getEncoder().encodeToString(bytes), dataUrl)
+        assertEquals("text", content.getJSONObject(1).getString("type"))
+        assertEquals("Describe", content.getJSONObject(1).getString("text"))
     }
 
     @Test
-    fun textOnlyRequestsRemainCompatible() {
-        assertEquals("plain text", buildGeminiInteractionInput(ModelRequest("plain text", DataSensitivity.PUBLIC)))
+    fun qwenCloudTextOnlyRequestsRemainCompatible() {
+        val message = buildQwenUserMessage(ModelRequest("plain text", DataSensitivity.PUBLIC))
+        assertEquals("plain text", message.getString("content"))
+    }
+
+    @Test
+    fun extractsQwenOpenAiCompatibleResponseText() {
+        val response = JSONObject(
+            """{"choices":[{"message":{"role":"assistant","content":"Qwen sees a desk and a laptop."}}]}"""
+        )
+        assertEquals("Qwen sees a desk and a laptop.", extractQwenChatCompletionText(response))
     }
 
     private class StubProvider(
