@@ -69,6 +69,7 @@ import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.skills.SkillInvocationParser
 import com.deadshot.ai.core.workflow.WorkflowPlanParser
+import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
@@ -338,12 +339,33 @@ fun AssistantChatScreen(
                                     response.text,
                                     brain.workflowOrchestrator.knownSkillIds()
                                 )
+                                val isCreatorStudioRun = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW")
+                                val fallbackPlan = if (
+                                    isCreatorStudioRun &&
+                                    parsedWorkflow.plan == null &&
+                                    parsedWorkflow.warning == null
+                                ) {
+                                    val format = prompt.lineSequence()
+                                        .firstOrNull { it.startsWith("Content format:") }
+                                        ?.substringAfter(":")?.trim().orEmpty()
+                                    val topic = prompt.lineSequence()
+                                        .firstOrNull { it.startsWith("Owner-selected topic:") }
+                                        ?.substringAfter(":")?.trim().orEmpty()
+                                    runCatching {
+                                        CreatorWorkflowPlanFactory.create(
+                                            workflowId = "creator-" + UUID.randomUUID().toString().take(12),
+                                            format = format,
+                                            topic = topic
+                                        )
+                                    }.getOrNull()
+                                } else null
+                                val effectiveWorkflowPlan = parsedWorkflow.plan ?: fallbackPlan
                                 val parsedOutput = SkillInvocationParser.parse(
                                     parsedWorkflow.visibleText,
                                     brain.skillRegistry
                                 )
                                 var assistantTextForMemory = parsedOutput.visibleText.ifBlank {
-                                    if (parsedWorkflow.plan != null) "I have mapped the requested workflow."
+                                    if (effectiveWorkflowPlan != null) "I have mapped the requested workflow."
                                     else "I completed the requested response."
                                 }
                                 lines += ChatLine(nextId++, false, assistantTextForMemory)
@@ -351,7 +373,10 @@ fun AssistantChatScreen(
                                     lines += ChatLine(nextId++, false, "WORKFLOW PLAN REJECTED: $warning")
                                     assistantTextForMemory += "\nWorkflow plan rejected: $warning"
                                 }
-                                parsedWorkflow.plan?.let { plan ->
+                                effectiveWorkflowPlan?.let { plan ->
+                                    if (fallbackPlan != null) {
+                                        lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · using the built-in safe sequence because the model omitted its plan.")
+                                    }
                                     lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · ${plan.title} · ${plan.steps.size} steps")
                                     val workflowResult = brain.workflowOrchestrator.execute(plan, sensitivity = sensitivity) { step ->
                                         val label = when (step.status) {
