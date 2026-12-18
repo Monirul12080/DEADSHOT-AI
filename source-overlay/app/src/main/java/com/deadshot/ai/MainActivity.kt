@@ -534,6 +534,7 @@ private fun SecurityScreen(
         var wakeWordModelInstalled by remember { mutableStateOf(false) }
         var wakeWordModelPackInstalled by remember { mutableStateOf(false) }
         var environmentalSoundModelInstalled by remember { mutableStateOf(false) }
+        var sileroVadModelInstalled by remember { mutableStateOf(false) }
         var audioInstallBusy by remember { mutableStateOf(false) }
         var environmentMonitoringEnabled by remember { mutableStateOf(com.deadshot.ai.core.audio.AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) }
         var audioInstallStatus by remember { mutableStateOf("Audio model packs are stored privately and downloaded only when you request them.") }
@@ -546,6 +547,9 @@ private fun SecurityScreen(
             }.getOrDefault(false)
             environmentalSoundModelInstalled = runCatching {
                 runtime.audioModelInstaller.installedEnvironmentalSoundModelOrNull() != null
+            }.getOrDefault(false)
+            sileroVadModelInstalled = runCatching {
+                runtime.audioModelInstaller.installedSileroVadModelOrNull() != null
             }.getOrDefault(false)
             audioInstallStatus = when {
                 wakeWordModelInstalled -> "Deadshot BPE keyword file and model assets are verified. Install Whisper ASR, then start the microphone service to activate voice commands."
@@ -665,6 +669,37 @@ private fun SecurityScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (environmentalSoundModelInstalled) "ENVIRONMENT SOUND MODEL INSTALLED" else "DOWNLOAD & INSTALL ENVIRONMENT SOUND", fontSize = 9.sp)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        audioInstallBusy = true
+                        audioInstallStatus = "Downloading the 644 KB Sherpa Silero VAD model and verifying its pinned SHA-256…"
+                        audioInstallScope.launch {
+                            try {
+                                runtime.audioModelInstaller.installSileroVadPack()
+                                sileroVadModelInstalled =
+                                    runtime.audioModelInstaller.installedSileroVadModelOrNull() != null
+                                audioInstallStatus = if (sileroVadModelInstalled) {
+                                    "Silero VAD installed and SHA-256 verified. Restart the microphone service to use it for post-wake voice segmentation; the lightweight energy gate remains the fallback when the model is absent."
+                                } else {
+                                    "Silero VAD installation did not produce a valid verification marker."
+                                }
+                            } catch (error: Throwable) {
+                                audioInstallStatus = "Silero VAD installation failed: ${error.message ?: "unknown error"}. A verified partial download can be resumed."
+                            } finally {
+                                audioInstallBusy = false
+                            }
+                        }
+                    },
+                    enabled = !audioInstallBusy && !sileroVadModelInstalled,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (sileroVadModelInstalled) "SILERO VAD INSTALLED · SHA-256 VERIFIED"
+                        else "DOWNLOAD & INSTALL SILERO VAD (644 KB)",
+                        fontSize = 9.sp
+                    )
                 }
             }
         }
