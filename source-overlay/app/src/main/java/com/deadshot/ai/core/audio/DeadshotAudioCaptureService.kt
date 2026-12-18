@@ -1,0 +1,148 @@
+package com.deadshot.ai.core.audio
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.IBinder
+import android.os.Process
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.sqrt
+
+/**
+ * Owner-started shared microphone capture.
+ *
+ * This service only captures short PCM frames and fans them out to local processors.
+ * It does not upload or persist raw audio. KWS/tagging processors are attached separately.
+ */
+class DeadshotAudioCaptureService : Service() {
+    private val running = AtomicBoolean(false)
+    @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var captureThread: Thread? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopCapture()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startMicrophoneForeground()
+        startCapture()
+        return START_NOT_STICKY
+    }
+
+    private fun startMicrophoneForeground() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "DEADSHOT listening", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION") Notification.Builder(this)
+        }.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("DEADSHOT Audio is active")
+            .setContentText("Microphone is being used for your enabled audio features.")
+            .setOngoing(true)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    @Synchronized private fun startCapture() {
+        if (!running.compareAndSet(false, true)) return
+        val minBytes = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBytes <= 0) {
+            running.set(false)
+            stopSelf()
+            return
+        }
+        val audioRecord = AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(minBytes * 2, FRAME_SAMPLES * 4)
+        )
+        if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
+            audioRecord.release()
+            running.set(false)
+            stopSelf()
+            return
+        }
+        recorder = audioRecord
+        captureThread = Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+            val pcm = ShortArray(FRAME_SAMPLES)
+            try {
+                audioRecord.startRecording()
+                while (running.get() && !Thread.currentThread().isInterrupted) {
+                    val count = audioRecord.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
+                    if (count > 0) {
+                        val frame = FloatArray(count) { pcm[it] / 32768.0f }
+                        AudioFrameBus.publish(frame, SAMPLE_RATE)
+                    } else if (count < 0) {
+                        break
+                    }
+                }
+            } catch (_: SecurityException) {
+                // Permission can be revoked while the service is active.
+            } catch (_: IllegalStateException) {
+                // Recorder can be invalidated by the Android audio subsystem.
+            } finally {
+                running.set(false)
+                runCatching { audioRecord.stop() }
+                audioRecord.release()
+                if (recorder === audioRecord) recorder = null
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }, "Deadshot-AudioCapture").apply { start() }
+    }
+
+    @Synchronized private fun stopCapture() {
+        running.set(false)
+        captureThread?.interrupt()
+        captureThread = null
+        recorder?.let { runCatching { it.stop() } }
+        recorder = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    override fun onDestroy() {
+        stopCapture()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "com.deadshot.ai.audio.START"
+        const val ACTION_STOP = "com.deadshot.ai.audio.STOP"
+        private const val CHANNEL_ID = "deadshot_audio_capture"
+        private const val NOTIFICATION_ID = 4107
+        private const val SAMPLE_RATE = 16_000
+        private const val FRAME_SAMPLES = 1_600 // 100 ms
+    }
+}
