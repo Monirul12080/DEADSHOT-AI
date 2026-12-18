@@ -45,7 +45,7 @@ object DeviceOwnerCommandParser {
         val normalized = ownerMessage
             .lowercase()
             .replace(Regex("\\s+"), " ")
-            .replace(Regex("^(deadshot)[,،]+\\s*"), "$1 ")
+            .replace(Regex("^(deadshot|ডেডশট)[,،]+\\s*"), "$1 ")
             .trim()
             .trimEnd('.', '!', '?', '।')
         return aliases.entries.firstOrNull { normalized in it.value }?.key

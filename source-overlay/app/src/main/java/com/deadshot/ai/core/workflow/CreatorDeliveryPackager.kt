@@ -18,6 +18,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.Deflater
 import java.util.zip.ZipOutputStream
 
 data class CreatorDeliveryInput(
@@ -71,6 +72,7 @@ class CreatorDeliveryPackager {
         }
         try {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(temporary))).use { zip ->
+                // MP4 and image formats are already compressed; skip expensive recompression on mobile.\n                zip.setLevel(Deflater.NO_COMPRESSION)
                 entries.forEach { (source, entryName) ->
                     currentCoroutineContext().ensureActive()
                     val entry = ZipEntry(entryName).apply { time = 0L }

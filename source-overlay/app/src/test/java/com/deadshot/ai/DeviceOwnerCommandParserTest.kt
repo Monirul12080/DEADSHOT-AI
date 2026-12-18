@@ -20,6 +20,7 @@ class DeviceOwnerCommandParserTest {
     @Test
     fun parsesBanglaNavigationCommands() {
         assertEquals(DeviceOwnerCommand.BACK, DeviceOwnerCommandParser.parse("ডেডশট পিছনে যাও"))
+        assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parse("ডেডশট، স্ক্রিন দেখো"))
         assertEquals(DeviceOwnerCommand.HOME, DeviceOwnerCommandParser.parse("ডেডশট হোমে যাও"))
         assertEquals(DeviceOwnerCommand.RECENTS, DeviceOwnerCommandParser.parse("ডেডশট রিসেন্ট অ্যাপস খোলো"))
         assertEquals(DeviceOwnerCommand.NOTIFICATIONS, DeviceOwnerCommandParser.parse("ডেডশট নোটিফিকেশন দেখাও"))
