@@ -17,7 +17,7 @@ class AudioRuntimeContractTests(unittest.TestCase):
         self.assertIn("android.permission.RECORD_AUDIO", manifest)
         self.assertIn("foregroundServiceType=\"microphone\"", manifest)
         self.assertIn("SAMPLE_RATE = 16_000", service)
-        self.assertIn("FRAME_SAMPLES = SAMPLE_RATE / 10", service)
+        self.assertIn("FRAME_SAMPLES = 1_600", service)  # 100 ms at 16 kHz
         self.assertIn("AudioFrameBus.publish", service)
         self.assertIn("StateFlow<Boolean>", controller)
         self.assertIn("startForegroundService(intent)", controller)
@@ -51,7 +51,7 @@ class AudioRuntimeContractTests(unittest.TestCase):
         self.assertIn("f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a", generator)
         self.assertIn("SentencePieceProcessor(model_file=str(bpe_path))", generator)
         self.assertIn("isExpectedDeadshotBpeKeywordFile", installer)
-        self.assertIn("KeywordSpotter.createStream()", spotter)
+        self.assertIn("spotter.createStream()", spotter)
         self.assertNotIn('createStream("deadshot")', spotter)
         self.assertIn("wakeWord", catalog)
 
