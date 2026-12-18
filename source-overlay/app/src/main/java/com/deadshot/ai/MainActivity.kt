@@ -542,7 +542,7 @@ private fun SecurityScreen(
                 runtime.audioModelInstaller.installedEnvironmentalSoundModelOrNull() != null
             }.getOrDefault(false)
             if (wakeWordModelInstalled) {
-                audioInstallStatus = "English Deadshot Wake Word model is installed and hash-verified. Runtime activation is still being integrated."
+                audioInstallStatus = "English Deadshot Wake Word model is hash-verified. Install Whisper ASR, then start the microphone service to activate it."
             }
         }
         Card(
@@ -571,7 +571,7 @@ private fun SecurityScreen(
                                 runtime.audioModelInstaller.installWakeWordPack()
                                 wakeWordModelInstalled = runtime.audioModelInstaller.isWakeWordInstalled()
                                 audioInstallStatus = if (wakeWordModelInstalled) {
-                                    "Wake Word model installed and verified. The microphone service is not yet wired to activate it."
+                                    "Wake Word model installed and verified. Install Whisper ASR and start the microphone service to activate it."
                                 } else {
                                     "Installation finished without a valid verification marker. The model remains disabled."
                                 }
@@ -654,7 +654,7 @@ private fun SecurityScreen(
                 runCatching {
                     com.deadshot.ai.core.audio.AudioCaptureController.start(context)
                     audioCaptureEnabled = true
-                    audioCaptureStatus = "Microphone foreground service requested. Wake-word and sound models are not yet connected."
+                    audioCaptureStatus = "Microphone foreground service requested. The verified Wake Word + Whisper pipeline will arm if both packs are installed; environmental monitoring also requires owner opt-in and its verified model."
                 }.onFailure {
                     audioCaptureEnabled = false
                     audioCaptureStatus = "Could not start microphone service: ${it.message ?: "Android rejected the request"}"
@@ -681,7 +681,7 @@ private fun SecurityScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "This control only starts the shared local microphone capture. Wake-word detection, speech recognition streaming and environmental sound classification require their verified model packs and processor wiring before they become operational.",
+                    "This starts the single shared local microphone stream. When the English Wake Word and Whisper ASR packs are verified, DEADSHOT routes post-wake speech from this stream to the Master Brain. Environmental tagging is separately opt-in and activates only after its model pack is verified.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
                 Text(audioCaptureStatus, color = Muted, fontSize = 9.sp)
