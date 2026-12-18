@@ -11,6 +11,7 @@ Last reviewed: 2026-12-18.
 - The Creator Delivery Packager accepts only real, already-rendered media, requires one MP4 documentary, exactly three MP4 Shorts, one UTF-8 metadata TXT and either three or five image thumbnails. It validates MP4 signatures, media compatibility, 2K dimensions, archive entries, entry lengths and the generated ZIP checksum.
 - Packaging uses an attempt-specific temporary file so it cannot delete an unrelated owner file named `<archive>.part`.
 - Creator History encrypts project records and snapshots, bounds retained projects/versions, and provides save, archive, restore, soft delete, permanent delete and version restore. It stores text workflow artefacts, not rendered video assets.
+- Creator Studio now writes each completed/blocked/failed/approval-pending workflow step into the encrypted project record, so History retains the latest completed checkpoint if the app process is interrupted. Automatic workflow resumption and durable background execution are still not implemented.
 
 ## Implemented but not yet proven on the target phone
 

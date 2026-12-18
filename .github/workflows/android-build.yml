@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deadshot-android-ci-${{ github.ref }}
+  group: deadshot-android-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
