@@ -2,8 +2,8 @@ package com.deadshot.ai.core.providers
 
 /**
  * JNI surface for the pinned llama.cpp MTMD adapter.
- * The file helper supports images and audio files (WAV, MP3, FLAC).
- * Video processing is not enabled in this Android build.
+ * The current Android JNI helper supports image files only.
+ * Audio and video preprocessing are not enabled in this Android build.
  * The library is loaded by the existing Arm AIChat inference engine before
  * these methods are called.
  */
