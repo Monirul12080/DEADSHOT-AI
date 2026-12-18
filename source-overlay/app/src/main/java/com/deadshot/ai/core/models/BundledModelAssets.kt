@@ -73,7 +73,7 @@ class BundledModelAssets(context: Context) {
 
     /**
      * Copies and verifies every payload required by a model before returning
-     * filesystem paths. LFM3's projector is mandatory and copied with its model.
+     * filesystem paths. Any declared companion projector is copied and verified with its model.
      */
     suspend fun materializeModel(id: String): MaterializedModelFiles = withContext(Dispatchers.IO) {
         val info = modelInfo(id) ?: throw IOException("Model '" + id + "' is not listed in the APK manifest.")
