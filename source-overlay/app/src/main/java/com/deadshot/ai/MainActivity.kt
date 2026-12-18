@@ -528,6 +528,68 @@ private fun SecurityScreen(
             }
         }
 
+        var audioCaptureEnabled by remember { mutableStateOf(false) }
+        var audioCaptureStatus by remember { mutableStateOf("Microphone is off. No audio is being captured.") }
+        val audioPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+            contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) {
+                runCatching {
+                    com.deadshot.ai.core.audio.AudioCaptureController.start(context)
+                    audioCaptureEnabled = true
+                    audioCaptureStatus = "Microphone foreground service requested. Wake-word and sound models are not yet connected."
+                }.onFailure {
+                    audioCaptureEnabled = false
+                    audioCaptureStatus = "Could not start microphone service: ${it.message ?: "Android rejected the request"}"
+                }
+            } else {
+                audioCaptureEnabled = false
+                audioCaptureStatus = "Microphone permission was not granted."
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (audioCaptureEnabled) Color(0xFF397B59) else Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("DEADSHOT AUDIO INTELLIGENCE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (audioCaptureEnabled) "MICROPHONE SERVICE REQUESTED" else "MICROPHONE OFF",
+                    color = if (audioCaptureEnabled) Color(0xFF75D49B) else Muted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "This control only starts the shared local microphone capture. Wake-word detection, speech recognition streaming and environmental sound classification require their verified model packs and processor wiring before they become operational.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Text(audioCaptureStatus, color = Muted, fontSize = 9.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                        },
+                        enabled = !audioCaptureEnabled,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    ) { Text("START AUDIO", fontSize = 9.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            com.deadshot.ai.core.audio.AudioCaptureController.stop(context)
+                            audioCaptureEnabled = false
+                            audioCaptureStatus = "Microphone service stopped by owner."
+                        },
+                        enabled = audioCaptureEnabled,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("STOP AUDIO", fontSize = 9.sp) }
+                }
+            }
+        }
+
         SecurityNote(
             "OWNER-TRIGGERED PHONE COMMANDS",
             "In Chat, use exact commands: “Deadshot go back”, “Deadshot go home”, “Deadshot open recent apps”, “Deadshot open notifications”, “Deadshot open quick settings”, or “Deadshot inspect screen”. Bangla equivalents are supported. Screen inspection reads accessible foreground text only—not a screenshot or OCR—skips password fields and does not collect in the background or upload screen text."
