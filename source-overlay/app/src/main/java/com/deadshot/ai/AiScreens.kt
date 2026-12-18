@@ -896,7 +896,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     lineHeight = 15.sp
                 )
                 Text(
-                    "Offline speech recognition is a separate ASR component and is still being integrated. Until it passes tests, voice input uses the Android speech-recognition service selected on the phone.",
+                    "Whisper Tiny offline ASR is available after its one-time model download; voice input then uses local Bengali/English transcription. Speech output still uses the Android Text-to-Speech service until the native TTS adapters are completed.",
                     color = Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     lineHeight = 14.sp
