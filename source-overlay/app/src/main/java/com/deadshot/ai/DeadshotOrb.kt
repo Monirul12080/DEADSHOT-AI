@@ -16,6 +16,29 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
+internal data class OrbMotionProfile(
+    val initialScale: Float,
+    val targetScale: Float,
+    val durationMillis: Int,
+    val alpha: Float,
+)
+
+internal fun orbMotionProfile(state: String): OrbMotionProfile {
+    val normalized = state.trim().uppercase()
+    return when {
+        normalized.contains("ERROR") ->
+            OrbMotionProfile(0.985f, 1.008f, 1_250, 0.90f)
+        normalized.contains("SPEAK") ->
+            OrbMotionProfile(1.010f, 1.055f, 420, 1.00f)
+        normalized.contains("LISTEN") ->
+            OrbMotionProfile(0.985f, 1.035f, 980, 1.00f)
+        normalized.contains("THINK") || normalized.contains("GENERAT") || normalized.contains("EXECUT") ->
+            OrbMotionProfile(0.975f, 1.045f, 620, 1.00f)
+        else ->
+            OrbMotionProfile(0.975f, 1.018f, 1_900, 1.00f)
+    }
+}
+
 /**
  * Displays the user's exact selected Orb #10 artwork.
  * A subtle state-aware pulse keeps it alive without changing the artwork.
@@ -27,31 +50,13 @@ fun DeadshotOrb(
     modifier: Modifier = Modifier
 ) {
     val motion = rememberInfiniteTransition(label = "deadshot-selected-orb")
-    val listening = state.contains("LISTEN", ignoreCase = true)
-    val thinking = state.contains("THINK", ignoreCase = true) ||
-        state.contains("GENERAT", ignoreCase = true) ||
-        state.contains("EXECUT", ignoreCase = true)
-    val speaking = state.contains("SPEAK", ignoreCase = true)
-    val error = state.contains("ERROR", ignoreCase = true)
-    val targetScale = when {
-        speaking -> 1.055f
-        listening -> 1.035f
-        thinking -> 1.045f
-        error -> 1.008f
-        else -> 1.018f
-    }
-    val pulseDuration = when {
-        speaking -> 420
-        listening -> 980
-        thinking -> 620
-        error -> 1_250
-        else -> 1_900
-    }
+    val profile = remember(state) { orbMotionProfile(state) }
+    val motion = rememberInfiniteTransition(label = "deadshot-selected-orb")
     val pulse by motion.animateFloat(
-        initialValue = if (speaking) 1.01f else 0.975f,
-        targetValue = targetScale,
+        initialValue = profile.initialScale,
+        targetValue = profile.targetScale,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = pulseDuration, easing = LinearEasing),
+            animation = tween(durationMillis = profile.durationMillis, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "selected-orb-pulse"
@@ -65,7 +70,7 @@ fun DeadshotOrb(
             .graphicsLayer {
                 scaleX = pulse
                 scaleY = pulse,
-                alpha = if (error) 0.9f else 1f
+                alpha = profile.alpha
             },
         contentScale = ContentScale.Fit
     )
