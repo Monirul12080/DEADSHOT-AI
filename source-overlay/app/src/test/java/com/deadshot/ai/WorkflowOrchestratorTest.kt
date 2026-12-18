@@ -97,6 +97,28 @@ class WorkflowOrchestratorTest {
     }
 
     @Test
+    fun registeredModelAssistedTextProfileCanRunWithoutClaimingMediaRender() = runBlocking {
+        val profile = com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+            .find("documentary_scriptwriter")!!
+            .copy(readiness = com.deadshot.ai.core.skills.SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+        val registry = SkillRegistry().apply {
+            register(testSkill(profile.id) {
+                Result.success("[MODEL-ASSISTED TEXT ARTEFACT] Provisional script")
+            })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, listOf(profile))
+        val result = runner.execute(
+            WorkflowPlan("test-workflow", "Text-only script", listOf(
+                WorkflowStepSpec("script", profile.id, "Create a provisional script")
+            )),
+            sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PUBLIC
+        )
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertTrue(result.steps.single().message.contains("MODEL-ASSISTED TEXT OUTPUT ONLY"))
+        assertTrue(result.steps.single().message.contains("No media was rendered"))
+    }
+
+    @Test
     fun cyclicPlanIsBlockedBeforeAnySkillRuns() = runBlocking {
         var invoked = false
         val registry = SkillRegistry().apply {

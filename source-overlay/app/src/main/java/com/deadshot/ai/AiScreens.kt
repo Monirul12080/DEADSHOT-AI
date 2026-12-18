@@ -294,10 +294,10 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                                 appendLine("DEADSHOT MASTER BRAIN — BACKEND SKILL ROUTING AND WORKFLOW POLICY:")
                                 appendLine("Select relevant specialist skills yourself from the catalogue below. Skills are backend-only; never ask the owner to choose or test individual skills.")
                                 appendLine("For a multi-step task or a selected Creator Studio topic, emit one <DEADSHOT_WORKFLOW_PLAN>{...JSON...}</DEADSHOT_WORKFLOW_PLAN> block after your concise natural-language acknowledgement.")
-                                appendLine("Workflow JSON schema: {\\\"workflow_id\\\":\\\"stable-id\\\",\\\"title\\\":\\\"short title\\\",\\\"steps\\\":[{\\\"id\\\":\\\"step-id\\\",\\\"skill_id\\\":\\\"catalogue-id\\\",\\\"instruction\\\":\\\"bounded task instructions\\\",\\\"depends_on\\\":[\\\"earlier-step-id\\\"],\\\"action_kind\\\":\\\"CREATE_LOCAL_DRAFT\\\"}]}. Use exact catalogue IDs and exact ActionKind names.")
+                                appendLine("""Workflow JSON schema: {"workflow_id":"stable-id","title":"short title","steps":[{"id":"step-id","skill_id":"catalogue-id","instruction":"bounded task instructions","depends_on":["earlier-step-id"],"action_kind":"CREATE_LOCAL_DRAFT"}]}. Use exact catalogue IDs and exact ActionKind names.""")
                                 appendLine("Create a dependency-ordered chain. Use CREATE_LOCAL_DRAFT or EDIT_LOCAL_DRAFT for local creative production and READ_LOCAL_FILE for read-only local lookup. Do not include publish, send, purchase, account changes, permission grants or delete steps unless the owner explicitly asked for them; those actions require approval.")
                                 appendLine("Do not claim unregistered skills or missing engines executed. The host validates plans and executes only real registered adapters. If an adapter is unavailable, mark that step blocked; do not simulate its output.")
-                                appendLine("For simple conversational questions, do not emit a workflow plan. The only additional direct model tool currently allowed is a read-only local capability lookup: <DEADSHOT_TOOL_CALL>{\\\"skill_id\\\":\\\"local_capability_catalog_search\\\",\\\"instruction\\\":\\\"short search query\\\"}</DEADSHOT_TOOL_CALL>.")
+                                appendLine("""For simple conversational questions, do not emit a workflow plan. The only additional direct model tool currently allowed is a read-only local capability lookup: <DEADSHOT_TOOL_CALL>{"skill_id":"local_capability_catalog_search","instruction":"short search query"}</DEADSHOT_TOOL_CALL>.""")
                                 appendLine("Never emit shell commands, executable code, arbitrary paths, URLs, extra protocol fields or self-granted owner approval.")
                                 appendLine("BACKEND SPECIALIST DIRECTORY:")
                                 brain.professionalSkillProfiles.forEach { profile ->
@@ -345,7 +345,7 @@ fun AssistantChatScreen(brain: DeadshotBrain, onSetup: () -> Unit, initialPrompt
                                 }
                                 parsedWorkflow.plan?.let { plan ->
                                     lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · ${plan.title} · ${plan.steps.size} steps")
-                                    val workflowResult = brain.workflowOrchestrator.execute(plan) { step ->
+                                    val workflowResult = brain.workflowOrchestrator.execute(plan, sensitivity = sensitivity) { step ->
                                         val label = when (step.status) {
                                             WorkflowStepStatus.SUCCEEDED -> "COMPLETED"
                                             WorkflowStepStatus.FAILED -> "FAILED"

@@ -1,6 +1,7 @@
 package com.deadshot.ai.core.workflow
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.BrainTaskResult
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.TaskStatus
@@ -77,6 +78,7 @@ class WorkflowOrchestrator(
     suspend fun execute(
         plan: WorkflowPlan,
         ownerApprovedStepIds: Set<String> = emptySet(),
+        sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
         onStep: (WorkflowStepResult) -> Unit = {}
     ): WorkflowExecutionResult {
         val order = try {
@@ -165,7 +167,8 @@ class WorkflowOrchestrator(
                     instruction = instruction,
                     skillId = step.skillId,
                     actionKind = step.actionKind,
-                    requiresApproval = false
+                    requiresApproval = false,
+                    sensitivity = sensitivity
                 ),
                 ownerApproved = step.id in ownerApprovedStepIds
             )
@@ -179,6 +182,9 @@ class WorkflowOrchestrator(
             val message = when {
                 status == WorkflowStepStatus.NEEDS_APPROVAL ->
                     "Paused safely. This step needs explicit owner approval before any external or sensitive action."
+                status == WorkflowStepStatus.SUCCEEDED &&
+                    profile?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY ->
+                    "MODEL-ASSISTED TEXT OUTPUT ONLY · No media was rendered, no live source was verified, and no external action was performed. Output: ${taskResult.message}"
                 status == WorkflowStepStatus.SUCCEEDED &&
                     profile?.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ->
                     "Adapter completed, but target-device verification is still pending. Output: ${taskResult.message}"

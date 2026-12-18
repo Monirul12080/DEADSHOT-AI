@@ -17,6 +17,8 @@ import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.LocalKnowledgeLookupSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+import com.deadshot.ai.core.skills.SkillReadiness
+import com.deadshot.ai.core.skills.ModelAssistedSpecialistSkill
 
 /** Wires local AI, local memory/knowledge, and optional online Gemini. */
 class DeadshotRuntime(context: Context) {
@@ -28,7 +30,20 @@ class DeadshotRuntime(context: Context) {
 
     // Backend-only blueprints are visible to the orchestrator, but are not executable
     // until their real engine adapters and quality tests have been integrated.
-    val professionalSkillProfiles = ProfessionalSkillCatalog.all()
+    private val modelAssistedTextSkillIds = setOf(
+        "documentary_story_architect",
+        "documentary_scriptwriter",
+        "cinematic_storyboard_director",
+        "motion_graphics_typography",
+        "voice_director",
+        "thumbnail_metadata_strategist",
+        "documentary_quality_controller"
+    )
+    val professionalSkillProfiles = ProfessionalSkillCatalog.all().map { profile ->
+        if (profile.id in modelAssistedTextSkillIds) {
+            profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+        } else profile
+    }
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
@@ -50,8 +65,19 @@ class DeadshotRuntime(context: Context) {
 
     val brain = DeadshotBrain(
         skillRegistry = skillRegistry,
-        modelRouter = ModelRouter(initialProviders())
+        modelRouter = ModelRouter(initialProviders()),
+        professionalSkillProfiles = professionalSkillProfiles
     )
+
+    init {
+        professionalSkillProfiles
+            .filter { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY }
+            .forEach { profile ->
+                skillRegistry.register(
+                    ModelAssistedSpecialistSkill(profile) { request -> brain.generate(request) }
+                )
+            }
+    }
 
     fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)

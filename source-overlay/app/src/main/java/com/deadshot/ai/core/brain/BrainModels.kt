@@ -10,7 +10,8 @@ data class BrainTask(
     val instruction: String,
     val skillId: String,
     val actionKind: ActionKind = ActionKind.UNKNOWN,
-    val requiresApproval: Boolean = false
+    val requiresApproval: Boolean = false,
+    val sensitivity: DataSensitivity = DataSensitivity.PERSONAL
 )
 
 data class BrainTaskResult(

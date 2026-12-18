@@ -5,7 +5,7 @@ package com.deadshot.ai.core.skills
  * DeadshotSkill registrations until their real engines and tests exist.
  */
 enum class SkillReadiness {
-    SPECIFIED_ONLY, ENGINE_INTEGRATION_IN_PROGRESS,
+    SPECIFIED_ONLY, MODEL_ASSISTED_TEXT_ONLY, ENGINE_INTEGRATION_IN_PROGRESS,
     INTEGRATED_NOT_DEVICE_VERIFIED, VERIFIED_ON_TARGET_DEVICE, DISABLED
 }
 
