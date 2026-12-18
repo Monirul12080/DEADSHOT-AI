@@ -14,6 +14,8 @@ import android.view.accessibility.AccessibilityEvent
  * understanding must be explicit, foreground-visible and owner-requested.
  * Android secure windows and protected surfaces remain inaccessible.
  */
+enum class AccessibilityDiagnosticAction { BACK, RECENTS }
+
 class DeadshotAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
@@ -26,6 +28,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
                 AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             notificationTimeout = 120L
         }
+        activeService = this
         serviceConnected = true
     }
 
@@ -36,11 +39,13 @@ class DeadshotAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        if (activeService === this) activeService = null
         serviceConnected = false
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        if (activeService === this) activeService = null
         serviceConnected = false
         super.onDestroy()
     }
@@ -48,6 +53,26 @@ class DeadshotAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile
         private var serviceConnected: Boolean = false
+
+        @Volatile
+        private var activeService: DeadshotAccessibilityService? = null
+
+        /**
+         * Direct diagnostic actions only. Model-generated text cannot call this
+         * method; the Security screen invokes it from an explicit owner tap.
+         */
+        fun performDiagnosticAction(
+            context: Context,
+            action: AccessibilityDiagnosticAction
+        ): Boolean {
+            if (!isConnected(context)) return false
+            val service = activeService ?: return false
+            val globalAction = when (action) {
+                AccessibilityDiagnosticAction.BACK -> GLOBAL_ACTION_BACK
+                AccessibilityDiagnosticAction.RECENTS -> GLOBAL_ACTION_RECENTS
+            }
+            return runCatching { service.performGlobalAction(globalAction) }.getOrDefault(false)
+        }
 
         /** Android's installed-service inventory, independent of the enabled toggle. */
         fun isInstalled(context: Context): Boolean {
@@ -73,6 +98,7 @@ class DeadshotAccessibilityService : AccessibilityService() {
         }
 
         /** Process-local liveness check; avoids a stale persisted "connected" flag. */
-        fun isConnected(context: Context): Boolean = isEnabled(context) && serviceConnected
+        fun isConnected(context: Context): Boolean =
+            isEnabled(context) && serviceConnected && activeService != null
     }
 }

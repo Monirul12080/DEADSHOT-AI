@@ -278,6 +278,7 @@ private fun SecurityScreen(
     var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
     var accessibilityEnabled by remember { mutableStateOf(DeadshotAccessibilityService.isEnabled(context)) }
     var accessibilityConnected by remember { mutableStateOf(DeadshotAccessibilityService.isConnected(context)) }
+    var accessibilityActionStatus by remember { mutableStateOf("") }
     DisposableEffect(context) {
         val owner = context as? LifecycleOwner
         val refresh = {
@@ -376,6 +377,35 @@ private fun SecurityScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                 ) {
                     Text(if (accessibilityInstalled && accessibilityEnabled) "OPEN ACCESSIBILITY SETTINGS" else "ENABLE PHONE CONTROL")
+                }
+                Text(
+                    "SERVICE LINK CHECK: connection alone does not mean the full phone-control engine is ready. Test the two owner-triggered navigation actions below.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val ok = DeadshotAccessibilityService.performDiagnosticAction(
+                                context, com.deadshot.ai.core.device.AccessibilityDiagnosticAction.BACK
+                            )
+                            accessibilityActionStatus = if (ok) "Android accepted BACK action." else "BACK action failed: service is not connected or Android rejected it."
+                        },
+                        enabled = accessibilityConnected,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("TEST BACK", fontSize = 9.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            val ok = DeadshotAccessibilityService.performDiagnosticAction(
+                                context, com.deadshot.ai.core.device.AccessibilityDiagnosticAction.RECENTS
+                            )
+                            accessibilityActionStatus = if (ok) "Android accepted RECENTS action." else "RECENTS action failed: service is not connected or Android rejected it."
+                        },
+                        enabled = accessibilityConnected,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("TEST RECENTS", fontSize = 9.sp) }
+                }
+                if (accessibilityActionStatus.isNotBlank()) {
+                    Text(accessibilityActionStatus, color = Muted, fontSize = 9.sp)
                 }
             }
         }
