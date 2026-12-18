@@ -42,6 +42,12 @@ class SherpaSileroVadProcessor(
         }
     }
 
+    @Synchronized
+    fun reset() {
+        if (!closed.get()) runCatching { vad.reset() }
+    }
+
+    @Synchronized
     override fun close() {
         if (closed.compareAndSet(false, true)) {
             runCatching { vad.reset() }
