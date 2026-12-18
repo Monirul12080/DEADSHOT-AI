@@ -10,6 +10,8 @@ Last reviewed: 2026-12-18.
 - CI checks the launcher activity and protected AccessibilityService declaration, and validates the service XML.
 - The Creator Delivery Packager accepts only real, already-rendered media, requires one MP4 documentary, exactly three MP4 Shorts, one UTF-8 metadata TXT and either three or five image thumbnails. It validates MP4 signatures, media compatibility, 2K dimensions, archive entries, entry lengths and the generated ZIP checksum.
 - Packaging uses an attempt-specific temporary file so it cannot delete an unrelated owner file named `<archive>.part`.
+- Creator History uses unique atomic-write temporary files and refuses to overwrite an existing encrypted record if it cannot authenticate/decrypt it; regression tests cover both cases.
+- The exact selected Logo #4 and Orb #10 resources are restored and protected by CI asset/reference tests. The selected Background #6 source available in the Library is a full-screen UI mock-up, not a clean isolated wallpaper; faithful integration of that composition remains an open UI task and is not claimed complete.
 - Creator History encrypts project records and snapshots, bounds retained projects/versions, and provides save, archive, restore, soft delete, permanent delete and version restore. It stores text workflow artefacts, not rendered video assets.
 - Creator Studio now writes each completed/blocked/failed/approval-pending workflow step into the encrypted project record, so History retains the latest completed checkpoint if the app process is interrupted. Automatic workflow resumption and durable background execution are still not implemented.
 
