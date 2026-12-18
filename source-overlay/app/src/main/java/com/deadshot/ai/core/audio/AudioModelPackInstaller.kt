@@ -229,7 +229,7 @@ class AudioModelPackInstaller(
         val keywords = File(directory, "keywords.txt")
         val tokens = File(directory, "tokens.txt")
         if (!keywords.isFile || !tokens.isFile) return@withContext false
-        DeadshotWakeWordKeywordValidator.isConfiguredForDeadshot(
+        DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
             keywordText = keywords.readText(Charsets.UTF_8),
             tokenText = tokens.readText(Charsets.UTF_8),
         )
@@ -300,14 +300,16 @@ class AudioModelPackInstaller(
             }
             append('\n')
         }
-        require(keywordText == expectedKeywordText) {
-            "Bundled DEADSHOT keyword text does not match the token sequence in its provenance manifest."
+        val manifestPieces = (0 until tokenPieces.length()).map { index ->
+            tokenPieces.getString(index)
         }
-        require(DeadshotWakeWordKeywordValidator.isValidBpeKeywordFile(
+        require(DeadshotWakeWordKeywordValidator.isExpectedDeadshotBpeKeywordFile(
             keywordText = keywordText,
             tokenText = tokenFile.readText(Charsets.UTF_8),
+            manifestPhrase = manifest.optString("phrase"),
+            manifestPieces = manifestPieces,
         )) {
-            "Bundled Deadshot keyword file failed BPE token vocabulary validation."
+            "Bundled Deadshot keyword file failed phrase, manifest, or BPE vocabulary validation."
         }
 
         val temporary = File(directory, "keywords.txt.part")
