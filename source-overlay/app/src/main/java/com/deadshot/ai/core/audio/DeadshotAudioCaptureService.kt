@@ -51,6 +51,7 @@ class DeadshotAudioCaptureService : Service() {
         }
         startMicrophoneForeground()
         startCapture()
+        if (running.get()) attachIntelligenceSession()
         return START_NOT_STICKY
     }
 
