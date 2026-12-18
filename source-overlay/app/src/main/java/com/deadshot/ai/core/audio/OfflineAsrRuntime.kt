@@ -28,12 +28,28 @@ import kotlin.math.sqrt
 
 data class OfflineTranscription(val text: String, val language: String)
 
+internal data class HttpContentRange(val start: Long, val end: Long, val total: Long)
+
+internal object ContentRangeParser {
+    private val pattern = Regex("""^bytes\\s+(\\d+)-(\\d+)/(\\d+)$""", RegexOption.IGNORE_CASE)
+
+    fun parse(value: String): HttpContentRange? {
+        val match = pattern.matchEntire(value.trim()) ?: return null
+        val start = match.groupValues[1].toLongOrNull() ?: return null
+        val end = match.groupValues[2].toLongOrNull() ?: return null
+        val total = match.groupValues[3].toLongOrNull() ?: return null
+        if (start > end || end >= total || total <= 0L) return null
+        return HttpContentRange(start, end, total)
+    }
+}
+
 /** CPU-only multilingual Whisper Tiny ASR using sherpa-onnx. */
 class OfflineAsrRuntime(context: Context) {
     private val appContext = context.applicationContext
     private val modelDirectory = File(appContext.filesDir, "asr/whisper-tiny").apply {
         if (!exists() && !mkdirs()) throw IOException("Could not create private ASR model storage.")
     }
+    private val downloadMutex = Mutex()
     private val recognizerMutex = Mutex()
     @Volatile private var verifiedForProcess = false
     private val verifiedMarker = File(modelDirectory, ".whisper-tiny-verified")
@@ -57,7 +73,8 @@ class OfflineAsrRuntime(context: Context) {
     val installedSizeBytes: Long
         get() = assets.sumOf { spec -> File(modelDirectory, spec.name).takeIf { it.isFile }?.length() ?: 0L }
 
-    suspend fun downloadModel() = withContext(Dispatchers.IO) {
+    suspend fun downloadModel() = downloadMutex.withLock {
+        withContext(Dispatchers.IO) {
         val remainingBytes = assets.sumOf { spec ->
             val destination = File(modelDirectory, spec.name)
             if (destination.isFile && destination.length() == spec.size &&
@@ -78,6 +95,7 @@ class OfflineAsrRuntime(context: Context) {
         verifiedMarker.writeText(MODEL_REVISION, Charsets.UTF_8)
         verifiedForProcess = true
         require(isInstalled) { "Offline ASR files were downloaded but the model pack is incomplete." }
+        }
     }
 
     private suspend fun downloadVerified(spec: AssetSpec) = withContext(Dispatchers.IO) {
@@ -120,10 +138,11 @@ class OfflineAsrRuntime(context: Context) {
             if (existing > 0L && !append) partial.delete()
             val offset = if (append) existing else 0L
             if (append) {
-                val range = connection.getHeaderField("Content-Range").orEmpty()
-                val start = Regex("""bytes\s+(\d+)-\d+/\d+""", RegexOption.IGNORE_CASE)
-                    .find(range)?.groupValues?.getOrNull(1)?.toLongOrNull()
-                require(start == offset) { "ASR model download could not resume at the expected offset." }
+                val range = ContentRangeParser.parse(connection.getHeaderField("Content-Range").orEmpty())
+                    ?: throw IOException("ASR server returned an invalid Content-Range header.")
+                require(range.start == offset && range.total == spec.size) {
+                    "ASR model download could not resume at the expected offset or file size."
+                }
             }
 
             connection.inputStream.buffered().use { input ->
