@@ -147,7 +147,7 @@ class DeadshotAudioSessionFactory(
     private val brain: DeadshotBrain,
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
-        val wakeModel = installer.installedWakeWordModelOrNull() ?: return null
+        if (!asr.isInstalled) {\n            AudioUiStateStore.idle("Wake Word model is installed, but Whisper ASR is not installed. Download the offline speech pack first.")\n            return null\n        }\n        val wakeModel = installer.installedWakeWordModelOrNull() ?: return null
         lateinit var coordinator: AudioIntelligenceCoordinator
         val commandTranscriber = SharedStreamCommandTranscriber(
             asr = asr,
