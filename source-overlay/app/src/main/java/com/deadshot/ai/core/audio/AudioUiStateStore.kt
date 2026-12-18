@@ -61,6 +61,19 @@ object AudioUiStateStore {
         mutableEvents.value = (mutableEvents.value + event).takeLast(MAX_RETAINED_EVENTS)
     }
 
+    // The cursor lives in the process-wide store, not in a Composable. Chat can
+    // leave/re-enter without replaying old events, while events emitted off-screen
+    // remain pending for the next Chat visit.
+    private var lastConsumedEventSequence = 0L
+
+    fun consumePendingEvents(): List<AudioUiEvent> = synchronized(eventLock) {
+        val pending = mutableEvents.value.filter { it.sequenceId > lastConsumedEventSequence }
+        if (pending.isNotEmpty()) {
+            lastConsumedEventSequence = pending.last().sequenceId
+        }
+        pending
+    }
+
     private fun rememberSourceLocked(id: Long, source: String) {
         sourceByInteraction[id] = source
         while (sourceByInteraction.size > MAX_PENDING_INTERACTIONS) {
