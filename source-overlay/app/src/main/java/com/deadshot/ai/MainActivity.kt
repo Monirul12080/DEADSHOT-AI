@@ -132,7 +132,10 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
             }
             composable("history") { ConversationHistoryScreen() }
             composable("studio") {
-                CreatorStudioScreen { format, topic ->
+                CreatorStudioScreen(
+                    brain = runtime.brain,
+                    skillProfiles = runtime.professionalSkillProfiles
+                ) { format, topic ->
                     studioPrompt = buildString {
                         appendLine("Start a new content project in DEADSHOT Creator Studio.")
                         appendLine("Content format: $format")
@@ -161,7 +164,11 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
 }
 
 @Composable
-private fun CreatorStudioScreen(onStartProject: (String, String) -> Unit) {
+private fun CreatorStudioScreen(
+    brain: com.deadshot.ai.core.brain.DeadshotBrain,
+    skillProfiles: List<com.deadshot.ai.core.skills.ProfessionalSkillProfile>,
+    onStartProject: (String, String) -> Unit
+) {
     var topic by remember { mutableStateOf("") }
     var format by remember { mutableStateOf("YouTube Documentary") }
     val formats = listOf("YouTube Documentary", "YouTube Shorts", "Research & Script")
@@ -256,6 +263,8 @@ private fun CreatorStudioScreen(onStartProject: (String, String) -> Unit) {
                 lineHeight = 15.sp
             )
         }
+
+        ProfessionalSkillTestPanel(brain = brain, profiles = skillProfiles)
     }
 }
 
