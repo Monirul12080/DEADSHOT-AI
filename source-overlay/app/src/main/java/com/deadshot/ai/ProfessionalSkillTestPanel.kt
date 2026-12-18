@@ -1,0 +1,135 @@
+package com.deadshot.ai
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.DeadshotBrain
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.skills.ProfessionalSkillProfile
+import kotlinx.coroutines.launch
+
+/**
+ * Owner-facing, in-Studio specialist test bench. This deliberately exercises
+ * model-assisted role behaviour only; it does not pretend missing media,
+ * research, device or publishing engines have executed.
+ */
+@Composable
+fun ProfessionalSkillTestPanel(
+    brain: DeadshotBrain,
+    profiles: List<ProfessionalSkillProfile>
+) {
+    if (profiles.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    var selectedId by remember { mutableStateOf(profiles.first().id) }
+    var expanded by remember { mutableStateOf(false) }
+    var task by remember { mutableStateOf("") }
+    var resultText by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val selected = profiles.firstOrNull { it.id == selectedId } ?: profiles.first()
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF11151D)),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("SPECIALIST SKILL TEST BENCH", color = Color(0xFFFF8999), fontSize = 10.sp)
+            Text(
+                "All ${profiles.size} specialist roles are available here in AI-assisted test mode. This checks role instructions and output quality; it does not execute missing external engines.",
+                color = Color(0xFF9AA4B2), fontSize = 10.sp, lineHeight = 15.sp
+            )
+            Row {
+                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(selected.displayName, color = Color(0xFFE1E5EC), fontSize = 11.sp)
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    profiles.forEach { profile ->
+                        DropdownMenuItem(
+                            text = { Text(profile.displayName, fontSize = 11.sp) },
+                            onClick = {
+                                selectedId = profile.id
+                                resultText = ""
+                                expanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            Text(selected.mission, color = Color(0xFFE1E5EC), fontSize = 11.sp, lineHeight = 16.sp)
+            OutlinedTextField(
+                value = task,
+                onValueChange = { task = it.take(2_000) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Test task for this specialist") },
+                placeholder = { Text("Describe a real task to test…") },
+                minLines = 2,
+                maxLines = 5
+            )
+            Button(
+                onClick = {
+                    val request = buildString {
+                        appendLine("SPECIALIST ROLE TEST — ${selected.displayName} (${selected.id})")
+                        appendLine("Mission: ${selected.mission}")
+                        appendLine("Expected outputs: ${selected.expectedOutputs.joinToString("; ")}")
+                        appendLine("Required production engines (not automatically available in this test): ${selected.requiredEngines.joinToString("; ")}")
+                        appendLine("Quality gates to self-check as a checklist, never as fabricated PASS evidence:")
+                        selected.qualityGates.forEach { appendLine("- ${it.id}: ${it.description}") }
+                        appendLine()
+                        appendLine("STRICT TEST RULES:")
+                        appendLine("1. This is model-assisted test mode. Do not claim to have run tools, rendered media, accessed a device, verified licences, fetched live analytics, or performed external actions.")
+                        appendLine("2. Clearly separate completed reasoning from unavailable engine work and manual review.")
+                        appendLine("3. Do not invent sources, measurements, file outputs, test evidence or approvals.")
+                        appendLine("4. Identify assumptions, risks, likely errors and concrete next checks.")
+                        appendLine("5. Produce the most useful specialist deliverable possible from the supplied information.")
+                        appendLine()
+                        appendLine("OWNER TEST TASK:")
+                        append(task.trim())
+                    }.take(8_000)
+                    busy = true
+                    resultText = "Running ${selected.displayName} test…"
+                    scope.launch {
+                        val response = brain.generate(ModelRequest(request, DataSensitivity.PERSONAL))
+                        resultText = response.fold(
+                            onSuccess = { it.text },
+                            onFailure = { "Skill test failed: ${it.message ?: "model unavailable"}" }
+                        )
+                        busy = false
+                    }
+                },
+                enabled = !busy && task.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (busy) "TEST RUNNING…" else "RUN SELECTED SKILL TEST")
+            }
+            if (resultText.isNotBlank()) {
+                Text("TEST OUTPUT", color = Color(0xFFFF8999), fontSize = 9.sp)
+                Text(resultText, color = Color(0xFFE1E5EC), fontSize = 10.sp, lineHeight = 15.sp)
+            }
+        }
+    }
+}
