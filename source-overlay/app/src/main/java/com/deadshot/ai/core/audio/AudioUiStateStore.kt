@@ -34,6 +34,13 @@ sealed class AudioUiEvent {
         override val source: String,
         val text: String,
     ) : AudioUiEvent()
+
+    data class Error(
+        override val sequenceId: Long,
+        override val interactionId: Long,
+        override val source: String,
+        val message: String,
+    ) : AudioUiEvent()
 }
 
 /**
@@ -181,5 +188,13 @@ object AudioUiStateStore {
 
     fun error(message: String) = synchronized(eventLock) {
         mutable.value = mutable.value.copy(mode = AudioUiMode.ERROR, status = message)
+        appendEventLocked(
+            AudioUiEvent.Error(
+                sequenceId = eventSequenceIds.incrementAndGet(),
+                interactionId = mutable.value.interactionId,
+                source = "system",
+                message = message,
+            )
+        )
     }
 }
