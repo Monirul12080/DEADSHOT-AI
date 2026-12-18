@@ -68,6 +68,8 @@ import com.deadshot.ai.core.memory.MemoryEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.skills.SkillInvocationParser
+import com.deadshot.ai.core.workflow.WorkflowPlanParser
+import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.BundledTtsAssets
