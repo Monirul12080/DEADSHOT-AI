@@ -70,6 +70,8 @@ import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.skills.SkillInvocationParser
 import com.deadshot.ai.core.workflow.WorkflowPlanParser
 import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
+import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
+import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
@@ -103,6 +105,7 @@ fun AssistantChatScreen(
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history")) }
     val qwenRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
     val qwenEngineState by qwenRuntime.state.collectAsState()
@@ -388,6 +391,25 @@ fun AssistantChatScreen(
                                         lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · using the built-in safe sequence. ${fallbackReason ?: "The model plan was incomplete or invalid."}")
                                     }
                                     lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · ${plan.title} · ${plan.steps.size} steps")
+                                    val stepTranscript = StringBuilder()
+                                    if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
+                                        runCatching {
+                                            withContext(Dispatchers.IO) {
+                                                projectHistory.save(
+                                                    CreatorProjectRecord(
+                                                        id = plan.id,
+                                                        title = plan.title,
+                                                        format = creatorFormat,
+                                                        topic = creatorTopic,
+                                                        status = "RUNNING",
+                                                        content = "Workflow started. This project record is saved locally; media rendering is not implied."
+                                                    )
+                                                )
+                                            }
+                                        }.onFailure { error ->
+                                            lines += ChatLine(nextId++, false, "PROJECT SAVE WARNING · ${error.message ?: "Local storage unavailable"}")
+                                        }
+                                    }
                                     val workflowResult = brain.workflowOrchestrator.execute(plan, sensitivity = sensitivity) { step ->
                                         val label = when (step.status) {
                                             WorkflowStepStatus.SUCCEEDED -> "COMPLETED"
@@ -398,15 +420,40 @@ fun AssistantChatScreen(
                                             WorkflowStepStatus.PENDING -> "PENDING"
                                             WorkflowStepStatus.RUNNING -> "RUNNING"
                                         }
-                                        lines += ChatLine(
-                                            nextId++,
-                                            false,
-                                            "WORKFLOW STEP ${step.stepId} · $label\\n${step.message}".take(2_400)
-                                        )
+                                        val stepText = "WORKFLOW STEP ${step.stepId} · $label\\n${step.message}".take(2_400)
+                                        stepTranscript.appendLine(stepText)
+                                        lines += ChatLine(nextId++, false, stepText)
                                     }
                                     val workflowSummary = workflowResult.summary()
                                     lines += ChatLine(nextId++, false, workflowSummary)
                                     assistantTextForMemory += "\n$workflowSummary"
+                                    if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
+                                        val saved = runCatching {
+                                            withContext(Dispatchers.IO) {
+                                                projectHistory.save(
+                                                    CreatorProjectRecord(
+                                                        id = plan.id,
+                                                        title = plan.title,
+                                                        format = creatorFormat,
+                                                        topic = creatorTopic,
+                                                        status = workflowResult.status.name,
+                                                        content = buildString {
+                                                            appendLine("PROJECT: ${plan.title}")
+                                                            appendLine("FORMAT: $creatorFormat")
+                                                            appendLine("TOPIC: $creatorTopic")
+                                                            appendLine(workflowSummary)
+                                                            append(stepTranscript.toString())
+                                                        }.take(60_000)
+                                                    )
+                                                )
+                                            }
+                                        }
+                                        if (saved.isSuccess) {
+                                            lines += ChatLine(nextId++, false, "PROJECT SAVED · Available in History → Projects.")
+                                        } else {
+                                            lines += ChatLine(nextId++, false, "PROJECT SAVE FAILED · ${saved.exceptionOrNull()?.message ?: "Local storage error"}")
+                                        }
+                                    }
                                 }
                                 parsedOutput.warning?.let { warning ->
                                     lines += ChatLine(nextId++, false, "TOOL REQUEST IGNORED: $warning")
@@ -830,19 +877,38 @@ fun AssistantChatScreen(
 fun ConversationHistoryScreen() {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history")) }
     val entries = remember { mutableStateListOf<MemoryEntry>() }
+    val projects = remember { mutableStateListOf<CreatorProjectRecord>() }
+    val versions = remember { mutableStateListOf<com.deadshot.ai.core.workflow.CreatorProjectVersion>() }
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
+    var showProjects by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmPermanentDelete by remember { mutableStateOf<String?>(null) }
+    var selectedVersionProject by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("") }
 
     suspend fun reload() {
         loading = true
-        val result = runCatching { withContext(Dispatchers.IO) { memoryStore.list() } }
+        val memoryResult = runCatching { withContext(Dispatchers.IO) { memoryStore.list() } }
+        val projectResult = runCatching { withContext(Dispatchers.IO) { projectStore.list(includeArchived = true, includeDeleted = true) } }
         entries.clear()
-        entries.addAll(result.getOrDefault(emptyList()))
+        entries.addAll(memoryResult.getOrDefault(emptyList()))
+        projects.clear()
+        projects.addAll(projectResult.getOrDefault(emptyList()))
         loading = false
-        if (result.isFailure) status = "History could not be loaded: ${result.exceptionOrNull()?.message ?: "storage error"}"
+        if (memoryResult.isFailure || projectResult.isFailure) {
+            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
+        }
+    }
+
+    suspend fun loadVersions(projectId: String) {
+        val result = runCatching { withContext(Dispatchers.IO) { projectStore.versionHistory(projectId) } }
+        versions.clear()
+        versions.addAll(result.getOrDefault(emptyList()))
+        if (result.isFailure) status = "Version history failed to load."
+        selectedVersionProject = projectId
     }
 
     LaunchedEffect(Unit) { reload() }
@@ -850,25 +916,77 @@ fun ConversationHistoryScreen() {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear saved history?") },
-            text = { Text("This permanently deletes every saved local history entry from this device.") },
+            title = { Text("Clear saved conversations?") },
+            text = { Text("This permanently deletes opt-in conversation memory entries. Creator projects are not affected.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
                     scope.launch {
-                        loading = true
                         val result = runCatching { withContext(Dispatchers.IO) { memoryStore.deleteAll() } }
                         if (result.isSuccess) {
                             entries.clear()
-                            status = "Saved history cleared."
-                        } else {
-                            status = "Could not clear history: ${result.exceptionOrNull()?.message ?: "storage error"}"
-                        }
-                        loading = false
+                            status = "Saved conversation history cleared."
+                        } else status = "Could not clear history: " + (result.exceptionOrNull()?.message ?: "storage error")
                     }
                 }) { Text("DELETE ALL") }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("CANCEL") } }
+        )
+    }
+
+    confirmPermanentDelete?.let { projectId ->
+        AlertDialog(
+            onDismissRequest = { confirmPermanentDelete = null },
+            title = { Text("Permanently delete project?") },
+            text = { Text("This deletes the project and all its version snapshots from this device. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmPermanentDelete = null
+                    scope.launch {
+                        val result = runCatching { withContext(Dispatchers.IO) { projectStore.permanentlyDelete(projectId) } }
+                        status = if (result.getOrDefault(false)) "Project permanently deleted." else "Could not permanently delete project."
+                        reload()
+                    }
+                }) { Text("PERMANENT DELETE") }
+            },
+            dismissButton = { TextButton(onClick = { confirmPermanentDelete = null }) { Text("CANCEL") } }
+        )
+    }
+
+    selectedVersionProject?.let { projectId ->
+        AlertDialog(
+            onDismissRequest = { selectedVersionProject = null; versions.clear() },
+            title = { Text("PROJECT VERSION HISTORY") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (versions.isEmpty()) {
+                        Text("No previous versions are stored yet.", color = AiMuted, fontSize = 12.sp)
+                    } else {
+                        versions.forEach { version ->
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(version.createdAtEpochMs)),
+                                    color = AiMuted,
+                                    fontSize = 9.sp
+                                )
+                                Text(version.snapshot.status + " · " + version.snapshot.title, color = AiText, fontSize = 10.sp, maxLines = 2)
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val result = runCatching {
+                                            withContext(Dispatchers.IO) { projectStore.restoreVersion(projectId, version.id) }
+                                        }
+                                        status = if (result.getOrDefault(false)) "Project version restored." else "Could not restore that version."
+                                        selectedVersionProject = null
+                                        versions.clear()
+                                        reload()
+                                    }
+                                }) { Text("RESTORE THIS VERSION") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedVersionProject = null; versions.clear() }) { Text("CLOSE") } }
         )
     }
 
@@ -883,21 +1001,36 @@ fun ConversationHistoryScreen() {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("HISTORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                Text("Saved conversations and project notes · stored locally", color = AiMuted, fontSize = 10.sp)
+                Text("Conversations and Creator projects · stored locally", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("${entries.size} saved entr${if (entries.size == 1) "y" else "ies"}", color = AiMuted, fontSize = 11.sp)
-            TextButton(onClick = { confirmClear = true }, enabled = entries.isNotEmpty() && !loading) { Text("CLEAR ALL") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { showProjects = false }, enabled = showProjects) { Text("CONVERSATIONS") }
+            TextButton(onClick = { showProjects = true }, enabled = !showProjects) { Text("PROJECTS") }
+        }
+        if (!showProjects) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(entries.size.toString() + " saved entries", color = AiMuted, fontSize = 11.sp)
+                TextButton(onClick = { confirmClear = true }, enabled = entries.isNotEmpty() && !loading) { Text("CLEAR ALL") }
+            }
+        } else {
+            Text(projects.size.toString() + " projects · active, archived and trash", color = AiMuted, fontSize = 11.sp)
         }
         if (loading) {
             Text("Loading saved history…", color = AiMuted, fontSize = 12.sp)
-        } else if (entries.isEmpty()) {
+        } else if (!showProjects && entries.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("No saved history yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                    Text("In Chat, enable “Remember this exchange” before sending a message. Only opted-in entries appear here.", color = AiMuted, fontSize = 12.sp)
+                    Text("No saved conversations yet", color = AiText, fontWeight = FontWeight.SemiBold)
+                    Text("In Chat, enable “Remember this exchange” before sending a message.", color = AiMuted, fontSize = 12.sp)
+                }
+            }
+        } else if (showProjects && projects.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("No Creator projects yet", color = AiText, fontWeight = FontWeight.SemiBold)
+                    Text("Start a workflow in Creator Studio. Its text outputs and step status are saved here automatically.", color = AiMuted, fontSize = 12.sp)
                 }
             }
         } else {
@@ -905,30 +1038,69 @@ fun ConversationHistoryScreen() {
                 Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(entries, key = { it.id }) { entry ->
-                    Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(entry.category.replace('_', ' ').uppercase(), color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(entry.createdAtEpochMs)),
-                                    color = AiMuted,
-                                    fontSize = 9.sp
-                                )
+                if (!showProjects) {
+                    items(entries, key = { it.id }) { entry ->
+                        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(entry.category.replace('_', ' ').uppercase(), color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(entry.createdAtEpochMs)), color = AiMuted, fontSize = 9.sp)
+                                }
+                                Text(entry.text, color = AiText, fontSize = 12.sp, maxLines = 8)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val result = runCatching { withContext(Dispatchers.IO) { memoryStore.delete(entry.id) } }
+                                            if (result.getOrDefault(false)) entries.removeAll { it.id == entry.id }
+                                            else status = "Could not delete this entry."
+                                        }
+                                    }) { Text("DELETE") }
+                                }
                             }
-                            Text(entry.text, color = AiText, fontSize = 12.sp, maxLines = 8)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        val result = runCatching { withContext(Dispatchers.IO) { memoryStore.delete(entry.id) } }
-                                        if (result.getOrDefault(false)) entries.removeAll { it.id == entry.id }
-                                        else status = "Could not delete this entry."
+                        }
+                    }
+                } else {
+                    items(projects, key = { it.id }) { project ->
+                        Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(project.status + if (project.archived) " · ARCHIVED" else if (project.deletedAtEpochMs != null) " · TRASH" else "", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(project.updatedAtEpochMs)), color = AiMuted, fontSize = 9.sp)
+                                }
+                                Text(project.title, color = AiText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(project.format + " · " + project.topic, color = AiMuted, fontSize = 10.sp)
+                                Text(project.content.take(500), color = AiText, fontSize = 10.sp, maxLines = 5)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { scope.launch { loadVersions(project.id) } }) { Text("VERSIONS") }
+                                    if (project.deletedAtEpochMs != null || project.archived) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val result = runCatching { withContext(Dispatchers.IO) { projectStore.restore(project.id) } }
+                                                status = if (result.getOrDefault(false)) "Project restored." else "Could not restore project."
+                                                reload()
+                                            }
+                                        }) { Text("RESTORE") }
+                                    } else {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val result = runCatching { withContext(Dispatchers.IO) { projectStore.archive(project.id) } }
+                                                status = if (result.getOrDefault(false)) "Project archived." else "Could not archive project."
+                                                reload()
+                                            }
+                                        }) { Text("ARCHIVE") }
                                     }
-                                }) { Text("DELETE") }
+                                    if (project.deletedAtEpochMs == null) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val result = runCatching { withContext(Dispatchers.IO) { projectStore.delete(project.id) } }
+                                                status = if (result.getOrDefault(false)) "Project moved to Trash." else "Could not delete project."
+                                                reload()
+                                            }
+                                        }) { Text("DELETE") }
+                                    } else {
+                                        TextButton(onClick = { confirmPermanentDelete = project.id }) { Text("PERMANENT DELETE") }
+                                    }
+                                }
                             }
                         }
                     }
@@ -936,7 +1108,13 @@ fun ConversationHistoryScreen() {
             }
         }
         if (status.isNotBlank()) Text(status, color = AiMuted, fontSize = 10.sp)
-        Text("Saved items are encrypted locally. This screen currently lists opt-in saved exchanges; project archive and version controls can be added to the same History area as their storage backend is implemented.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
+        Text(
+            if (showProjects) "Creator project records are stored in app-private storage. Up to eight prior text snapshots are kept per project. This history does not imply rendered video files exist."
+            else "Saved conversations are encrypted locally. Creator projects use separate app-private project storage.",
+            color = AiMuted,
+            fontSize = 10.sp,
+            lineHeight = 14.sp
+        )
     }
 }
 
