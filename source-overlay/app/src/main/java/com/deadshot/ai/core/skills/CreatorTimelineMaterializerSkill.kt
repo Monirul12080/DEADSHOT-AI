@@ -253,7 +253,7 @@ class CreatorTimelineMaterializerSkill(
                 startFrame = chunkStartFrame,
                 durationFrames = chunkDurationFrames,
                 beatIds = chunkBeatIds,
-                voiceProfileId = PRIMARY_NARRATOR_ID,
+                voiceProfileId = manifest.narratorProfileId,
                 narrationRole = CreatorNarrationRole.PRIMARY
             )
             projectDurationFrames = max(projectDurationFrames, chunkEndFrame)
@@ -266,7 +266,7 @@ class CreatorTimelineMaterializerSkill(
             title = title.take(160),
             canvas = canvas,
             durationFrames = projectDurationFrames,
-            primaryNarratorId = PRIMARY_NARRATOR_ID,
+            primaryNarratorId = manifest.narratorProfileId,
             narrationBeats = beats,
             assets = emptyList(),
             clips = clips
@@ -287,7 +287,7 @@ class CreatorTimelineMaterializerSkill(
                 appendLine("Project: ${project.id}")
                 appendLine("Sentence/phrase-level scenes: ${beats.size}")
                 appendLine("Canvas: ${canvas.width}x${canvas.height} @ $FRAME_RATE_NUMERATOR/$FRAME_RATE_DENOMINATOR fps")
-                appendLine("Narration: ${manifest.voiceName} · one stable primary narrator · ${manifest.chunks.size} verified WAV chunks")
+                appendLine("Narration: ${manifest.voiceName} · channel ${manifest.channelId} · narrator profile ${manifest.narratorProfileId} · ${manifest.chunks.size} verified WAV chunks")
                 appendLine("Timing: sentence durations are estimated proportionally within verified WAV chunks; word-level ASR alignment is not claimed.")
                 appendLine("Timeline checksum: ${sha256(json.toByteArray(Charsets.UTF_8))}")
                 appendLine("Preview readiness: PASS")

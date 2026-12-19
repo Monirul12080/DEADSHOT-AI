@@ -13,7 +13,9 @@ data class CreatorNarrationManifest(
     val chunks: List<CreatorAudioMixTrack>,
     val chunkCharacterCounts: List<Int>,
     val totalOutputFrames: Long,
-    val manifestFile: File
+    val manifestFile: File,
+    val channelId: String = "legacy_channel",
+    val narratorProfileId: String = "channel-primary"
 )
 
 /**
@@ -126,7 +128,9 @@ object CreatorNarrationManifestLoader {
             chunks = chunks,
             chunkCharacterCounts = characterCounts,
             totalOutputFrames = timelineOffset,
-            manifestFile = manifest
+            manifestFile = manifest,
+            channelId = json.optString("channel_id", "legacy_channel"),
+            narratorProfileId = json.optString("narrator_profile_id", "channel-primary")
         )
     }
 
