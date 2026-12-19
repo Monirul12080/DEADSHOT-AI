@@ -28,6 +28,27 @@ class DeviceOwnerCommandParserTest {
     }
 
     @Test
+    fun parsesExactPostWakeEnglishAndBanglaCommands() {
+        assertEquals(DeviceOwnerCommand.BACK, DeviceOwnerCommandParser.parseAfterWake("go back"))
+        assertEquals(DeviceOwnerCommand.HOME, DeviceOwnerCommandParser.parseAfterWake("home screen"))
+        assertEquals(DeviceOwnerCommand.RECENTS, DeviceOwnerCommandParser.parseAfterWake("open recent apps"))
+        assertEquals(DeviceOwnerCommand.NOTIFICATIONS, DeviceOwnerCommandParser.parseAfterWake("show notifications"))
+        assertEquals(DeviceOwnerCommand.QUICK_SETTINGS, DeviceOwnerCommandParser.parseAfterWake("open quick settings"))
+        assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parseAfterWake("what is on my screen"))
+        assertEquals(DeviceOwnerCommand.BACK, DeviceOwnerCommandParser.parseAfterWake("পিছনে যাও"))
+        assertEquals(DeviceOwnerCommand.HOME, DeviceOwnerCommandParser.parseAfterWake("হোমে যাও"))
+        assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parseAfterWake("স্ক্রিনে কী আছে বলো"))
+    }
+
+    @Test
+    fun postWakeParserStillRejectsUnlistedOrDestructiveCommands() {
+        assertNull(DeviceOwnerCommandParser.parseAfterWake("delete all files"))
+        assertNull(DeviceOwnerCommandParser.parseAfterWake("send a message"))
+        assertNull(DeviceOwnerCommandParser.parseAfterWake("open my banking app"))
+        assertNull(DeviceOwnerCommandParser.parseAfterWake("please go back and then delete everything"))
+    }
+
+    @Test
     fun ordinaryQuestionsAndQuotedCommandsDoNotTriggerActions() {
         assertNull(DeviceOwnerCommandParser.parse("How do I go back to the previous screen?"))
         assertNull(DeviceOwnerCommandParser.parse("Please explain the phrase 'deadshot go home'."))
