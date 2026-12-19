@@ -260,15 +260,21 @@ class AndroidPlatformNarrationEngine(context: Context) {
 
 /** Pure script cleanup and chunking so long documents fit the platform TTS request limit. */
 object CreatorNarrationText {
-    fun normalize(raw: String): String = raw
-        .replace("\r\n", "\n")
-        .replace('\r', '\n')
-        .replace(Regex("(?m)^\\s*#{1,6}\\s*"), "")
-        .replace(Regex("(?m)^\\s*\\*{1,3}"), "")
-        .replace(Regex("(?m)^\\s*[-*]\\s+"), "")
-        .replace(Regex("[ \\t]+"), " ")
-        .replace(Regex("\\n{3,}"), "\\n\\n")
-        .trim()
+    fun normalize(raw: String): String {
+        if (raw.isBlank()) return ""
+        return raw
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .replace(Regex("(?m)^[ \\t]{0,3}#{1,6}[ \\t]+"), "")
+            .replace(Regex("(?m)^[ \\t]*[-*+][ \\t]+"), "")
+            .replace(Regex("(?m)^[ \\t]*>[ \\t]?"), "")
+            .replace("**", "")
+            .replace("`", "")
+            .replace(Regex("[ \\t]+"), " ")
+            .replace(Regex("[ \\t]*\\n[ \\t]*"), "\n")
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
+    }
 
     fun chunk(text: String, maxCharacters: Int): List<String> {
         require(maxCharacters >= 100) { "TTS chunk size is too small." }
