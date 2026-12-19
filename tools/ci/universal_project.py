@@ -134,6 +134,15 @@ def apply_integration_ui_status(project: Path) -> None:
         fail("MainActivity.kt is missing; cannot synchronize the integration status copy.")
     text = target.read_text(encoding="utf-8")
     # A complete branded MainActivity overlay supersedes the legacy copy-only patch.
+    if (
+        'startDestination = "home"' in text
+        and 'composable("home")' in text
+        and "DeadshotHomeScreen(" in text
+        and "CreatorStudioScreen(" in text
+        and 'Triple("Home", "home"' in text
+    ):
+        print("Owner-approved Home/Orb/navigation overlay detected; legacy status-copy patch is not required.")
+        return
     if "SectionHeading(\"SYSTEM SHORTCUTS\"" in text and "DeadshotOrb(state = if (ready)" in text:
         print("Premium DEADSHOT UI overlay detected; legacy status-copy patch is not required.")
         return
