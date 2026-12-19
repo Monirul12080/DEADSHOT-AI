@@ -35,13 +35,21 @@ class AudioRuntimeContractTests(unittest.TestCase):
         self.assertIn("AudioUiStateStore.error(", service)
         self.assertIn("captureErrorReported", service)
 
-    def test_whisper_kws_and_silero_have_security_install_controls(self):
+    def test_voice_model_weights_are_bundled_and_installed_on_first_opt_in(self):
         main = (APP / "java/com/deadshot/ai/MainActivity.kt").read_text(encoding="utf-8")
-        self.assertIn("runtime.offlineAsr.downloadModel()", main)
-        self.assertIn("runtime.offlineAsr.verifyInstalled()", main)
-        self.assertIn("runtime.audioModelInstaller.installWakeWordPack()", main)
-        self.assertIn("runtime.audioModelInstaller.configureInstalledWakeWordPack()", main)
-        self.assertIn("runtime.audioModelInstaller.installSileroVadPack()", main)
+        factory = self.read_app("java/com/deadshot/ai/core/audio/DeadshotAudioSessionFactory.kt")
+        asr = self.read_app("java/com/deadshot/ai/core/audio/OfflineAsrRuntime.kt")
+        installer = self.read_app("java/com/deadshot/ai/core/audio/AudioModelPackInstaller.kt")
+        self.assertIn("Enable Always-Ready Wake Word?", main)
+        self.assertIn("always_ready_voice_enabled", main)
+        self.assertIn("installBundledModel()", factory)
+        self.assertIn("installWakeWordPack()", factory)
+        self.assertIn("installSileroVadPack()", factory)
+        self.assertIn("audio/models/whisper-tiny/", asr)
+        self.assertIn("audio/models/wake-word/deadshot-en/", installer)
+        self.assertNotIn("runtime.offlineAsr.downloadModel()", main)
+        self.assertNotIn("DOWNLOAD & INSTALL WHISPER TINY", main)
+        self.assertNotIn("DOWNLOAD & INSTALL WAKE WORD", main)
 
     def test_deadshot_kws_is_generated_from_pinned_bpe_and_runtime_uses_verified_file(self):
         catalog = self.read_app("java/com/deadshot/ai/core/audio/AudioModelPackCatalog.kt")
@@ -88,7 +96,9 @@ class AudioRuntimeContractTests(unittest.TestCase):
         for state in ("LISTEN", "THINK", "SPEAK", "ERROR"):
             self.assertIn(state, orb)
         self.assertIn("DeadshotOrbMotionTest", tests)
-        self.assertIn("listeningThinkingSpeakingAndErrorUseDistinctMotionProfiles", tests)
+        self.assertIn("allRuntimeStatesHaveDistinctOrbMotionProfiles", tests)
+        self.assertIn("orbMotionProfile", tests)
+        self.assertNotIn("deadshot_orb10", orb)
 
 
 if __name__ == "__main__":
