@@ -14,7 +14,6 @@ class KnowledgeAugmentingProvider(
     override val id: String get() = delegate.id
     override val supportsPersonalData: Boolean get() = delegate.supportsPersonalData
     override val supportsImages: Boolean get() = delegate.supportsImages
-    override val supportsImages: Boolean get() = delegate.supportsImages
     override val isLocal: Boolean get() = delegate.isLocal
     override val isReady: Boolean get() = delegate.isReady
 
