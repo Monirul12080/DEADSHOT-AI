@@ -187,9 +187,10 @@ fun DeadshotHomeScreen(
         AudioUiMode.ERROR -> "ERROR"
         AudioUiMode.IDLE -> "IDLE"
     }
-    val activeMode = if (online && health.optionalOnlineModelReady) "ONLINE" else "OFFLINE"
+    val activeMode = if (online) "ONLINE" else "OFFLINE"
     val brainModelStatus = when {
         health.localModelReady -> "Qwen 3.5-2B · READY"
+        runtime.localModel.selectedModel != null -> "Qwen 3.5-2B · TAP TO LOAD"
         else -> "Qwen 3.5-2B · DOWNLOAD REQUIRED"
     }
 
@@ -249,8 +250,10 @@ fun DeadshotHomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                Text("DEADSHOT", color = HomeText, fontSize = 27.sp, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp)
-                Text("AI", color = HomeViolet, fontSize = 26.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("DEADSHOT", color = HomeText, fontSize = 29.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
+                    Text("AI", color = HomeViolet, fontSize = 29.sp, fontWeight = FontWeight.Black, letterSpacing = 1.0.sp)
+                }
                 Text("YOUR ULTIMATE AI ASSISTANT", color = HomeText, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.1.sp)
             }
 
