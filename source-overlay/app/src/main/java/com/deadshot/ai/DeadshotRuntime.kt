@@ -25,6 +25,10 @@ import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
+import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
+import com.deadshot.ai.core.media.CreatorTimelineProjectStore
+import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
+import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
 /** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
@@ -92,6 +96,19 @@ class DeadshotRuntime(context: Context) {
             CreatorVoiceoverSkill(
                 profile = voiceProfile,
                 engine = AndroidPlatformNarrationEngine(context.applicationContext)
+            )
+        )
+        val timelineProfile = professionalSkillProfiles.first { it.id == "creator_timeline_materializer" }
+        val timelineStore = CreatorTimelineProjectStore(
+            File(context.filesDir, "creator-media"),
+            AndroidKeystoreCreatorProjectDataProtector()
+        )
+        skillRegistry.register(
+            CreatorTimelineMaterializerSkill(
+                profile = timelineProfile,
+                context = context.applicationContext,
+                projectStore = timelineStore,
+                generate = { request -> brain.generate(request) }
             )
         )
         val researchProfile = professionalSkillProfiles.first { it.id == "research_verification" }
