@@ -1,0 +1,306 @@
+package com.deadshot.ai
+
+import com.deadshot.ai.core.media.CreatorAudioMixTrack
+import com.deadshot.ai.core.media.CreatorAudioRole
+import com.deadshot.ai.core.media.CreatorPcmAudioMixer
+import com.deadshot.ai.core.media.CreatorPcmWavReader
+import com.deadshot.ai.core.media.CreatorNarrationBeat
+import com.deadshot.ai.core.media.CreatorNarrationRole
+import com.deadshot.ai.core.media.CreatorTimelineAsset
+import com.deadshot.ai.core.media.CreatorTimelineCanvas
+import com.deadshot.ai.core.media.CreatorTimelineClip
+import com.deadshot.ai.core.media.CreatorTimelineProject
+import com.deadshot.ai.core.media.CreatorTimelineProjectCodec
+import com.deadshot.ai.core.media.CreatorTimelineProjectStore
+import com.deadshot.ai.core.media.CreatorTimelineTrack
+import com.deadshot.ai.core.media.CreatorVisualTreatment
+import com.deadshot.ai.core.media.CreatorYuv420Converter
+import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import kotlin.math.abs
+
+class CreatorMediaEngineTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private fun project(title: String = "Frame test"): CreatorTimelineProject =
+        CreatorTimelineProject(
+            id = "media-test-project",
+            title = title,
+            canvas = CreatorTimelineCanvas(1920, 1080, 30, 1, 8, 8, 8, 8),
+            durationFrames = 90,
+            primaryNarratorId = "channel-primary",
+            narrationBeats = listOf(
+                CreatorNarrationBeat("beat-1", 0, 90, listOf("claim-1"))
+            ),
+            assets = listOf(
+                CreatorTimelineAsset("asset-1", "a".repeat(64), "owner-created:asset-1")
+            ),
+            clips = listOf(
+                CreatorTimelineClip(
+                    id = "graphic",
+                    track = CreatorTimelineTrack.GRAPHICS,
+                    startFrame = 0,
+                    durationFrames = 90,
+                    beatIds = listOf("beat-1"),
+                    claimIds = listOf("claim-1"),
+                    visualTreatment = CreatorVisualTreatment.ANIMATED_GRAPHIC,
+                    motionDescription = "A data ring grows into view.",
+                    headlineText = "THE SCIENCE",
+                    supportingText = "A concise visual explanation."
+                ),
+                CreatorTimelineClip(
+                    id = "voice",
+                    track = CreatorTimelineTrack.NARRATION,
+                    startFrame = 0,
+                    durationFrames = 90,
+                    beatIds = listOf("beat-1"),
+                    voiceProfileId = "channel-primary",
+                    narrationRole = CreatorNarrationRole.PRIMARY
+                )
+            )
+        )
+
+    @Test
+    fun timelineCodecRoundTripsEveryCurrentClipField() {
+        val original = project()
+        val decoded = CreatorTimelineProjectCodec.decode(CreatorTimelineProjectCodec.encode(original))
+        assertEquals(original, decoded)
+    }
+
+    @Test
+    fun timelineCodecRejectsUnknownSchemaAndEnumValues() {
+        val json = CreatorTimelineProjectCodec.encode(project())
+        try {
+            CreatorTimelineProjectCodec.decode(json.replace("\"schema_version\":1", "\"schema_version\":99"))
+            fail("Unknown schema version should be rejected.")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+        try {
+            CreatorTimelineProjectCodec.decode(json.replace("\"GRAPHICS\"", "\"UNKNOWN_TRACK\""))
+            fail("Unknown enum value should be rejected.")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun encryptedTimelineStoreSavesLoadsAndRestoresVersions() {
+        val store = CreatorTimelineProjectStore(temporary.root, TestProtector())
+        val first = project("First version")
+        val second = first.copy(title = "Second version")
+        store.save(first)
+        assertEquals(first, store.load(first.id))
+        store.save(second)
+
+        val versions = store.listVersions(first.id)
+        assertEquals(1, versions.size)
+        assertEquals(second, store.load(first.id))
+        assertTrue(store.restoreVersion(first.id, versions.single()))
+        assertEquals(first, store.load(first.id))
+    }
+
+    @Test
+    fun corruptEncryptedTimelineIsPreservedWhenSaveFails() {
+        val store = CreatorTimelineProjectStore(temporary.root, TestProtector())
+        val first = project()
+        store.save(first)
+        val current = File(File(File(temporary.root, "creator-timelines"), first.id), "current.dscp")
+        val corrupt = byteArrayOf(1, 2, 3, 4, 5)
+        current.writeBytes(corrupt)
+
+        try {
+            store.save(first.copy(title = "Must not overwrite corrupt project"))
+            fail("Save must fail closed when the previous timeline cannot be decrypted.")
+        } catch (_: Exception) {
+            assertTrue(current.readBytes().contentEquals(corrupt))
+        }
+    }
+
+    @Test
+    fun mixerResamplesMonoToStereoWithoutLoadingWholeTrack() {
+        val source = File(temporary.root, "narration.wav")
+        writePcm16Wav(source, sampleRate = 8_000, channels = 1, samples = ShortArray(80) { 8_000 })
+        val output = File(temporary.root, "mixed.wav")
+        val result = CreatorPcmAudioMixer().mixToWav(
+            tracks = listOf(CreatorAudioMixTrack(source, CreatorAudioRole.NARRATION)),
+            destination = output,
+            outputSampleRate = 48_000,
+            outputChannels = 2
+        )
+
+        val format = CreatorPcmWavReader.inspect(output)
+        assertEquals(48_000, format.sampleRate)
+        assertEquals(2, format.channels)
+        assertEquals(480L, result.frameCount)
+        assertEquals(20L, result.durationMillis)
+        assertEquals(480L * 2L * 2L, format.dataBytes)
+    }
+
+    @Test
+    fun musicIsDuckedOnlyWhileNarrationIsActive() {
+        val narration = File(temporary.root, "narration.wav")
+        val music = File(temporary.root, "music.wav")
+        writePcm16Wav(narration, 8_000, 1, ShortArray(40) { 16_000 })
+        writePcm16Wav(music, 8_000, 1, ShortArray(80) { 16_000 })
+        val output = File(temporary.root, "ducked.wav")
+
+        CreatorPcmAudioMixer().mixToWav(
+            tracks = listOf(
+                CreatorAudioMixTrack(narration, CreatorAudioRole.NARRATION),
+                CreatorAudioMixTrack(music, CreatorAudioRole.MUSIC)
+            ),
+            destination = output,
+            outputSampleRate = 8_000,
+            outputChannels = 1
+        )
+
+        val samples = readPcm16(output, 2)
+        val whileNarrating = samples[10].toInt()
+        val afterNarration = samples[60].toInt()
+        assertTrue("Music must be ducked under narration: $whileNarrating", whileNarrating in 17_000..21_000)
+        assertTrue("Music should return to normal level after narration: $afterNarration", afterNarration in 15_000..17_000)
+    }
+
+    @Test
+    fun mixerAppliesFadeInAndHonoursTimelineOffset() {
+        val source = File(temporary.root, "narration.wav")
+        writePcm16Wav(source, 8_000, 1, ShortArray(80) { 12_000 })
+        val output = File(temporary.root, "fade.wav")
+        CreatorPcmAudioMixer().mixToWav(
+            listOf(CreatorAudioMixTrack(
+                file = source,
+                role = CreatorAudioRole.NARRATION,
+                startFrame = 10,
+                fadeInFrames = 10
+            )),
+            output,
+            outputSampleRate = 8_000,
+            outputChannels = 1
+        )
+        val samples = readPcm16(output, 1)
+        assertEquals(90, samples.size)
+        assertEquals(0, samples[0].toInt())
+        assertEquals(0, samples[10].toInt())
+        assertTrue(samples[15] > 5_000)
+        assertTrue(samples[20] > 11_000)
+    }
+
+    @Test
+    fun wavReaderRejectsNonPcmInput() {
+        val invalid = File(temporary.root, "empty.wav")
+        invalid.writeBytes(ByteArray(44))
+        try {
+            CreatorPcmWavReader(invalid).close()
+            fail("Invalid WAV must be rejected.")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun yuv420ConverterProducesExpectedPlaneSizesAndGrayLevels() {
+        val pixels = intArrayOf(
+            0xff000000.toInt(), 0xff000000.toInt(),
+            0xffffffff.toInt(), 0xffffffff.toInt()
+        )
+        val planar = CreatorYuv420Converter.convert(
+            pixels, 2, 2, CreatorYuv420Converter.FORMAT_PLANAR
+        )
+        assertEquals(6, planar.size)
+        assertEquals(16, planar[0].toInt() and 0xff)
+        assertEquals(16, planar[1].toInt() and 0xff)
+        assertEquals(235, planar[2].toInt() and 0xff)
+        assertEquals(235, planar[3].toInt() and 0xff)
+        assertTrue(abs((planar[4].toInt() and 0xff) - 128) <= 1)
+        assertTrue(abs((planar[5].toInt() and 0xff) - 128) <= 1)
+    }
+
+    @Test
+    fun yuv420ConverterRejectsOddDimensionsAndShortInput() {
+        try {
+            CreatorYuv420Converter.convert(intArrayOf(0), 1, 1, CreatorYuv420Converter.FORMAT_PLANAR)
+            fail("Odd YUV420 dimensions must be rejected.")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+        try {
+            CreatorYuv420Converter.convert(intArrayOf(0), 2, 2, CreatorYuv420Converter.FORMAT_PLANAR)
+            fail("Short pixel arrays must be rejected.")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+    }
+
+    private class TestProtector : CreatorProjectDataProtector {
+        override fun encrypt(plaintext: ByteArray): ByteArray = plaintext.map { (it.toInt() xor 0x5a).toByte() }.toByteArray()
+        override fun decrypt(ciphertext: ByteArray): ByteArray = encrypt(ciphertext)
+    }
+
+    private fun writePcm16Wav(file: File, sampleRate: Int, channels: Int, samples: ShortArray) {
+        val dataBytes = samples.size * 2
+        val blockAlign = channels * 2
+        val header = ByteArray(44)
+        fun ascii(offset: Int, value: String) {
+            value.toByteArray(Charsets.US_ASCII).copyInto(header, offset)
+        }
+        fun u16(offset: Int, value: Int) {
+            header[offset] = value.toByte()
+            header[offset + 1] = (value shr 8).toByte()
+        }
+        fun u32(offset: Int, value: Int) {
+            for (i in 0..3) header[offset + i] = (value shr (8 * i)).toByte()
+        }
+        ascii(0, "RIFF")
+        u32(4, 36 + dataBytes)
+        ascii(8, "WAVE")
+        ascii(12, "fmt ")
+        u32(16, 16)
+        u16(20, 1)
+        u16(22, channels)
+        u32(24, sampleRate)
+        u32(28, sampleRate * blockAlign)
+        u16(32, blockAlign)
+        u16(34, 16)
+        ascii(36, "data")
+        u32(40, dataBytes)
+        FileOutputStream(file).use { output ->
+            output.write(header)
+            samples.forEach { value ->
+                output.write(value.toInt() and 0xff)
+                output.write((value.toInt() shr 8) and 0xff)
+            }
+        }
+    }
+
+    private fun readPcm16(file: File, channels: Int): ShortArray =
+        RandomAccessFile(file, "r").use { input ->
+            input.seek(40)
+            val bytes = ByteArray(4)
+            input.readFully(bytes)
+            val dataLength = (bytes[0].toLong() and 0xff) or
+                ((bytes[1].toLong() and 0xff) shl 8) or
+                ((bytes[2].toLong() and 0xff) shl 16) or
+                ((bytes[3].toLong() and 0xff) shl 24)
+            val sampleCount = (dataLength / 2L).toInt()
+            input.seek(44)
+            ShortArray(sampleCount).also { result ->
+                for (index in result.indices) {
+                    val low = input.read()
+                    val high = input.read()
+                    result[index] = ((high shl 8) or low).toShort()
+                }
+            }
+        }
+}
