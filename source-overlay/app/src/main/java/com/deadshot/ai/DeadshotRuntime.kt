@@ -14,8 +14,8 @@ import com.deadshot.ai.core.audio.AudioIntelligenceServiceBridge
 import com.deadshot.ai.core.audio.DeadshotAudioSessionFactory
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.knowledge.LocalKnowledgeContextProvider
-import com.deadshot.ai.core.providers.QwenCloudConfigurationStore
-import com.deadshot.ai.core.providers.QwenCloudProvider
+import com.deadshot.ai.core.providers.GeminiConfigurationStore
+import com.deadshot.ai.core.providers.GeminiInteractionsProvider
 import com.deadshot.ai.core.providers.LocalLlamaProvider
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
 import com.deadshot.ai.core.skills.SkillRegistry
@@ -27,9 +27,9 @@ import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
-/** Wires local Qwen Master Brain, local memory/knowledge, optional Qwen Cloud and shared audio intelligence. */
+/** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
-    val configuration = QwenCloudConfigurationStore(context.applicationContext)
+    val configuration = GeminiConfigurationStore(context.applicationContext)
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
     val modelAssets = BundledModelAssets(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)
@@ -60,11 +60,9 @@ class DeadshotRuntime(context: Context) {
     private val localModelProvider = KnowledgeAugmentingProvider(
         LocalLlamaProvider(localModel), localKnowledge
     )
-    private val qwenCloudProvider = KnowledgeAugmentingProvider(
-        QwenCloudProvider(
+    private val geminiProvider = KnowledgeAugmentingProvider(
+        GeminiInteractionsProvider(
             apiKey = configuration::readApiKey,
-            workspaceId = configuration::workspaceId,
-            region = configuration::region,
             allowPersonalData = configuration::allowPersonalData,
             modelId = configuration::modelId
         ),
@@ -106,19 +104,11 @@ class DeadshotRuntime(context: Context) {
         )
     }
 
-    fun configure(
-        apiKeyInput: String,
-        workspaceId: String,
-        region: String,
-        modelId: String,
-        allowPersonalData: Boolean
-    ) {
+    fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
-        check(configuration.hasApiKey()) { "Enter a Qwen Model Studio API key before connecting Qwen Cloud." }
-        configuration.saveSettings(workspaceId, region, modelId, allowPersonalData)
-        check(configuration.isConfigured()) {
-            "Qwen Cloud settings are incomplete. Check the workspace ID, region and model ID."
-        }
+        check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the optional cloud provider." }
+        configuration.setModelId(modelId)
+        configuration.setAllowPersonalData(allowPersonalData)
         refreshProviders()
     }
 
@@ -135,6 +125,6 @@ class DeadshotRuntime(context: Context) {
     private fun initialProviders(): List<ModelProvider> = buildList {
         // Qwen3.5-2B via the app's pinned llama.cpp build is the primary local provider.
         add(localModelProvider)
-        if (configuration.isConfigured()) add(qwenCloudProvider)
+        if (configuration.hasApiKey()) add(geminiProvider)
     }
 }
