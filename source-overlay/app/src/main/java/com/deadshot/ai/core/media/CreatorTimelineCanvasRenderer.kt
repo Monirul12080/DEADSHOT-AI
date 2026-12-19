@@ -468,11 +468,11 @@ class CreatorTimelineCanvasRenderer(
         }
     }
 
-    private companion object {
+    companion object {
         const val VERSION = "0.1.0-canvas"
-        const val MAX_LONG_EDGE = 2_560
-        const val MAX_SHORT_EDGE = 1_440
-        const val MAX_PREVIEW_PIXELS = 3_686_400L
-        val ACCENT: Int = Color.rgb(73, 171, 255)
+        private const val MAX_LONG_EDGE = 2_560
+        private const val MAX_SHORT_EDGE = 1_440
+        private const val MAX_PREVIEW_PIXELS = 3_686_400L
+        private val ACCENT: Int = Color.rgb(73, 171, 255)
     }
 }
