@@ -68,6 +68,6 @@ object DeviceOwnerCommandParser {
     private fun normalize(value: String): String = value
         .lowercase()
         .replace(Regex("\\s+"), " ")
-        .replace(Regex("^(deadshot|ডেডশট)[,،]+\\s*"), "\\$1 ")
+        .replace(Regex("^(deadshot|ডেডশট)[,،]+\\s*")) { match -> match.groupValues[1] + " " }
         .trim()
         .trimEnd('.', '!', '?', '।')
