@@ -241,11 +241,16 @@ class DeadshotAudioSessionFactory(
     private val brain: DeadshotBrain,
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
-        if (!asr.isInstalled) {
-            AudioUiStateStore.idle("Wake Word model is installed, but Whisper ASR is not installed. Download the offline speech pack first.")
-            return null
+        // All voice model weights are bundled in the APK. First activation copies
+        // them into app-private storage and verifies the pinned hashes; it does not
+        // prompt the owner for a separate audio-model download.
+        if (!asr.verifyInstalled()) {
+            asr.installBundledModel()
         }
-        val wakeModel = installer.installedWakeWordModelOrNull() ?: return null
+        val wakeModel = installer.installedWakeWordModelOrNull()
+            ?: installer.installWakeWordPack()
+        val sileroModel = installer.installedSileroVadModelOrNull()
+            ?: runCatching { installer.installSileroVadPack() }.getOrNull()
         val environmentModel = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
             installer.installedEnvironmentalSoundModelOrNull()
         } else null
@@ -329,7 +334,6 @@ class DeadshotAudioSessionFactory(
             AudioUiStateStore.error("Voice command failed: ${error.message ?: "unknown error"}")
         }
         val onCommandComplete: () -> Unit = { coordinator.finishCommand() }
-        val sileroModel = installer.installedSileroVadModelOrNull()
         val commandTranscriber: AudioFrameProcessor = if (sileroModel != null) {
             SileroVadCommandTranscriber(
                 modelPath = sileroModel.modelFile.absolutePath,
@@ -340,7 +344,7 @@ class DeadshotAudioSessionFactory(
                 onCommandComplete = onCommandComplete,
             )
         } else {
-            // Safe fallback until the owner installs the small hash-pinned Silero VAD model.
+            // Safe fallback if the bundled Silero VAD asset cannot be verified or installed.
             SharedStreamCommandTranscriber(
                 asr = asr,
                 scope = scope,
