@@ -41,13 +41,30 @@ object DeviceOwnerCommandParser {
         )
     )
 
+    // Called only after the dedicated wake-word detector has fired.
+    private val postWakeAliases = mapOf(
+        DeviceOwnerCommand.BACK to setOf("back", "go back", "press back", "পিছনে যাও", "ব্যাক"),
+        DeviceOwnerCommand.HOME to setOf("home", "go home", "home screen", "হোমে যাও", "হোম স্ক্রিনে যাও"),
+        DeviceOwnerCommand.RECENTS to setOf("recents", "open recents", "open recent apps", "রিসেন্ট অ্যাপস খোলো", "সাম্প্রতিক অ্যাপ খোলো"),
+        DeviceOwnerCommand.NOTIFICATIONS to setOf("notifications", "open notifications", "show notifications", "নোটিফিকেশন খোলো", "নোটিফিকেশন দেখাও"),
+        DeviceOwnerCommand.QUICK_SETTINGS to setOf("quick settings", "open quick settings", "কুইক সেটিংস খোলো"),
+        DeviceOwnerCommand.INSPECT_SCREEN to setOf("inspect screen", "read current screen", "what is on my screen", "স্ক্রিন দেখো", "স্ক্রিনে কী আছে বলো", "বর্তমান স্ক্রিন পড়ো")
+    )
+
     fun parse(ownerMessage: String): DeviceOwnerCommand? {
-        val normalized = ownerMessage
-            .lowercase()
-            .replace(Regex("\\s+"), " ")
-            .replace(Regex("^(deadshot|ডেডশট)[,،]+\\s*"), "$1 ")
-            .trim()
-            .trimEnd('.', '!', '?', '।')
+        val normalized = normalize(ownerMessage)
         return aliases.entries.firstOrNull { normalized in it.value }?.key
     }
-}
+
+    /** Exact allowlist for the utterance captured after a verified wake phrase. */
+    fun parseAfterWake(commandUtterance: String): DeviceOwnerCommand? {
+        val normalized = normalize(commandUtterance)
+        return postWakeAliases.entries.firstOrNull { normalized in it.value }?.key
+    }
+
+    private fun normalize(value: String): String = value
+        .lowercase()
+        .replace(Regex("\\s+"), " ")
+        .replace(Regex("^(deadshot|ডেডশট)[,،]+\\s*"), "$1 ")
+        .trim()
+        .trimEnd('.', '!', '?', '।')
