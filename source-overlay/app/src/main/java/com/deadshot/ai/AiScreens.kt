@@ -680,7 +680,10 @@ fun AssistantChatScreen(
 
     LaunchedEffect(initialPrompt, connected) {
         val projectPrompt = initialPrompt?.trim()
-        if (connected && !projectPrompt.isNullOrBlank() && autoSubmittedPrompt != projectPrompt) {
+        if (projectPrompt.isNullOrBlank()) {
+            // Allow the same saved project to be resumed again after this prompt is consumed.
+            autoSubmittedPrompt = null
+        } else if (connected && autoSubmittedPrompt != projectPrompt) {
             autoSubmittedPrompt = projectPrompt
             // Creator Studio sends a public content brief, not personal data.
             publicPrompt = true
