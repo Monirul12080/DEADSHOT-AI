@@ -17,7 +17,8 @@ data class WorkflowCheckpoint(
 object WorkflowCheckpointCodec {
     private const val SCHEMA_VERSION = 1
     private const val MAX_CHECKPOINT_CHARS = 48_000
-    private const val MAX_STEP_OUTPUT_CHARS = 4_000
+    private const val MAX_PLAN_JSON_CHARS = 16_000
+    private const val MAX_STEP_OUTPUT_CHARS = 1_000
     private const val MAX_STEPS = 20
 
     fun encode(plan: WorkflowPlan, completedSteps: List<WorkflowStepResult>): String {
@@ -38,6 +39,9 @@ object WorkflowCheckpointCodec {
                     .put("action_kind", step.actionKind.name)
             )
         }
+        require(stepsJson.toString().length <= MAX_PLAN_JSON_CHARS) {
+            "Workflow plan exceeds the supported checkpoint size."
+        }
 
         val completedById = completedSteps.associateBy { it.stepId }
         require(completedById.size == completedSteps.size) { "Checkpoint contains duplicate completed steps." }
@@ -48,9 +52,6 @@ object WorkflowCheckpointCodec {
             val spec = planIds[result.stepId]
                 ?: throw IllegalArgumentException("Checkpoint references an unknown step: ${result.stepId}.")
             require(spec.skillId == result.skillId) { "Checkpoint specialist does not match the workflow plan." }
-            require(result.message.length <= MAX_STEP_OUTPUT_CHARS) {
-                "Checkpoint output for ${result.stepId} exceeds the supported limit."
-            }
             require(spec.dependsOn.all { it in completedById }) {
                 "Checkpoint cannot mark ${result.stepId} complete before all dependencies are complete."
             }
@@ -62,7 +63,7 @@ object WorkflowCheckpointCodec {
                 JSONObject()
                     .put("id", result.stepId)
                     .put("skill_id", result.skillId)
-                    .put("message", result.message)
+                    .put("message", result.message.take(MAX_STEP_OUTPUT_CHARS))
             )
         }
         val encoded = JSONObject()
