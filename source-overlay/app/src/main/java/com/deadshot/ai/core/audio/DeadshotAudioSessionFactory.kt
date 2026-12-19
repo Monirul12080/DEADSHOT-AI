@@ -83,7 +83,7 @@ class SharedStreamCommandTranscriber(
             } finally {
                 synchronized(lock) { resetLocked() }
                 processing.set(false)
-                if (!closed.get()) completeCommand()
+                if (!closed.get()) onCommandComplete()
             }
         }
     }
@@ -147,31 +147,34 @@ class SileroVadCommandTranscriber(
     private val timeoutSignalled = AtomicBoolean(false)
     private val elapsedSamples = java.util.concurrent.atomic.AtomicLong(0L)
 
-    private val vad = SherpaSileroVadProcessor(modelPath) { segment, sampleRate ->
-        if (closed.get() || sampleRate != SAMPLE_RATE) return@SherpaSileroVadProcessor
-        if (segment.size < MIN_SEGMENT_SAMPLES) {
-            // Ignore a very short false trigger, clear buffered speech and re-arm
-            // KWS immediately instead of waiting for the 20-second hard timeout.
-            vad.reset()
-            completeCommand()
-            return@SherpaSileroVadProcessor
-        }
-        if (!processing.compareAndSet(false, true)) return@SherpaSileroVadProcessor
+    private lateinit var vad: SherpaSileroVadProcessor
 
-        elapsedSamples.set(0L)
-        timeoutSignalled.set(false)
-        val ownedSegment = segment.copyOf()
-        scope.launch {
-            try {
-                val result = asr.transcribeSamples(ownedSegment)
-                if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
-            } catch (error: Throwable) {
-                if (!closed.get()) onError(error)
-            } finally {
-                processing.set(false)
-                if (!closed.get()) {
-                    vad.reset()
-                    completeCommand()
+    init {
+        vad = SherpaSileroVadProcessor(modelPath) { segment, sampleRate ->
+            if (closed.get() || sampleRate != SAMPLE_RATE) return@SherpaSileroVadProcessor
+            if (segment.size < MIN_SEGMENT_SAMPLES) {
+                // Ignore a very short false trigger and re-arm KWS immediately.
+                vad.reset()
+                completeCommand()
+                return@SherpaSileroVadProcessor
+            }
+            if (!processing.compareAndSet(false, true)) return@SherpaSileroVadProcessor
+
+            elapsedSamples.set(0L)
+            timeoutSignalled.set(false)
+            val ownedSegment = segment.copyOf()
+            scope.launch {
+                try {
+                    val result = asr.transcribeSamples(ownedSegment)
+                    if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
+                } catch (error: Throwable) {
+                    if (!closed.get()) onError(error)
+                } finally {
+                    processing.set(false)
+                    if (!closed.get()) {
+                        vad.reset()
+                        completeCommand()
+                    }
                 }
             }
         }
