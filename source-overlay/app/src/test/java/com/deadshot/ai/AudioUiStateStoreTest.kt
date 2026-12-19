@@ -24,6 +24,21 @@ class AudioUiStateStoreTest {
     }
 
     @Test
+    fun typedChatThinkingDrivesOrbAndDoesNotClearNewerErrors() {
+        AudioUiStateStore.idle()
+        AudioUiStateStore.thinking("Processing a typed request.")
+        assertEquals(AudioUiMode.THINKING, AudioUiStateStore.state.value.mode)
+
+        AudioUiStateStore.thinkingFinished()
+        assertEquals(AudioUiMode.IDLE, AudioUiStateStore.state.value.mode)
+
+        AudioUiStateStore.thinking()
+        AudioUiStateStore.error("A later microphone error.")
+        AudioUiStateStore.thinkingFinished()
+        assertEquals(AudioUiMode.ERROR, AudioUiStateStore.state.value.mode)
+    }
+
+    @Test
     fun pendingEventsAreConsumedOnceAcrossChatScreenReentry() {
         // Clear events left by another test before starting this scenario.
         AudioUiStateStore.consumePendingEvents()
