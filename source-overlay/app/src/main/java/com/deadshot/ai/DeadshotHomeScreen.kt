@@ -73,7 +73,7 @@ private fun DeadshotHomeBackdrop(modifier: Modifier = Modifier) {
         drawCircle(Color(0xFF8DDFFF).copy(alpha = 0.78f), moonRadius, moon, style = Stroke(1.1.dp.toPx()))
 
         // Stars and energy sparks.
-        for (i in 0.0.78) {
+        for (i in 0..78) {
             val x = ((i * 83) % 997) / 997f * w
             val y = ((i * 151 + 19) % 991) / 991f * h * 0.70f
             drawCircle(
@@ -124,7 +124,7 @@ private fun DeadshotHomeBackdrop(modifier: Modifier = Modifier) {
                 lineTo(x + width, bottom); close()
             }
             drawPath(building, Brush.verticalGradient(listOf(Color(0xFF14345F), Color(0xFF030B1D)), top, bottom))
-            for (row in 0.0.6) {
+            for (row in 0..6) {
                 val y = top + h * (0.075f + row * 0.060f)
                 if (y < bottom) drawLine(
                     if (index % 2 == 0) HomeCyan.copy(alpha = 0.35f) else HomeViolet.copy(alpha = 0.35f),
