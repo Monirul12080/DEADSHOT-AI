@@ -1319,22 +1319,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         }
     }
 
-    fun downloadAsrModel() {
-        scope.launch {
-            busy = true
-            operationMessage = "Downloading multilingual Whisper Tiny ASR files (about 99 MB). Downloads resume after network interruptions and each file is SHA-256 verified."
-            val result = runCatchingCancellable { offlineAsr.downloadModel() }
-            operationMessage = result.fold(
-                onSuccess = {
-                    refresh++
-                    "Offline speech recognition model installed and verified. Bengali and English transcription can now run locally."
-                },
-                onFailure = { it.message ?: "Offline ASR download failed. Partial files are retained for resume." }
-            )
-            busy = false
-        }
-    }
-
     fun loadModel() {
         scope.launch {
             busy = true
@@ -1432,7 +1416,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     lineHeight = 15.sp
                 )
                 Text(
-                    "Whisper Tiny offline ASR is available after its one-time model download; voice input then uses local Bengali/English transcription. Speech output still uses the Android Text-to-Speech service until the native TTS adapters are completed.",
+                    "Whisper Tiny offline ASR is bundled and activates with Always-Ready Voice. Speech output starts with Android Text-to-Speech; Tiny-Swara and Mithi Tiny model-specific phonemizer/inference adapters remain an integration task.",
                     color = Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     lineHeight = 14.sp
@@ -1445,26 +1429,23 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 Text("OFFLINE SPEECH RECOGNITION · WHISPER TINY", color = AiText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (asrInstalled) "OFFLINE ASR INSTALLED · BENGALI + ENGLISH"
-                    else "NOT INSTALLED · ONE-TIME DOWNLOAD REQUIRED",
+                    else "BUNDLED IN APK · INSTALLS ON FIRST VOICE ACTIVATION",
                     color = if (asrInstalled) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Multilingual Whisper Tiny INT8 via sherpa-onnx · about 99 MB · CPU only · automatic language detection. The model stays in app-private storage and works without internet after download.",
+                    "Multilingual Whisper Tiny INT8 via sherpa-onnx · about 99 MB · CPU only · automatic language detection. Model weights are bundled in the APK, copied into app-private storage and SHA-256 verified on first Always-Ready Voice activation. No separate model download.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!asrInstalled) {
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy,
-                        onClick = { downloadAsrModel() }
-                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD OFFLINE SPEECH MODEL") }
-                } else {
-                    Text("Installed model files: " + (offlineAsr.installedSizeBytes / (1024L * 1024L)) + " MB. The MIC button now uses local ASR first.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
-                }
+                Text(
+                    if (asrInstalled) "Installed and verified in app-private storage. Bengali and English transcription is local."
+                    else "The verified ASR model pack is included in the APK and will install automatically on first voice activation.",
+                    color = if (asrInstalled) Color(0xFF8ED6B1) else AiMuted,
+                    fontSize = 10.sp
+                )
             }
         }
 
