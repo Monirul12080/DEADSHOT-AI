@@ -58,7 +58,7 @@ class CreatorTimelineMaterializerSkillTest {
             text = """
                 {"scenes":[
                   {
-                    "chunk_index":1,
+                    "unit_index":1,
                     "visual_treatment":"ANIMATED_GRAPHIC",
                     "headline":"Venus has",
                     "supporting_text":"an extremely dense atmosphere.",
@@ -77,7 +77,7 @@ class CreatorTimelineMaterializerSkillTest {
             projectsRootDirectory = projectsRoot,
             projectStore = store,
             generate = { request ->
-                assertTrue(request.prompt.contains("CHUNK 1:"))
+                assertTrue(request.prompt.contains("UNIT 1 (TTS CHUNK 1):"))
                 Result.success(response)
             }
         )
