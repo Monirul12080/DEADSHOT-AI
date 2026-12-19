@@ -165,8 +165,8 @@ object CreatorTimelineValidator {
         }
         val margins = listOf(canvas.safeTopPx, canvas.safeRightPx, canvas.safeBottomPx, canvas.safeLeftPx)
         if (margins.any { it < 0 } ||
-            canvas.safeLeftPx + canvas.safeRightPx >= canvas.width ||
-            canvas.safeTopPx + canvas.safeBottomPx >= canvas.height
+            canvas.safeLeftPx.toLong() + canvas.safeRightPx.toLong() >= canvas.width.toLong() ||
+            canvas.safeTopPx.toLong() + canvas.safeBottomPx.toLong() >= canvas.height.toLong
         ) {
             blocker("SAFE_AREA_INVALID", project.id, "Safe-area margins must be non-negative and leave a usable canvas.")
         }
@@ -199,9 +199,6 @@ object CreatorTimelineValidator {
             if (asset.sourceReference.isBlank()) {
                 blocker("ASSET_SOURCE_MISSING", asset.id, "Asset provenance reference is required.")
             }
-            if (asset.id !in trust.commerciallyClearedAssetIds) {
-                blocker("ASSET_RIGHTS_NOT_CLEARED", asset.id, "Asset has not been cleared for the intended commercial use.")
-            }
         }
         val knownAssets = assetIds.toSet()
 
@@ -222,6 +219,9 @@ object CreatorTimelineValidator {
             }
             (clip.assetIds - knownAssets).forEach {
                 blocker("CLIP_ASSET_UNKNOWN", clip.id, "Clip references undeclared asset '$it'.")
+            }
+            (clip.assetIds - trust.commerciallyClearedAssetIds).forEach {
+                blocker("CLIP_ASSET_RIGHTS_NOT_CLEARED", clip.id, "Asset '$it' has not been cleared for the intended commercial use.")
             }
             (clip.claimIds - trust.verifiedClaimIds).forEach {
                 blocker("CLIP_CLAIM_UNVERIFIED", clip.id, "Clip presents claim '$it' without host-verified evidence.")
@@ -246,10 +246,16 @@ object CreatorTimelineValidator {
                     clip.voiceProfileId != project.primaryNarratorId
                 ) {
                     blocker("PRIMARY_VOICE_CHANGED", clip.id, "Primary narration must use the project's consistent narrator.")
-                } else if (clip.narrationRole == CreatorNarrationRole.ATTRIBUTED_EXPERT_QUOTE &&
-                    clip.attribution.isNullOrBlank()
+                } else if (clip.narrationRole in setOf(
+                    CreatorNarrationRole.ATTRIBUTED_EXPERT_QUOTE, CreatorNarrationRole.DIALOGUE
+                ) && clip.attribution.isNullOrBlank()
                 ) {
-                    blocker("EXPERT_QUOTE_UNATTRIBUTED", clip.id, "Secondary expert speech requires an explicit attribution.")
+                    blocker("SECONDARY_VOICE_UNATTRIBUTED", clip.id, "A secondary quote or dialogue voice requires an explicit attribution.")
+                } else if (clip.narrationRole in setOf(
+                    CreatorNarrationRole.ATTRIBUTED_EXPERT_QUOTE, CreatorNarrationRole.DIALOGUE
+                ) && clip.voiceProfileId == project.primaryNarratorId
+                ) {
+                    warning("SECONDARY_VOICE_NOT_DISTINCT", clip.id, "This is labelled as a secondary voice but uses the primary narrator profile.")
                 } else if (clip.narrationRole == null) {
                     blocker("NARRATION_ROLE_MISSING", clip.id, "Narration clips must declare their role.")
                 }
@@ -281,6 +287,13 @@ object CreatorTimelineValidator {
                     "MEANINGFUL_VISUAL_COVERAGE_GAP", beat.id,
                     "Every narration beat needs continuous matching motion/visual treatment; a static image alone is insufficient."
                 )
+            }
+            val linkedVisualClaims = project.clips
+                .filter { it.track.isVisual && beat.id in it.beatIds }
+                .flatMap { it.claimIds }
+                .toSet()
+            (beat.claimIds - linkedVisualClaims).forEach { claimId ->
+                blocker("VISUAL_CLAIM_LINK_MISSING", beat.id, "Narration claim '$claimId' is not linked to a visual clip.")
             }
         }
 
