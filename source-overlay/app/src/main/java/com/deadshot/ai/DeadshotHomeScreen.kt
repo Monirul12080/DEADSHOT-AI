@@ -270,6 +270,15 @@ fun DeadshotHomeScreen(
                 }
                 DeadshotOrb(state = orbState, onClick = onTalk, modifier = Modifier.size(orbSize))
             }
+            Text(
+                audio.status.ifBlank { "Ready when you are." },
+                color = if (audio.mode == AudioUiMode.ERROR) Color(0xFFFF8292) else HomeMuted,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            )
 
             Surface(
                 modifier = Modifier.fillMaxWidth().height(62.dp).clickable(onClick = onTalk),
