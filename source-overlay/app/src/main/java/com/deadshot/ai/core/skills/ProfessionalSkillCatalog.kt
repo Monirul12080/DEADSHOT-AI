@@ -353,12 +353,14 @@ object ProfessionalSkillCatalog {
      *   but the installed voice and audio quality still require target-device verification.
      * - creator_timeline_materializer saves an editable, narration-synchronised
      *   scene timeline, but does not verify external claims or clear asset rights.
+     * - professional_video_editor renders a hash-verified 960p H.264/AAC review MP4;
+     *   final export still needs explicit owner approval and trusted claim/rights records.
      * - the remaining specialist roles have bounded model-assisted text/planning
      *   adapters only; their full production engines are not integrated.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
-            "research_verification", "voice_director", "creator_timeline_materializer" ->
+            "research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
         }

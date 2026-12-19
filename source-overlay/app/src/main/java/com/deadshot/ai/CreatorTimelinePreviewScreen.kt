@@ -43,6 +43,7 @@ import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPreviewApproval
 import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
+import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifact
 import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
@@ -65,6 +66,18 @@ private val PreviewMuted = Color(0xFF98A5B7)
 private val PreviewAccent = Color(0xFF438EFF)
 private val PreviewWarning = Color(0xFFFFC66D)
 
+private data class LoadedCreatorPreviewState(
+    val project: CreatorTimelineProject?,
+    val narration: com.deadshot.ai.core.media.CreatorNarrationManifest?,
+    val artifact: CreatorPreviewArtifact?,
+    val approval: CreatorPreviewApproval?
+)
+
+private fun creatorTimelineSha256(project: CreatorTimelineProject): String =
+    java.security.MessageDigest.getInstance("SHA-256")
+        .digest(com.deadshot.ai.core.media.CreatorTimelineProjectCodec.encode(project).toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
 /**
  * Project-bound Creator preview and final-export surface.
  *
@@ -83,6 +96,9 @@ fun CreatorTimelinePreviewScreen(
     }
     val approvalStore = remember(context) {
         CreatorPreviewApprovalStore(File(context.filesDir, "creator-projects"), protector)
+    }
+    val previewArtifactStore = remember(context) {
+        CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), protector)
     }
     val previewPipeline = remember { CreatorMp4PreviewPipeline() }
     val exportPipeline = remember { CreatorMp4ExportPipeline() }
@@ -108,17 +124,27 @@ fun CreatorTimelinePreviewScreen(
         val loaded = withContext(Dispatchers.IO) {
             val saved = timelineStore.load(projectId)
             val narration = CreatorNarrationManifestLoader.loadLatest(File(context.filesDir, "creator-projects"), projectId)
-            val savedApproval = runCatching { approvalStore.load(projectId) }.getOrNull()
-            Triple(saved, narration, savedApproval)
+            val savedArtifact = saved?.let {
+                runCatching { previewArtifactStore.load(projectId, creatorTimelineSha256(it)) }.getOrNull()
+            }
+            val storedApproval = runCatching { approvalStore.load(projectId) }.getOrNull()
+            val savedApproval = storedApproval?.takeIf {
+                savedArtifact != null &&
+                    it.previewSha256.equals(savedArtifact.sha256, ignoreCase = true) &&
+                    it.timelineSha256.equals(savedArtifact.timelineSha256, ignoreCase = true)
+            }
+            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedApproval)
         }
-        val narrationManifest = loaded.second
-        project = loaded.first
+        val narrationManifest = loaded.narration
+        project = loaded.project
         narrationTracks = narrationManifest?.chunks.orEmpty()
         narrationVoice = narrationManifest?.voiceName.orEmpty()
-        approval = loaded.third
+        artifact = loaded.artifact
+        approval = loaded.approval
         stage = when {
-            loaded.first == null -> "No structured timeline has been saved for this project."
+            loaded.project == null -> "No structured timeline has been saved for this project."
             narrationManifest == null -> "Timeline loaded, but no verified offline narration WAV manifest exists yet."
+            loaded.artifact != null -> "A saved editor-generated review preview is ready. Watch it before approving."
             else -> "Timeline and offline narration loaded. Generate a review preview."
         }
         narrationManifest?.let { manifest ->
@@ -169,6 +195,7 @@ fun CreatorTimelinePreviewScreen(
                         }
                     }
                 )
+                withContext(Dispatchers.IO) { previewArtifactStore.save(generated) }
                 artifact = generated
                 stage = "Preview ready. Watch it before approving."
                 progress = 1f

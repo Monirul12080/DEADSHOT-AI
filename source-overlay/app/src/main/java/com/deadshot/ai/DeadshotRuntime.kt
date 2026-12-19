@@ -26,7 +26,9 @@ import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
+import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
+import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
@@ -89,7 +91,7 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generate(request) },
-            excludedSkillIds = setOf("research_verification")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
@@ -109,6 +111,19 @@ class DeadshotRuntime(context: Context) {
                 projectsRootDirectory = File(context.filesDir, "creator-projects"),
                 projectStore = timelineStore,
                 generate = { request -> brain.generate(request) }
+            )
+        )
+        val editorProfile = professionalSkillProfiles.first { it.id == "professional_video_editor" }
+        val previewArtifactStore = CreatorPreviewArtifactStore(
+            File(context.filesDir, "creator-projects"),
+            AndroidKeystoreCreatorProjectDataProtector()
+        )
+        skillRegistry.register(
+            CreatorVideoEditorSkill(
+                profile = editorProfile,
+                projectsRootDirectory = File(context.filesDir, "creator-projects"),
+                timelineStore = timelineStore,
+                previewArtifactStore = previewArtifactStore
             )
         )
         val researchProfile = professionalSkillProfiles.first { it.id == "research_verification" }
