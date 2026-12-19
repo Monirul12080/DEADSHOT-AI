@@ -36,6 +36,14 @@ Last reviewed: 2026-12-19.
 - Silero VAD is now an optional pinned model pack with an on-demand installer and SHA-256 revalidation. When installed, the shared-stream command transcriber uses Silero segments before Whisper; otherwise the existing energy/silence gate remains active. A 20-second command timeout returns the coordinator to wake listening. Positive/negative voice tests and target-device validation are still required.
 - The AudioSet installer and processor exist, but environmental monitoring still depends on the service factory/session prerequisites and owner opt-in. No detection precision/recall or target-device resource claims are made yet.
 
+## Voice-to-Phone Control integration — 2026-12-19
+
+- The post-wake voice transcript path now checks an exact English/Bengali allowlist for BACK, HOME, RECENTS, NOTIFICATIONS, QUICK_SETTINGS and owner-requested screen inspection.
+- Allowlisted navigation commands call only the existing no-root Accessibility global actions, and only while the owner-enabled Accessibility service is connected.
+- Screen inspection reads only the current foreground accessibility tree after an exact post-wake request. Its text is submitted to the local provider with CONFIDENTIAL sensitivity; it is not sent through the optional cloud route.
+- Unlisted, multi-action and destructive phrases are not executed by this command path; they continue to the normal conversational Master Brain.
+- Parser regression tests cover supported phrases and rejection of unlisted/destructive phrases. CI and physical Android 11 target-device testing are still required; this integration is not yet release-verified.
+
 ## Implemented but not yet proven on the target phone
 
 - Local Qwen llama.cpp runtime, resumable model download and SHA-256 verification.
