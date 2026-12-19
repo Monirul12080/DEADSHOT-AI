@@ -78,6 +78,17 @@ class CreatorPcmWavReader(file: File) : Closeable {
         return cacheSamples[index].toFloat() / 32768f
     }
 
+    /** Reads a bounded interleaved PCM block for the AAC encoder without loading the full stem. */
+    fun readRawFrames(startFrame: Long, maxFrames: Int): ByteArray {
+        require(startFrame >= 0L && maxFrames >= 0)
+        if (maxFrames == 0 || startFrame >= format.frameCount) return ByteArray(0)
+        val count = min(maxFrames.toLong(), format.frameCount - startFrame).toInt()
+        val bytes = ByteArray(count * format.bytesPerFrame)
+        random.seek(format.dataOffset + startFrame * format.bytesPerFrame)
+        random.readFully(bytes)
+        return bytes
+    }
+
     private fun ensureCache(frame: Long) {
         if (frame >= cacheStartFrame && frame < cacheStartFrame + cacheFrames) return
         val blockStart = (frame / CACHE_BLOCK_FRAMES) * CACHE_BLOCK_FRAMES
