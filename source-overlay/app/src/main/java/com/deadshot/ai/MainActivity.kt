@@ -236,7 +236,12 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                     onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
                 )
             }
-            composable("history") { ConversationHistoryScreen() }
+            composable("history") {
+                ConversationHistoryScreen(onResumeProject = { projectId ->
+                    studioPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
+                    nav.navigate("chat") { launchSingleTop = true }
+                })
+            }
             composable("studio") {
                 CreatorStudioScreen(
                     brain = runtime.brain
