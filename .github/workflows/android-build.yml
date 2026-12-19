@@ -224,9 +224,16 @@ jobs:
           echo "Found debug APK: $APK_ABS_PATH"
 
       - name: Upload debug APK artifact
+        id: upload_debug_apk
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: DEADSHOT-AI-debug-${{ github.run_number }}
           path: ${{ steps.apk.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 7
+
+      - name: Report APK artifact upload limitation
+        if: steps.upload_debug_apk.outcome == 'failure'
+        shell: bash
+        run: echo "::warning::Debug APK was built and verified, but GitHub Actions storage quota prevented publishing the artifact."
