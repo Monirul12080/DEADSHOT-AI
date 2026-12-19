@@ -38,6 +38,8 @@ class DeviceOwnerCommandParserTest {
         assertEquals(DeviceOwnerCommand.BACK, DeviceOwnerCommandParser.parseAfterWake("পিছনে যাও"))
         assertEquals(DeviceOwnerCommand.HOME, DeviceOwnerCommandParser.parseAfterWake("হোমে যাও"))
         assertEquals(DeviceOwnerCommand.INSPECT_SCREEN, DeviceOwnerCommandParser.parseAfterWake("স্ক্রিনে কী আছে বলো"))
+        assertEquals(DeviceOwnerCommand.BACK, DeviceOwnerCommandParser.parseAfterWake("Deadshot, go back"))
+        assertEquals(DeviceOwnerCommand.HOME, DeviceOwnerCommandParser.parseAfterWake("ডেডশট, হোমে যাও"))
     }
 
     @Test
