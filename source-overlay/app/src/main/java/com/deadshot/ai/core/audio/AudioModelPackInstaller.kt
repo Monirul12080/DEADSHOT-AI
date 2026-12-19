@@ -63,6 +63,9 @@ class AudioModelPackInstaller(
         withContext(Dispatchers.IO) {
             val pack = AudioModelPackCatalog.wakeWord
             val archiveSpec = pack.assets.single()
+            val expectedArchiveSha256 = requireNotNull(archiveSpec.sha256) {
+                "Wake Word archive must have a pinned SHA-256 before installation."
+            }
             val bundledFiles = requiredKwsFiles().filterNot { it == "keywords.txt" }
             val hasBundledPack = bundledFiles.all { name ->
                 hasBundledAsset("audio/models/wake-word/deadshot-en/$name")
@@ -81,9 +84,9 @@ class AudioModelPackInstaller(
                     bundledFiles.forEach { name ->
                         copyBundledAsset("audio/models/wake-word/deadshot-en/$name", File(staging, name))
                     }
-                    verifyBundledWakeWordModelAssets(staging, bundledFiles, archiveSpec.sha256)
+                    verifyBundledWakeWordModelAssets(staging, bundledFiles, expectedArchiveSha256)
                 }
-                installBundledDeadshotKeywordFile(staging, archiveSpec.sha256)
+                installBundledDeadshotKeywordFile(staging, expectedArchiveSha256)
                 val required = requiredKwsFiles()
                 required.forEach { name ->
                     val file = File(staging, name)
@@ -91,12 +94,13 @@ class AudioModelPackInstaller(
                         "Wake Word archive is missing required model file: $name"
                     }
                 }
+                val manifestEntries = required.map { name ->
+                    val file = File(staging, name)
+                    "$name=${CancellableFileDigest.sha256(file)}"
+                }
                 val manifest = buildString {
-                    appendLine("archive_sha256=${archiveSpec.sha256}")
-                    required.forEach { name ->
-                        val file = File(staging, name)
-                        appendLine("$name=${CancellableFileDigest.sha256(file)}")
-                    }
+                    appendLine("archive_sha256=$expectedArchiveSha256")
+                    manifestEntries.forEach { appendLine(it) }
                 }
                 File(staging, VERIFIED_MARKER).writeText(manifest, Charsets.UTF_8)
 
@@ -613,7 +617,7 @@ class AudioModelPackInstaller(
         }
     }
 
-    private fun verifyBundledWakeWordModelAssets(
+    private suspend fun verifyBundledWakeWordModelAssets(
         staging: File,
         requiredFiles: List<String>,
         expectedArchiveSha256: String,
