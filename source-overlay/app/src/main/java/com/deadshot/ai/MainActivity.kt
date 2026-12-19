@@ -169,15 +169,17 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
     Scaffold(
         containerColor = Obsidian,
         bottomBar = {
-            NavigationBar(
-                containerColor = Color(0xFF0D1118),
-                contentColor = Silver,
-                tonalElevation = 0.dp,
-                windowInsets = WindowInsets.navigationBars
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(Color(0xFF020817))
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 navItems.forEach { (label, route, glyph) ->
-                    NavigationBarItem(
-                        selected = selectedRoute == route,
+                    val selected = selectedRoute == route
+                    Surface(
                         onClick = {
                             nav.navigate(route) {
                                 popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -185,16 +187,25 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                                 restoreState = true
                             }
                         },
-                        icon = { Text(glyph, fontSize = 19.sp, fontWeight = FontWeight.Medium) },
-                        label = { Text(label, fontSize = 10.sp, letterSpacing = 0.2.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.White,
-                            selectedTextColor = Color(0xFF75E7FF),
-                            indicatorColor = Color(0xFF12345A),
-                            unselectedIconColor = Muted,
-                            unselectedTextColor = Muted
-                        )
-                    )
+                        modifier = Modifier.weight(1f).height(61.dp),
+                        color = if (selected) Color(0xFF071E43) else Color(0xFF050C1A),
+                        contentColor = if (selected) Color(0xFF55DFFF) else Color(0xFFCBD7EB),
+                        shape = RoundedCornerShape(13.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (selected) 1.5.dp else 0.8.dp,
+                            if (selected) Color(0xFF28D7FF) else Color(0xFF233B61)
+                        ),
+                        shadowElevation = if (selected) 9.dp else 0.dp
+                    ) {
+                        Column(
+                            Modifier.fillMaxSize().padding(vertical = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(glyph, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(label, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
                 }
             }
         }
