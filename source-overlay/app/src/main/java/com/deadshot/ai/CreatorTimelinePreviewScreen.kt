@@ -300,6 +300,13 @@ fun CreatorTimelinePreviewScreen(
                     warning = true
                 )
             }
+            if (validator != null && validator.warnings.isNotEmpty()) {
+                StatusPanel(
+                    title = "FINAL EXPORT HOLD",
+                    body = validator.warnings.take(8).joinToString("\n") { "${it.code}: ${it.message}" },
+                    warning = true
+                )
+            }
 
             if (artifact != null) {
                 StatusPanel(
