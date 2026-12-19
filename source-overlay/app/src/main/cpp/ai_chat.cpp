@@ -70,9 +70,10 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstr
         g_mtmd = nullptr;
     }
     llama_model_params model_params = llama_model_default_params();
-    // Keep model pages file-backed and reclaimable under Android memory pressure.
-    model_params.use_mmap = true;
-    model_params.use_mlock = false;
+    // Keep model weights file-backed and reclaimable under Android memory pressure.
+    // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
+    model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
+    model_params.lazy_mode = LLAMA_LAZY_MODE_AUTO;
 
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
     LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
