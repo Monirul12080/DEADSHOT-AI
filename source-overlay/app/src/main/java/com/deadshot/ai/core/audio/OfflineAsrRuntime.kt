@@ -75,6 +75,57 @@ class OfflineAsrRuntime(context: Context) {
     val installedSizeBytes: Long
         get() = assets.sumOf { spec -> File(modelDirectory, spec.name).takeIf { it.isFile }?.length() ?: 0L }
 
+    /** Install the Whisper Tiny ASR pack bundled in the APK, without a user download. */
+    suspend fun installBundledModel(): Boolean = modelAccessMutex.withLock {
+        downloadMutex.withLock {
+            withContext(Dispatchers.IO) {
+                if (isInstalled) {
+                    ensureVerifiedAssets()
+                    return@withContext true
+                }
+                verifiedMarker.delete()
+                assets.forEach { spec ->
+                    val assetPath = "audio/models/whisper-tiny/${spec.name}"
+                    val temporary = File(modelDirectory, "${spec.name}.bundle.part")
+                    val destination = File(modelDirectory, spec.name)
+                    temporary.delete()
+                    appContext.assets.open(assetPath).buffered().use { input ->
+                        FileOutputStream(temporary).buffered(COPY_BUFFER_BYTES).use { output ->
+                            val buffer = ByteArray(COPY_BUFFER_BYTES)
+                            var copied = 0L
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                copied += count
+                                require(copied <= spec.size) { "Bundled ASR asset ${spec.name} exceeded its pinned size." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.flush()
+                        }
+                    }
+                    if (temporary.length() != spec.size ||
+                        !CancellableFileDigest.sha256(temporary).equals(spec.sha256, ignoreCase = true)
+                    ) {
+                        temporary.delete()
+                        throw IOException("Bundled ASR asset ${spec.name} failed its pinned integrity check.")
+                    }
+                    if (destination.exists() && !destination.delete()) {
+                        temporary.delete()
+                        throw IOException("Could not replace the old ASR file ${spec.name}.")
+                    }
+                    if (!temporary.renameTo(destination)) {
+                        temporary.delete()
+                        throw IOException("Could not install bundled ASR file ${spec.name}.")
+                    }
+                }
+                verifiedMarker.writeText(MODEL_REVISION, Charsets.UTF_8)
+                verifiedForProcess = true
+                require(isInstalled) { "Bundled Whisper Tiny ASR pack is incomplete." }
+                true
+            }
+        }
+    }
     suspend fun downloadModel() = modelAccessMutex.withLock {
         downloadMutex.withLock { withContext(Dispatchers.IO) {
         val remainingBytes = assets.sumOf { spec ->
