@@ -82,6 +82,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
+    var previewProjectId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
@@ -237,10 +238,23 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                 )
             }
             composable("history") {
-                ConversationHistoryScreen(onResumeProject = { projectId ->
-                    studioPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
-                    nav.navigate("chat") { launchSingleTop = true }
-                })
+                ConversationHistoryScreen(
+                    onResumeProject = { projectId ->
+                        studioPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onPreviewProject = { projectId ->
+                        previewProjectId = projectId
+                        nav.navigate("creator-preview/$projectId")
+                    }
+                )
+            }
+            composable("creator-preview/{projectId}") { entry ->
+                val projectId = entry.arguments?.getString("projectId").orEmpty()
+                CreatorTimelinePreviewScreen(
+                    projectId = projectId,
+                    onBack = { nav.popBackStack() }
+                )
             }
             composable("studio") {
                 CreatorStudioScreen(
