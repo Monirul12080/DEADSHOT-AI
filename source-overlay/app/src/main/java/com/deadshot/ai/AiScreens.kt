@@ -530,11 +530,17 @@ fun AssistantChatScreen(
                                         CreatorWorkflowPlanFactory.attachOwnerSelectedTopic(plan, creatorTopic)
                                     } else plan
                                 }
-                                val missingRequiredSkills = modelWorkflowPlan?.let { plan ->
-                                    CreatorWorkflowPlanFactory.missingRequiredSkillIds(creatorFormat, plan)
-                                }.orEmpty()
+                                // A checkpoint is the authenticated source of truth. Do not replace
+                                // its step IDs or instructions with a new plan as the skill catalogue evolves.
+                                val missingRequiredSkills = if (resumeCheckpoint != null) {
+                                    emptyList()
+                                } else {
+                                    modelWorkflowPlan?.let { plan ->
+                                        CreatorWorkflowPlanFactory.missingRequiredSkillIds(creatorFormat, plan)
+                                    }.orEmpty()
+                                }
                                 val fallbackReason = when {
-                                    !isCreatorStudioRun -> null
+                                    !isCreatorStudioRun || resumeCheckpoint != null -> null
                                     modelWorkflowPlan == null ->
                                         parsedWorkflow.warning ?: "The model did not provide a usable workflow plan."
                                     missingRequiredSkills.isNotEmpty() ->
@@ -563,9 +569,11 @@ fun AssistantChatScreen(
                                     else "I completed the requested response."
                                 }
                                 lines += ChatLine(nextId++, false, assistantTextForMemory)
-                                parsedWorkflow.warning?.let { warning ->
-                                    lines += ChatLine(nextId++, false, "WORKFLOW PLAN WARNING: $warning")
-                                    assistantTextForMemory += "\nWorkflow plan rejected: $warning"
+                                if (resumeCheckpoint == null) {
+                                    parsedWorkflow.warning?.let { warning ->
+                                        lines += ChatLine(nextId++, false, "WORKFLOW PLAN WARNING: $warning")
+                                        assistantTextForMemory += "\nWorkflow plan rejected: $warning"
+                                    }
                                 }
                                 effectiveWorkflowPlan?.let { plan ->
                                     if (fallbackPlan != null) {
