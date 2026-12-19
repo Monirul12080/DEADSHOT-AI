@@ -24,6 +24,22 @@ class AudioRuntimeContractTests(unittest.TestCase):
         self.assertNotIn("RECEIVE_BOOT_COMPLETED", manifest)
         self.assertNotIn("ACTION_BOOT_COMPLETED", service)
 
+
+    def test_always_ready_wake_word_holds_partial_cpu_wake_lock_and_releases_it(self):
+        manifest = self.read_app("AndroidManifest.xml")
+        service = self.read_app("java/com/deadshot/ai/core/audio/DeadshotAudioCaptureService.kt")
+        self.assertIn("android.permission.WAKE_LOCK", manifest)
+        self.assertIn("PowerManager.PARTIAL_WAKE_LOCK", service)
+        self.assertIn('"$packageName:DeadshotWakeWord"', service)
+        self.assertIn("private fun acquireCpuWakeLock()", service)
+        self.assertIn("private fun releaseCpuWakeLock()", service)
+        self.assertIn("acquireCpuWakeLock()", service)
+        self.assertIn("releaseCpuWakeLock()", service)
+        self.assertIn("setReferenceCounted(false)", service)
+        self.assertIn("releaseCpuWakeLock()", service[service.index("private fun failService"):service.index("private fun startMicrophoneForeground")])
+        self.assertIn("releaseCpuWakeLock()", service[service.index("finally {"):service.index('}, "Deadshot-AudioCapture")'])
+        self.assertIn("releaseCpuWakeLock()", service[service.index("@Synchronized private fun stopCapture"):service.index("override fun onDestroy")])
+
     def test_recorder_status_changes_only_after_android_starts_recording(self):
         service = self.read_app("java/com/deadshot/ai/core/audio/DeadshotAudioCaptureService.kt")
         start = service.index("audioRecord.startRecording()")

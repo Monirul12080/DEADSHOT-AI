@@ -15,6 +15,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
 import android.os.Process
+import android.os.PowerManager
 import java.util.concurrent.atomic.AtomicBoolean
 import java.io.Closeable
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +38,7 @@ class DeadshotAudioCaptureService : Service() {
     val isActive: Boolean get() = running.get()
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var captureThread: Thread? = null
+    @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,6 +55,7 @@ class DeadshotAudioCaptureService : Service() {
         }
         try {
             startMicrophoneForeground()
+            acquireCpuWakeLock()
             startCapture()
             if (running.get()) attachIntelligenceSession()
         } catch (error: Exception) {
@@ -64,6 +67,7 @@ class DeadshotAudioCaptureService : Service() {
     private fun failService(message: String) {
         running.set(false)
         AudioCaptureController.markActive(false)
+        releaseCpuWakeLock()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         AudioUiStateStore.error(message)
         stopSelf()
@@ -79,7 +83,7 @@ class DeadshotAudioCaptureService : Service() {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("DEADSHOT Audio is active")
-            .setContentText("Microphone is being used for your enabled audio features.")
+            .setContentText("Local DEADSHOT wake listening remains active while the screen is off. Tap Stop in the app to disable it.")
             .setOngoing(true)
             .build()
 
@@ -87,6 +91,30 @@ class DeadshotAudioCaptureService : Service() {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    /**
+     * Keep the CPU awake only while the owner-enabled foreground microphone service
+     * is active. This is required for local wake-word detection with the screen off.
+     */
+    @Synchronized private fun acquireCpuWakeLock() {
+        if (cpuWakeLock?.isHeld == true) return
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        cpuWakeLock = powerManager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "$packageName:DeadshotWakeWord"
+        ).apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+    }
+
+    @Synchronized private fun releaseCpuWakeLock() {
+        val active = cpuWakeLock
+        cpuWakeLock = null
+        if (active?.isHeld == true) {
+            runCatching { active.release() }
         }
     }
 
@@ -171,6 +199,7 @@ class DeadshotAudioCaptureService : Service() {
                 runCatching { audioRecord.stop() }
                 audioRecord.release()
                 if (recorder === audioRecord) recorder = null
+                releaseCpuWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 if (endedUnexpectedly && !captureErrorReported) {
                     AudioUiStateStore.error("Microphone capture ended unexpectedly. Start listening again when ready.")
@@ -187,6 +216,7 @@ class DeadshotAudioCaptureService : Service() {
         captureThread = null
         recorder?.let { runCatching { it.stop() } }
         recorder = null
+        releaseCpuWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
