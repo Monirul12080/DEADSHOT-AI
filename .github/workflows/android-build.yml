@@ -1,8 +1,10 @@
 name: DEADSHOT AI - Universal Android CI
 
 on:
+  # Feature branches are validated by pull_request. Run push CI only for main
+  # to avoid building the same feature branch twice and wasting CI minutes.
   push:
-    branches: [main, 'ui/**', 'ai/**', 'audio/**', 'integration/**', 'upgrade/**']
+    branches: [main]
   pull_request:
     branches: [main, 'ui/**', 'ai/**', 'integration/**', 'upgrade/**']
   workflow_dispatch:
