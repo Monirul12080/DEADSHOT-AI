@@ -198,7 +198,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                     )
                 } else if (!qwenModelInstalled) {
                     Text(
-                        "Qwen Vision projector is bundled in this app. Install the Qwen text Master Brain from Security → Local Model Core; no separate vision download or cloud provider is needed.",
+                        "Qwen Vision projector is bundled in the APK. Install the Qwen text Master Brain from Security → Local Model Core; no separate vision download or cloud provider is needed.",
                         color = Color(0xFFFFC66D), fontSize = 10.sp
                     )
                 }
