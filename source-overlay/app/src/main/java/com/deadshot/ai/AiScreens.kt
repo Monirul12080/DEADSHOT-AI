@@ -457,10 +457,13 @@ fun AssistantChatScreen(
                                     }.getOrNull()
                                 } else null
                                 val effectiveWorkflowPlan = fallbackPlan ?: modelWorkflowPlan
-                                val parsedOutput = SkillInvocationParser.parse(
-                                    parsedWorkflow.visibleText,
-                                    brain.skillRegistry
-                                )
+                                // A resumed run must consume only its authenticated saved plan/checkpoint.
+                                // Ignore model-generated tool-call text during resume to avoid unrelated actions.
+                                val parsedOutput = if (resumeCheckpoint != null) {
+                                    SkillInvocationParser.parse("", brain.skillRegistry)
+                                } else {
+                                    SkillInvocationParser.parse(parsedWorkflow.visibleText, brain.skillRegistry)
+                                }
                                 var assistantTextForMemory = parsedOutput.visibleText.ifBlank {
                                     if (effectiveWorkflowPlan != null) "I have mapped the requested workflow."
                                     else "I completed the requested response."
