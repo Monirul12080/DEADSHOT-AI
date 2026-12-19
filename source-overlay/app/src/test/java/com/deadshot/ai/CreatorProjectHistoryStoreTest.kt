@@ -142,11 +142,17 @@ class CreatorProjectHistoryStoreTest {
         val protector = AesGcmCreatorProjectDataProtector { key }
         val encodedState = """{"schema_version":1,"plan":{"workflow_id":"creator-project01","title":"Demo","steps":[]},"completed_steps":[]}"""
         try {
-            CreatorProjectHistoryStore(root, protector).save(
-                project().copy(workflowStateJson = encodedState)
-            )
-            val restored = CreatorProjectHistoryStore(root, protector).get("creator-project01")
-            assertEquals(encodedState, restored?.workflowStateJson)
+            val store = CreatorProjectHistoryStore(root, protector)
+            val original = project().copy(workflowStateJson = encodedState)
+            store.save(original)
+            store.save(original.copy(workflowStateJson = encodedState.replace("Demo", "Demo updated")))
+
+            val reopened = CreatorProjectHistoryStore(root, protector)
+            assertEquals(encodedState.replace("Demo", "Demo updated"), reopened.get("creator-project01")?.workflowStateJson)
+            val previous = reopened.versionHistory("creator-project01").first()
+            assertEquals(encodedState, previous.snapshot.workflowStateJson)
+            assertTrue(reopened.restoreVersion("creator-project01", previous.id))
+            assertEquals(encodedState, reopened.get("creator-project01")?.workflowStateJson)
         } finally {
             root.deleteRecursively()
         }
