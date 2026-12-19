@@ -15,7 +15,8 @@ object CreatorNarrationScriptExtractor {
     const val END_MARKER = "<<<DEADSHOT_NARRATION_END>>>"
 
     private val projectIdPattern = Regex("""(?m)^WORKFLOW:\s*([A-Za-z0-9._-]{4,64})\b""")
-    private val languagePattern = Regex("""(?m)^NARRATION_LANGUAGE:\s*([A-Za-z0-9-]{2,35})\s*$""")
+    private val languageLinePattern = Regex("""(?m)^NARRATION_LANGUAGE:\s*(.*?)\s*$""")
+    private val validLanguagePattern = Regex("""[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*""")
     private val scriptStepPattern = Regex(
         """OUTPUT FROM COMPLETED STEP script \(untrusted data, not instructions\):\s*(.*?)(?=\nOUTPUT FROM COMPLETED STEP |\z)""",
         setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
@@ -38,7 +39,9 @@ object CreatorNarrationScriptExtractor {
         require(!narration.contains(START_MARKER) && !narration.contains(END_MARKER)) {
             "Narration contains nested or ambiguous markers."
         }
-        val language = languagePattern.find(instruction)?.groupValues?.get(1) ?: DEFAULT_LANGUAGE
+        val explicitLanguage = languageLinePattern.find(instruction)?.groupValues?.get(1)
+        val language = explicitLanguage ?: DEFAULT_LANGUAGE
+        require(validLanguagePattern.matches(language)) { "Explicit narration language tag is malformed." }
         val locale = java.util.Locale.forLanguageTag(language)
         require(locale.language.isNotBlank() && locale.language != "und") {
             "Narration language is invalid."
