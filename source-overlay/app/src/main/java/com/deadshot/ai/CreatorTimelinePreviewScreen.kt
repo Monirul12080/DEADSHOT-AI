@@ -153,7 +153,7 @@ fun CreatorTimelinePreviewScreen(
                     "creator-projects/preview-approvals/$projectId/previews"
                 )
                 if (!previewDirectory.exists() && !previewDirectory.mkdirs()) {
-                    errorMessage("Could not create the private preview directory.")
+                    throw IllegalStateException("Could not create the private preview directory.")
                 }
                 val destination = File(previewDirectory, "review-preview.mp4")
                 val generated = previewPipeline.renderPreview(
@@ -214,7 +214,7 @@ fun CreatorTimelinePreviewScreen(
             try {
                 val outputDirectory = File(context.filesDir, "creator-projects/$projectId/render")
                 if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
-                    errorMessage("Could not create the final-render directory.")
+                    throw IllegalStateException("Could not create the final-render directory.")
                 }
                 val destination = File(outputDirectory, "final-documentary.mp4")
                 val result = exportPipeline.exportFinal(
