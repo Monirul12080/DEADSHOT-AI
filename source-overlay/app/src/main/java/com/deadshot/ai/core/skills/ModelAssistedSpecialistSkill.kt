@@ -3,6 +3,7 @@ package com.deadshot.ai.core.skills
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
+import com.deadshot.ai.core.audio.CreatorNarrationScriptExtractor
 import kotlinx.coroutines.CancellationException
 
 /** Bounded model-assisted adapter for text/planning artefacts only; no external tool bridge. */
@@ -23,6 +24,11 @@ class ModelAssistedSpecialistSkill(
                 appendLine("ROLE: ${profile.displayName} (${profile.id})")
                 appendLine("MISSION: ${profile.mission}")
                 appendLine("CAPABILITY LIMIT: TEXT/PLANNING OUTPUT ONLY.")
+                if (id == "documentary_scriptwriter") {
+                    appendLine("SCRIPTWRITER CONTRACT: Return ONLY the spoken narration, without title, headings, scene directions, stage directions, camera notes or editorial commentary.")
+                    appendLine("Tie factual claims to supplied research. Mark uncertainty rather than inventing detail.")
+                    appendLine("Use natural, narration-ready sentences for the installed offline voice engine.")
+                }
                 appendLine("This adapter cannot run live web research, verify source URLs, inspect or render media, run FFmpeg, publish, access accounts, control Android, or create actual media files.")
                 appendLine("Never claim an unavailable engine executed. Never invent sources, quotes, metrics, licences, files, artefacts, checksums, approvals or test results.")
                 appendLine("Distinguish supported information from assumptions. Mark claims requiring live research or media measurement as NEEDS REAL ENGINE / SOURCE.")
@@ -39,9 +45,14 @@ class ModelAssistedSpecialistSkill(
             val response = generate(ModelRequest(prompt, task.sensitivity)).getOrThrow()
             require(response.text.isNotBlank()) { "Specialist model returned an empty response." }
             require(response.text.length <= MAX_OUTPUT_CHARS) { "Specialist output exceeded the safe size limit." }
+            val outputText = if (id == "documentary_scriptwriter") {
+                CreatorNarrationScriptExtractor.START_MARKER + "\n" +
+                    response.text.trim() + "\n" +
+                    CreatorNarrationScriptExtractor.END_MARKER
+            } else response.text
             Result.success(
                 "[MODEL-ASSISTED TEXT ARTEFACT — NOT A PRODUCTION MEDIA RENDER OR INDEPENDENT QA PASS]\n" +
-                    response.text
+                    outputText
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
