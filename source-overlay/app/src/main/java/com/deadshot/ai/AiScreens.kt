@@ -1214,7 +1214,10 @@ fun AssistantChatScreen(
 }
 
 @Composable
-fun ConversationHistoryScreen(onResumeProject: (String) -> Unit = {}) {
+fun ConversationHistoryScreen(
+    onResumeProject: (String) -> Unit = {},
+    onPreviewProject: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
@@ -1412,6 +1415,7 @@ fun ConversationHistoryScreen(onResumeProject: (String) -> Unit = {}) {
                                 Text(project.content.take(500), color = AiText, fontSize = 10.sp, maxLines = 5)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { scope.launch { loadVersions(project.id) } }) { Text("VERSIONS") }
+                                    TextButton(onClick = { onPreviewProject(project.id) }) { Text("PREVIEW / EXPORT") }
                                     if (project.workflowStateJson != null && project.deletedAtEpochMs == null && !project.archived &&
                                         project.status !in setOf("COMPLETED", "COMPLETED_WITH_TEXT_ONLY_STEPS")
                                     ) {
