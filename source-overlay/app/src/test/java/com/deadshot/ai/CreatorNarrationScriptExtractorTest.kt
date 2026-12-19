@@ -37,7 +37,7 @@ class CreatorNarrationScriptExtractorTest {
         val input = instruction(
             CreatorNarrationScriptExtractor.START_MARKER + "\nHello, world.\n" +
                 CreatorNarrationScriptExtractor.END_MARKER
-        ).lines().filterNot { it.startsWith("NARRATION_LANGUAGE:") }.joinToString("\n")
+        ).lines().filterNot { it.trimStart().startsWith("NARRATION_LANGUAGE:") }.joinToString("\n")
         assertEquals("en-US", CreatorNarrationScriptExtractor.extract(input).languageTag)
     }
 
