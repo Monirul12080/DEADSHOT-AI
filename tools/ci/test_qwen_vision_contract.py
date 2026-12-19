@@ -55,15 +55,23 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertIn("OneShotScreenVisionCard(runtime = runtime", main)
         self.assertIn("downloadQwen35MasterBrainBundle()", settings)
         self.assertIn("suspend fun downloadQwen35MasterBrainBundle()", runtime)
+        self.assertIn("installBundledQwen35VisionProjector()", runtime)
         self.assertIn("Install the complete Master Brain + Vision bundle", card)
         self.assertNotIn("downloadQwen35VisionProjector()", card)
         self.assertNotIn("projectorRefreshToken", card)
 
-    def test_apk_remains_arm64_only_and_does_not_embed_gguf(self):
+    def test_apk_bundles_only_qwen_vision_projector_not_text_master_brain(self):
         gradle = self.read("app/build.gradle.kts")
         verifier = (ROOT / "tools/ci/verify_apk.py").read_text(encoding="utf-8")
+        runtime = self.read("app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaRuntime.kt")
+        bundler = (ROOT / "tools/ci/bundle_qwen_vision_projector.py").read_text(encoding="utf-8")
         self.assertIn('abiFilters += listOf("arm64-v8a")', gradle)
-        self.assertIn('if gguf:', verifier)
+        self.assertIn('BUNDLED_GGUF_ALLOWLIST', verifier)
+        self.assertIn('assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf', verifier)
+        self.assertIn('appContext.assets.open(QWEN_VISION_PROJECTOR_ASSET)', runtime)
+        self.assertNotIn('QWEN_VISION_PROJECTOR_URL', runtime)
+        self.assertNotIn('downloadQwen35VisionProjector', runtime)
+        self.assertIn('master brain', bundler.lower())
         self.assertIn('"lib/arm64-v8a/libai-chat.so"', verifier)
 
 

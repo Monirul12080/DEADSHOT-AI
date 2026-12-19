@@ -307,133 +307,60 @@ class LocalLlamaRuntime private constructor(context: Context) {
         } else {
             downloadQwen35()
         }
-        if (!isQwen35VisionInstalled) {
-            downloadQwen35VisionProjector()
-        }
+        // Only the text Master Brain is downloaded; the vision component ships in the APK.
+        if (!isQwen35VisionInstalled) installBundledQwen35VisionProjector()
         return masterBrain
     }
     /**
-     * Downloads the separately quantized Qwen3.5-2B Q8_0 vision projector.
-     * It is optional and never bundled in the APK. Resume is range-checked and
-     * the completed GGUF is accepted only after its pinned SHA-256 matches.
+     * Copies the pinned Qwen vision projector bundled in the APK to app-private storage.
+     * The owner downloads only the Qwen text Master Brain.
      */
-    suspend fun downloadQwen35VisionProjector(): File =
+    suspend fun installBundledQwen35VisionProjector(): File =
         modelFileMutex.withLock { withContext(Dispatchers.IO) {
-            require(isQwen35Installed) { "Install the Qwen3.5-2B Master Brain before its vision projector." }
+            require(isQwen35Installed) { "Install Qwen3.5-2B before activating its vision component." }
             val destination = File(modelDirectory, QWEN_VISION_PROJECTOR_FILE)
             if (destination.isFile &&
                 destination.length() in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES &&
                 CancellableFileDigest.sha256(destination).equals(QWEN_VISION_PROJECTOR_SHA256, ignoreCase = true)
             ) {
-                engineMutex.withLock {
-                    // A valid, unchanged projector can be selected without unloading text inference.
-                    saveQwenProjectorSelection(destination)
-                }
+                engineMutex.withLock { saveQwenProjectorSelection(destination) }
                 return@withContext destination
             }
-
-            val partial = File(modelDirectory, "$QWEN_VISION_PROJECTOR_FILE.part")
-            if (partial.isFile && partial.length() in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES) {
-                val complete = runCatchingCancellable {
-                    validateGgufHeader(partial)
-                    CancellableFileDigest.sha256(partial).equals(QWEN_VISION_PROJECTOR_SHA256, ignoreCase = true)
-                }.getOrDefault(false)
-                if (complete) {
-                    installQwenProjector(partial, destination)
-                    return@withContext destination
-                }
-            }
-            if (partial.length() > MAX_PROJECTOR_SIZE_BYTES) partial.delete()
-            require(StatFs(modelDirectory.absolutePath).availableBytes >= MAX_PROJECTOR_SIZE_BYTES + MINIMUM_FREE_SPACE_BYTES) {
-                "Not enough free storage for the Qwen vision projector. Keep at least 1 GiB free after download."
-            }
-
-            var connection: HttpURLConnection? = null
+            require(StatFs(modelDirectory.absolutePath).availableBytes >=
+                MAX_PROJECTOR_SIZE_BYTES + MINIMUM_FREE_SPACE_BYTES
+            ) { "Not enough free storage for the bundled Qwen vision component. Keep at least 1 GiB free." }
+            val partial = File(modelDirectory, "${QWEN_VISION_PROJECTOR_FILE}.bundle.part")
+            partial.delete()
             try {
-                val existingBytes = partial.length()
-                connection = (URL(QWEN_VISION_PROJECTOR_URL).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = true
-                    connectTimeout = 20_000
-                    readTimeout = 60_000
-                    requestMethod = "GET"
-                    setRequestProperty("Accept-Encoding", "identity")
-                    setRequestProperty("User-Agent", "DEADSHOT-AI-Android/1.0")
-                    if (existingBytes > 0L) setRequestProperty("Range", "bytes=$existingBytes-")
-                }
-                val responseCode = connection.responseCode
-                if (responseCode == 416) {
-                    partial.delete()
-                    throw IOException("The saved Qwen vision-projector partial was rejected. Retry the download.")
-                }
-                require(responseCode == HttpURLConnection.HTTP_OK || responseCode == HttpURLConnection.HTTP_PARTIAL) {
-                    "Qwen vision-projector download returned HTTP $responseCode."
-                }
-                val append = existingBytes > 0L && responseCode == HttpURLConnection.HTTP_PARTIAL
-                if (existingBytes > 0L && !append) partial.delete()
-                val offset = if (append) existingBytes else 0L
-                val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
-                val range = if (responseCode == HttpURLConnection.HTTP_PARTIAL) {
-                    ContentRangeParser.parse(connection.getHeaderField("Content-Range").orEmpty())
-                        ?: throw IOException("Qwen vision projector returned an invalid Content-Range header.")
-                } else null
-                if (range != null) {
-                    require(range.start == offset && range.end == range.total - 1L &&
-                        range.total in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES) {
-                        "Qwen vision-projector byte range is inconsistent or outside the expected size."
-                    }
-                    if (contentLength >= 0L) require(contentLength == range.end - range.start + 1L) {
-                        "Qwen vision-projector Content-Length does not match its byte range."
-                    }
-                }
-                val expectedTotal = range?.total ?: if (contentLength > 0L) offset + contentLength else -1L
-                if (expectedTotal > 0L) {
-                    require(expectedTotal in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES) {
-                        "Qwen vision-projector file size is outside the pinned safety range."
-                    }
-                    require(StatFs(modelDirectory.absolutePath).availableBytes >=
-                        expectedTotal - offset + MINIMUM_FREE_SPACE_BYTES) {
-                        "Free storage became too low during the Qwen vision-projector download."
-                    }
-                }
-
-                connection.inputStream.buffered().use { input ->
-                    FileOutputStream(partial, append).buffered(256 * 1024).use { output ->
+                appContext.assets.open(QWEN_VISION_PROJECTOR_ASSET).buffered().use { input ->
+                    FileOutputStream(partial, false).buffered(COPY_BUFFER_BYTES).use { output ->
                         val buffer = ByteArray(COPY_BUFFER_BYTES)
-                        var total = offset
+                        var total = 0L
                         while (true) {
                             currentCoroutineContext().ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            total += read
-                            require(total <= MAX_PROJECTOR_SIZE_BYTES) {
-                                "Qwen vision-projector download exceeded the 400 MiB safety limit."
-                            }
-                            output.write(buffer, 0, read)
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_PROJECTOR_SIZE_BYTES) { "Bundled Qwen projector exceeds the 400 MiB safety limit." }
+                            output.write(buffer, 0, count)
                         }
                         output.flush()
                     }
                 }
-                val finalLength = partial.length()
-                require(finalLength in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES) {
-                    "Qwen vision-projector download is incomplete; retry to resume it."
-                }
-                if (expectedTotal > 0L) require(finalLength == expectedTotal) {
-                    "Qwen vision-projector download is incomplete ($finalLength of $expectedTotal bytes)."
+                require(partial.length() in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES) {
+                    "Bundled Qwen projector has an unexpected file size."
                 }
                 validateGgufHeader(partial)
                 if (!CancellableFileDigest.sha256(partial).equals(QWEN_VISION_PROJECTOR_SHA256, ignoreCase = true)) {
-                    partial.delete()
-                    throw IOException("Qwen vision-projector SHA-256 verification failed; rejected file deleted.")
+                    throw IOException("Bundled Qwen vision projector failed SHA-256 verification.")
                 }
                 installQwenProjector(partial, destination)
                 destination
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } finally {
-                connection?.disconnect()
+            } catch (error: Throwable) {
+                partial.delete()
+                throw error
             }
         } }
-
     private suspend fun installQwenProjector(partial: File, destination: File) {
         engineMutex.withLock {
             // Keep a text-only Master Brain alive while its first projector is installed.
@@ -706,7 +633,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val QWEN_DOWNLOAD_URL = "https://huggingface.co/gguf/Qwen3.5-2B-GGUF/resolve/19bb3a8fe3d2976d563e3c61e69c75e61806f2bc/qwen3.5-2b-Q4_K_M.gguf"
         private const val QWEN_SHA256 = "9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d"
         private const val QWEN_VISION_PROJECTOR_FILE = "mmproj-Qwen3.5-2B-Q8_0.gguf"
-        private const val QWEN_VISION_PROJECTOR_URL = "https://huggingface.co/wsjwong/Qwen3.5-2B-mmproj-Q8_0-GGUF/resolve/dc8eebd31d8ca65eacc57fd94f1e9828fa7946b8/mmproj-Qwen3.5-2B-Q8_0.gguf"
+        private const val QWEN_VISION_PROJECTOR_ASSET = "models/mmproj-Qwen3.5-2B-Q8_0.gguf"
         private const val QWEN_VISION_PROJECTOR_SHA256 = "3dc9c77a3323342e6a08b85cf715bf8d8d20704fb50723ba2458487703cb9c24"
         private const val MINIMUM_PROJECTOR_SIZE_BYTES = 300L * 1024L * 1024L
         private const val MAX_PROJECTOR_SIZE_BYTES = 400L * 1024L * 1024L

@@ -1443,7 +1443,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
-                    "Qwen Master Brain bundle installed. Text GGUF and local vision projector passed their integrity checks."
+                    "Qwen Master Brain installed. The text GGUF download and bundled local vision projector both passed integrity checks."
                 },
                 onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
             )
@@ -1494,7 +1494,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "One owner action downloads Qwen3.5-2B Q4_K_M plus its pinned local vision projector. Both are stored privately and SHA-256 verified; neither large weight is bundled in the APK.",
+                    "Only the Qwen3.5-2B Q4_K_M text Master Brain is downloaded. Its local vision projector is bundled in the APK and copied to private storage with SHA-256 verification.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
@@ -1507,8 +1507,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     ) {
                         Text(
                             if (busy) "PLEASE WAIT…"
-                            else if (qwenInstalled) "COMPLETE MASTER BRAIN VISION SETUP"
-                            else "DOWNLOAD MASTER BRAIN + VISION"
+                            else if (qwenInstalled) "INSTALL BUNDLED VISION COMPONENT"
+                            else "DOWNLOAD QWEN MASTER BRAIN"
                         )
                     }
                 }
