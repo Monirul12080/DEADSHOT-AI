@@ -165,6 +165,7 @@ jobs:
             --project-root "$PWD"
 
       - name: Upload source snapshot for Brain integration audit
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: DEADSHOT-AI-source-audit-${{ github.run_number }}
