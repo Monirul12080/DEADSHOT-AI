@@ -77,6 +77,31 @@ class CreatorWorkflowPlanFactoryTest {
     }
 
     @Test
+    fun selectedChannelMemoryIsInjectedIntoEverySpecialistStep() {
+        val base = CreatorWorkflowPlanFactory.create("creator-test01", "YouTube Documentary", "Venus")
+        val updated = CreatorWorkflowPlanFactory.attachChannelProfile(
+            base, "the_cosmic_lens", "The Cosmic Lens",
+            "Global English science documentary channel. One fixed primary narrator."
+        )
+        assertTrue(updated.steps.all { it.instruction.contains("CHANNEL_ID: the_cosmic_lens") })
+        assertTrue(updated.steps.all { it.instruction.contains("CHANNEL_NAME: The Cosmic Lens") })
+        assertTrue(updated.steps.all { it.instruction.contains("CHANNEL_PROFILE_MEMORY:") })
+        assertTrue(updated.steps.first { it.skillId == "voice_director" }.instruction.contains("One fixed primary narrator"))
+    }
+
+    @Test
+    fun updatingChannelMemoryReplacesOldContextWithoutLeakingBetweenChannels() {
+        val base = CreatorWorkflowPlanFactory.create("creator-test01", "YouTube Documentary", "Venus")
+        val first = CreatorWorkflowPlanFactory.attachChannelProfile(base, "the_cosmic_lens", "The Cosmic Lens", "Old memory")
+        val updated = CreatorWorkflowPlanFactory.attachChannelProfile(first, "personal_channel", "My Personal Channel", "New memory")
+        val instruction = updated.steps.first().instruction
+        assertTrue(instruction.contains("CHANNEL_ID: personal_channel"))
+        assertTrue(instruction.contains("CHANNEL_PROFILE_MEMORY: New memory"))
+        assertFalse(instruction.contains("CHANNEL_ID: the_cosmic_lens"))
+        assertFalse(instruction.contains("Old memory"))
+    }
+
+    @Test
     fun invalidTopicIsRejected() {
         try {
             CreatorWorkflowPlanFactory.create("creator-test01", "YouTube Documentary", " ")

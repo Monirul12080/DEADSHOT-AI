@@ -57,6 +57,42 @@ object CreatorWorkflowPlanFactory {
             }
         )
     }
+    /**
+     * Copies the selected channel profile into every specialist task, preserving
+     * channel isolation and giving Voiceover a stable channel identity.
+     */
+    fun attachChannelProfile(
+        plan: WorkflowPlan,
+        channelId: String,
+        channelName: String,
+        profileMemory: String
+    ): WorkflowPlan {
+        val normalizedId = channelId.trim().lowercase()
+        require(normalizedId.matches(Regex("[a-z0-9._-]{3,48}"))) { "Channel ID is invalid." }
+        val normalizedName = channelName.replace(Regex("\\s+"), " ").trim().take(100)
+        require(normalizedName.isNotBlank()) { "Channel name is required." }
+        val normalizedMemory = profileMemory.replace(Regex("\\s+"), " ").trim().take(2_000)
+        val channelContext = buildString {
+            appendLine("CHANNEL_ID: $normalizedId")
+            appendLine("CHANNEL_NAME: $normalizedName")
+            append("CHANNEL_PROFILE_MEMORY: $normalizedMemory")
+        }
+        return plan.copy(
+            steps = plan.steps.map { step ->
+                val cleanInstruction = step.instruction.lineSequence()
+                    .filterNot {
+                        it.trimStart().startsWith("CHANNEL_ID:", ignoreCase = true) ||
+                            it.trimStart().startsWith("CHANNEL_NAME:", ignoreCase = true) ||
+                            it.trimStart().startsWith("CHANNEL_PROFILE_MEMORY:", ignoreCase = true)
+                    }
+                    .joinToString("\n")
+                    .trimEnd()
+                val safeBase = cleanInstruction.take((12_000 - channelContext.length - 1).coerceAtLeast(0))
+                step.copy(instruction = safeBase + "\n" + channelContext)
+            }
+        )
+    }
+
 
     fun missingRequiredSkillIds(format: String, plan: WorkflowPlan): List<String> {
         val required = when {

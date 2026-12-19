@@ -35,9 +35,12 @@ class CreatorTimelineMaterializerSkillTest {
         val wave = File(runDirectory, "narration-001.wav")
         writePcm16Wav(wave, 8_000, 1, ShortArray(8_000) { 1_000 })
         val manifest = JSONObject()
-            .put("schema_version", 1)
+            .put("schema_version", 2)
             .put("status", "generated")
             .put("project_id", projectId)
+            .put("channel_id", "the_cosmic_lens")
+            .put("narrator_profile_id", "the_cosmic_lens_primary_narrator_v1")
+            .put("voice_lock_policy", "persist exact offline voice and engine per channel; block silent substitution")
             .put("language_tag", "en-US")
             .put("voice_name", "Offline primary test voice")
             .put("network_required", false)
@@ -120,7 +123,10 @@ class CreatorTimelineMaterializerSkillTest {
         assertEquals(2, timeline.narrationBeats.size)
         assertEquals(3, timeline.clips.size)
         assertEquals(30L, timeline.durationFrames)
-        assertEquals("channel-primary", timeline.primaryNarratorId)
+        assertEquals("the_cosmic_lens_primary_narrator_v1", timeline.primaryNarratorId)
+        assertTrue(timeline.clips.filter { it.track.name == "NARRATION" }.all {
+            it.voiceProfileId == "the_cosmic_lens_primary_narrator_v1"
+        })
 
         val validation = CreatorTimelineValidator.validate(timeline, CreatorTimelineTrustContext())
         assertTrue(validation.mayRenderPreview)

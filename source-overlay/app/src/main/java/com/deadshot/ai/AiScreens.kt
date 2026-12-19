@@ -529,9 +529,31 @@ fun AssistantChatScreen(
                                 val creatorTopic = resumeProject?.topic ?: prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Owner-selected topic:") }
                                     ?.substringAfter(":")?.trim().orEmpty()
+                                val creatorChannelId = prompt.lineSequence()
+                                    .firstOrNull { it.startsWith("Channel ID:") }
+                                    ?.substringAfter(":")?.trim()?.takeIf { it.matches(Regex("[a-zA-Z0-9._-]{3,48}")) }
+                                    ?: "the_cosmic_lens"
+                                val creatorChannelName = prompt.lineSequence()
+                                    .firstOrNull { it.startsWith("Channel name:") }
+                                    ?.substringAfter(":")?.trim()?.take(100)
+                                    .orEmpty()
+                                    .ifBlank { "The Cosmic Lens" }
+                                val creatorChannelProfileMemory = prompt.lineSequence()
+                                    .firstOrNull { it.startsWith("Channel profile memory:") }
+                                    ?.substringAfter(":")?.trim()?.take(2_000)
+                                    .orEmpty()
+                                    .ifBlank { "No custom channel memory was supplied. Follow the selected topic and never invent an audience, niche or channel identity." }
                                 val modelWorkflowPlan = resumeCheckpoint?.plan ?: parsedWorkflow.plan?.let { plan ->
-                                    if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
-                                        CreatorWorkflowPlanFactory.attachOwnerSelectedTopic(plan, creatorTopic)
+                                    if (isCreatorStudioRun) {
+                                        val topicBoundPlan = if (creatorTopic.isNotBlank()) {
+                                            CreatorWorkflowPlanFactory.attachOwnerSelectedTopic(plan, creatorTopic)
+                                        } else plan
+                                        CreatorWorkflowPlanFactory.attachChannelProfile(
+                                            topicBoundPlan,
+                                            creatorChannelId,
+                                            creatorChannelName,
+                                            creatorChannelProfileMemory
+                                        )
                                     } else plan
                                 }
                                 // A checkpoint is the authenticated source of truth. Do not replace
@@ -553,10 +575,16 @@ fun AssistantChatScreen(
                                 }
                                 val fallbackPlan = if (fallbackReason != null) {
                                     runCatching {
-                                        CreatorWorkflowPlanFactory.create(
+                                        val fallback = CreatorWorkflowPlanFactory.create(
                                             workflowId = "creator-" + UUID.randomUUID().toString().take(12),
                                             format = creatorFormat,
                                             topic = creatorTopic
+                                        )
+                                        CreatorWorkflowPlanFactory.attachChannelProfile(
+                                            fallback,
+                                            creatorChannelId,
+                                            creatorChannelName,
+                                            creatorChannelProfileMemory
                                         )
                                     }.getOrNull()
                                 } else null
