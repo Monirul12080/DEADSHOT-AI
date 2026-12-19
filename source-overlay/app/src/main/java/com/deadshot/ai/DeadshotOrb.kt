@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,6 +59,7 @@ internal fun orbMotionProfile(state: String): OrbMotionProfile {
 fun DeadshotOrb(
     state: String = "IDLE",
     compact: Boolean = false,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val profile = orbMotionProfile(state)
@@ -84,6 +86,7 @@ fun DeadshotOrb(
     Canvas(
         modifier = modifier
             .size(if (compact) 58.dp else 232.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .semantics { contentDescription = "DEADSHOT AI spiral Orb, state $state" }
     ) {
         val center = Offset(size.width / 2f, size.height / 2f)
