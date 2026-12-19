@@ -313,7 +313,7 @@ class CreatorTimelineContractTest {
         )
         val report = CreatorTimelineValidator.validate(
             unlinked,
-            CreatorTimelineTrustContext()
+            trust.copy(verifiedClaimIds = emptySet())
         )
 
         assertTrue(report.blockers.toString(), report.mayRenderPreview)
