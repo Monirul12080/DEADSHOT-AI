@@ -231,7 +231,7 @@ class CreatorPcmAudioMixer {
         }
 
         val readers = tracks.map { CreatorPcmWavReader(it.file) }
-        try {
+        return try {
             val outputFrames = tracks.indices.maxOf { index ->
                 val format = readers[index].format
                 val sourceFrames = format.frameCount

@@ -1,11 +1,5 @@
 package com.deadshot.ai.core.skills
 
-private data class CreatorNarrationVisualUnit(
-    val chunkIndex: Int,
-    val text: String,
-    val index: Int = 0
-)
-
 import com.deadshot.ai.core.audio.CreatorNarrationScriptExtractor
 import com.deadshot.ai.core.audio.CreatorNarrationText
 import com.deadshot.ai.core.brain.BrainTask
@@ -31,6 +25,13 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import java.io.File
+
+private data class CreatorNarrationVisualUnit(
+    val chunkIndex: Int,
+    val text: String,
+    val index: Int = 0
+)
+
 
 /**
  * Compiles script + storyboard + verified offline narration into a saved editable timeline.

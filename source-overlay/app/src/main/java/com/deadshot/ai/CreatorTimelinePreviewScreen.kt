@@ -111,18 +111,19 @@ fun CreatorTimelinePreviewScreen(
             val savedApproval = runCatching { approvalStore.load(projectId) }.getOrNull()
             Triple(saved, narration, savedApproval)
         }
+        val narrationManifest = loaded.second
         project = loaded.first
-        narrationTracks = loaded.second?.chunks.orEmpty()
-        narrationVoice = loaded.second?.voiceName.orEmpty()
+        narrationTracks = narrationManifest?.chunks.orEmpty()
+        narrationVoice = narrationManifest?.voiceName.orEmpty()
         approval = loaded.third
         stage = when {
             loaded.first == null -> "No structured timeline has been saved for this project."
-            loaded.second == null -> "Timeline loaded, but no verified offline narration WAV manifest exists yet."
+            narrationManifest == null -> "Timeline loaded, but no verified offline narration WAV manifest exists yet."
             else -> "Timeline and offline narration loaded. Generate a review preview."
         }
-        if (loaded.second != null) {
-            val duration = loaded.second.totalOutputFrames * 1_000L / 48_000L
-            stage += " Narration: ${loaded.second.chunks.size} WAV chunks · ${duration / 60_000L}m ${duration / 1_000L % 60L}s."
+        narrationManifest?.let { manifest ->
+            val duration = manifest.totalOutputFrames * 1_000L / 48_000L
+            stage += " Narration: ${manifest.chunks.size} WAV chunks · ${duration / 60_000L}m ${duration / 1_000L % 60L}s."
         }
     }
 
