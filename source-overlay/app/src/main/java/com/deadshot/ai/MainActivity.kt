@@ -82,6 +82,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
+    var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
         context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
@@ -218,7 +219,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
             composable("home") {
                 DeadshotHomeScreen(
                     runtime = runtime,
-                    onTalk = { nav.navigate("chat") },
+                    onTalk = { requestVoiceOnChat = true; nav.navigate("chat") },
                     onSettings = { nav.navigate("security") },
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onModelSettings = { nav.navigate("offline-model") }
@@ -230,7 +231,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                     onSetup = { nav.navigate("security") },
                     initialPrompt = studioPrompt,
                     workflowScope = workflowScope,
-                    onInitialPromptConsumed = { studioPrompt = null }
+                    onInitialPromptConsumed = { studioPrompt = null },
+                    autoStartVoice = requestVoiceOnChat,
+                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
                 )
             }
             composable("history") { ConversationHistoryScreen() }
