@@ -1,0 +1,407 @@
+package com.deadshot.ai
+
+import android.content.Context
+import android.media.MediaPlayer
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.deadshot.ai.core.media.CreatorAudioMixTrack
+import com.deadshot.ai.core.media.CreatorMp4ExportPipeline
+import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
+import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
+import com.deadshot.ai.core.media.CreatorPreviewApproval
+import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
+import com.deadshot.ai.core.media.CreatorPreviewArtifact
+import com.deadshot.ai.core.media.CreatorTimelineProject
+import com.deadshot.ai.core.media.CreatorTimelineProjectStore
+import com.deadshot.ai.core.media.CreatorTimelineTrustContext
+import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val PreviewBackground = Color(0xFF07090D)
+private val PreviewPanel = Color(0xFF141A24)
+private val PreviewText = Color(0xFFE8EDF5)
+private val PreviewMuted = Color(0xFF98A5B7)
+private val PreviewAccent = Color(0xFF438EFF)
+private val PreviewWarning = Color(0xFFFFC66D)
+
+/**
+ * Project-bound Creator preview and final-export surface.
+ *
+ * This screen loads only previously persisted structured timeline data. It will not translate
+ * storyboard prose into clips or invent trusted evidence, licensed assets, decoded footage or audio.
+ */
+@Composable
+fun CreatorTimelinePreviewScreen(
+    projectId: String,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val protector = remember(context) { AndroidKeystoreCreatorProjectDataProtector() }
+    val timelineStore = remember(context) {
+        CreatorTimelineProjectStore(File(context.filesDir, "creator-media"), protector)
+    }
+    val approvalStore = remember(context) {
+        CreatorPreviewApprovalStore(File(context.filesDir, "creator-projects"), protector)
+    }
+    val previewPipeline = remember { CreatorMp4PreviewPipeline() }
+    val exportPipeline = remember { CreatorMp4ExportPipeline() }
+    val scope = rememberCoroutineScope()
+    val videoView = remember(context) { VideoView(context) }
+
+    var project by remember(projectId) { mutableStateOf<CreatorTimelineProject?>(null) }
+    var narrationTracks by remember(projectId) { mutableStateOf<List<CreatorAudioMixTrack>>(emptyList()) }
+    var narrationVoice by remember(projectId) { mutableStateOf("") }
+    var artifact by remember(projectId) { mutableStateOf<CreatorPreviewArtifact?>(null) }
+    var approval by remember(projectId) { mutableStateOf<CreatorPreviewApproval?>(null) }
+    var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
+    var busy by remember(projectId) { mutableStateOf(false) }
+    var reviewed by remember(projectId) { mutableStateOf(false) }
+    var stage by remember(projectId) { mutableStateOf("Loading saved timeline…") }
+    var progress by remember(projectId) { mutableStateOf(0f) }
+    var errorMessage by remember(projectId) { mutableStateOf("") }
+    var renderJob by remember(projectId) { mutableStateOf<Job?>(null) }
+
+    val trust = remember(projectId) { CreatorTimelineTrustContext() }
+
+    LaunchedEffect(projectId) {
+        val loaded = withContext(Dispatchers.IO) {
+            val saved = timelineStore.load(projectId)
+            val narration = CreatorNarrationManifestLoader.loadLatest(context.filesDir, projectId)
+            val savedApproval = runCatching { approvalStore.load(projectId) }.getOrNull()
+            Triple(saved, narration, savedApproval)
+        }
+        project = loaded.first
+        narrationTracks = loaded.second?.chunks.orEmpty()
+        narrationVoice = loaded.second?.voiceName.orEmpty()
+        approval = loaded.third
+        stage = when {
+            loaded.first == null -> "No structured timeline has been saved for this project."
+            loaded.second == null -> "Timeline loaded, but no verified offline narration WAV manifest exists yet."
+            else -> "Timeline and offline narration loaded. Generate a review preview."
+        }
+        if (loaded.second != null) {
+            val duration = loaded.second.totalOutputFrames * 1_000L / 48_000L
+            stage += " Narration: ${loaded.second.chunks.size} WAV chunks · ${duration / 60_000L}m ${duration / 1_000L % 60L}s."
+        }
+    }
+
+    val projectValue = project
+    val validator = remember(projectValue) {
+        projectValue?.let { com.deadshot.ai.core.media.CreatorTimelineValidator.validate(it, trust) }
+    }
+    val canPreview = projectValue != null && narrationTracks.isNotEmpty() &&
+        validator?.mayRenderPreview == true && !busy
+    val canFinalRender = projectValue != null && narrationTracks.isNotEmpty() &&
+        approval?.ownerConfirmed == true && validator?.mayRenderFinal == true && !busy
+
+    fun runPreview() {
+        val selected = project ?: return
+        errorMessage = ""
+        busy = true
+        reviewed = false
+        approval = null
+        finalFile = null
+        stage = "Preparing proxy preview…"
+        progress = 0f
+        videoView.stopPlayback()
+        renderJob?.cancel()
+        renderJob = scope.launch {
+            try {
+                val previewDirectory = File(
+                    context.filesDir,
+                    "creator-projects/preview-approvals/$projectId/previews"
+                )
+                if (!previewDirectory.exists() && !previewDirectory.mkdirs()) {
+                    throw IllegalStateException("Could not create the private preview directory.")
+                }
+                val destination = File(previewDirectory, "review-preview.mp4")
+                val generated = previewPipeline.renderPreview(
+                    project = selected,
+                    trust = trust,
+                    audioTracks = narrationTracks,
+                    destination = destination,
+                    onProgress = { label, completed, total ->
+                        scope.launch(Dispatchers.Main.immediate) {
+                            stage = label
+                            progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                        }
+                    }
+                )
+                artifact = generated
+                stage = "Preview ready. Watch it before approving."
+                progress = 1f
+            } catch (cancelled: CancellationException) {
+                stage = "Preview generation cancelled."
+                throw cancelled
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Preview generation failed."
+                stage = "Preview blocked or failed."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun approvePreview() {
+        val generated = artifact ?: return
+        if (!reviewed || busy) return
+        busy = true
+        errorMessage = ""
+        renderJob = scope.launch {
+            try {
+                val receipt = generated.approveByOwner()
+                withContext(Dispatchers.IO) { approvalStore.save(receipt) }
+                approval = receipt
+                stage = "Owner approval saved. Final 2K render is unlocked."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Could not save preview approval."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun renderFinal() {
+        val selected = project ?: return
+        val receipt = approval ?: return
+        errorMessage = ""
+        busy = true
+        stage = "Preparing final documentary export…"
+        progress = 0f
+        renderJob?.cancel()
+        renderJob = scope.launch {
+            try {
+                val outputDirectory = File(context.filesDir, "creator-projects/$projectId/render")
+                if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
+                    throw IllegalStateException("Could not create the final-render directory.")
+                }
+                val destination = File(outputDirectory, "final-documentary.mp4")
+                val result = exportPipeline.exportFinal(
+                    project = selected,
+                    trust = trust,
+                    audioTracks = narrationTracks,
+                    approval = receipt,
+                    destination = destination,
+                    onProgress = { label, completed, total ->
+                        scope.launch(Dispatchers.Main.immediate) {
+                            stage = label
+                            progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                        }
+                    }
+                )
+                finalFile = result.file
+                stage = "Final MP4 exported and metadata QC passed."
+                progress = 1f
+            } catch (cancelled: CancellationException) {
+                stage = "Final render cancelled."
+                throw cancelled
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Final MP4 export failed."
+                stage = "Final export blocked or failed."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    androidx.compose.runtime.DisposableEffect(videoView) {
+        onDispose {
+            renderJob?.cancel()
+            videoView.stopPlayback()
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize()
+            .background(PreviewBackground)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("MOTION STUDIO · PREVIEW", color = PreviewText, fontSize = 16.sp)
+                Text("Project $projectId", color = PreviewMuted, fontSize = 10.sp)
+            }
+            TextButtonCompat(onClick = onBack, label = "BACK")
+        }
+
+        if (projectValue == null) {
+            StatusPanel(
+                title = "STRUCTURED TIMELINE NOT FOUND",
+                body = "This project currently has workflow text/checkpoints only. Save an editable CreatorTimelineProject from the storyboard/scene-planning stage before video preview can run.",
+                warning = true
+            )
+        } else {
+            StatusPanel(
+                title = projectValue.title,
+                body = "${projectValue.canvas.width}×${projectValue.canvas.height} · ${projectValue.canvas.frameRateNumerator}/${projectValue.canvas.frameRateDenominator} fps · ${projectValue.durationFrames} frames",
+                warning = false
+            )
+            StatusPanel(
+                title = "NARRATION INPUT",
+                body = if (narrationTracks.isEmpty()) {
+                    "No complete SHA-256 verified offline Android TTS WAV manifest was found for this project."
+                } else {
+                    "$narrationVoice · ${narrationTracks.size} verified WAV chunks · music/ambience/SFX tracks have not been attached yet."
+                },
+                warning = narrationTracks.isEmpty()
+            )
+
+            if (validator != null && validator.blockers.isNotEmpty()) {
+                StatusPanel(
+                    title = "PREVIEW BLOCKERS",
+                    body = validator.blockers.take(8).joinToString("\n") { "${it.code}: ${it.message}" },
+                    warning = true
+                )
+            }
+            if (validator != null && validator.warnings.isNotEmpty()) {
+                StatusPanel(
+                    title = "FINAL EXPORT HOLD",
+                    body = validator.warnings.take(8).joinToString("\n") { "${it.code}: ${it.message}" },
+                    warning = true
+                )
+            }
+
+            if (artifact != null) {
+                StatusPanel(
+                    title = "REVIEW PREVIEW · ${artifact!!.width}×${artifact!!.height}",
+                    body = "${artifact!!.durationMillis / 1_000L}s · SHA-256 ${artifact!!.sha256.take(16)}…",
+                    warning = false
+                )
+                AndroidView(
+                    factory = { ctx ->
+                        videoView.apply {
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                            setMediaController(MediaController(ctx).also { it.setAnchorView(this) })
+                        }
+                    },
+                    update = { view ->
+                        val path = artifact!!.file.absolutePath
+                        if (view.tag != path) {
+                            view.tag = path
+                            view.setVideoPath(path)
+                            view.setOnPreparedListener { player: MediaPlayer -> player.isLooping = true }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(220.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { videoView.start() }, enabled = !busy) { Text("PLAY") }
+                    OutlinedButton(onClick = { videoView.pause() }, enabled = !busy) { Text("PAUSE") }
+                    OutlinedButton(onClick = { videoView.seekTo(0); videoView.start() }, enabled = !busy) { Text("REPLAY") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = reviewed, onCheckedChange = { reviewed = it }, enabled = !busy)
+                    Text("I have watched and reviewed this preview.", color = PreviewText, fontSize = 11.sp)
+                }
+                Button(
+                    onClick = ::approvePreview,
+                    enabled = reviewed && !busy && approval == null,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
+                ) {
+                    Text(if (approval?.ownerConfirmed == true) "PREVIEW APPROVED" else "APPROVE PREVIEW")
+                }
+            }
+
+            Button(
+                onClick = ::runPreview,
+                enabled = canPreview,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
+            ) {
+                Text(if (busy) "WORKING…" else "GENERATE 960P REVIEW PREVIEW")
+            }
+            Button(
+                onClick = ::renderFinal,
+                enabled = canFinalRender,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF286B52))
+            ) {
+                Text("RENDER FINAL ${projectValue.canvas.width}×${projectValue.canvas.height} MP4")
+            }
+        }
+
+        if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        Text(stage, color = PreviewMuted, fontSize = 11.sp)
+        if (errorMessage.isNotBlank()) {
+            StatusPanel(title = "BLOCKER / ERROR", body = errorMessage, warning = true)
+        }
+        finalFile?.let { file ->
+            StatusPanel(
+                title = "FINAL DOCUMENTARY READY",
+                body = "${file.name} · ${file.length() / (1024L * 1024L)} MiB · saved in app-private project storage.",
+                warning = false
+            )
+        }
+        Text(
+            "Preview/export currently use verified narration WAV only. Visual footage needs a trusted asset decoder and cleared source IDs; material claims need host-verified evidence. This screen never invents those inputs.",
+            color = PreviewMuted,
+            fontSize = 10.sp
+        )
+    }
+}
+
+@Composable
+private fun StatusPanel(title: String, body: String, warning: Boolean) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = PreviewPanel)
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, color = if (warning) PreviewWarning else PreviewAccent, fontSize = 10.sp)
+            Text(body, color = PreviewText, fontSize = 11.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun TextButtonCompat(onClick: () -> Unit, label: String) {
+    OutlinedButton(onClick = onClick) { Text(label) }
+}

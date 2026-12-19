@@ -68,7 +68,6 @@ class CreatorTimelineCanvasRenderer(
         }
 
         val active = CreatorFrameMath.activeVisuals(project, frameIndex)
-        require(active.isNotEmpty()) { "No visual clip is active at this frame." }
 
         val canvasSpec = project.canvas
         val pixelCount = canvasSpec.width.toLong() * canvasSpec.height.toLong()
