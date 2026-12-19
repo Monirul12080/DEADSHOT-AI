@@ -144,7 +144,7 @@ class CreatorMediaEngineTest {
         assertEquals(48_000, format.sampleRate)
         assertEquals(2, format.channels)
         assertEquals(480L, result.frameCount)
-        assertEquals(20L, result.durationMillis)
+        assertEquals(10L, result.durationMillis)
         assertEquals(480L * 2L * 2L, format.dataBytes)
     }
 
