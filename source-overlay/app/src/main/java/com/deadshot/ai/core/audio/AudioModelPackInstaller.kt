@@ -62,7 +62,11 @@ class AudioModelPackInstaller(
         withContext(Dispatchers.IO) {
             val pack = AudioModelPackCatalog.wakeWord
             val archiveSpec = pack.assets.single()
-            val archive = downloadVerified(pack.id, archiveSpec)
+            val bundledFiles = requiredKwsFiles().filterNot { it == "keywords.txt" }
+            val hasBundledPack = bundledFiles.all { name ->
+                hasBundledAsset("audio/models/wake-word/deadshot-en/$name")
+            }
+            val archive = if (hasBundledPack) null else downloadVerified(pack.id, archiveSpec)
             val target = File(root, "wake-word/deadshot-en")
             val staging = File(root, "wake-word/.deadshot-en-staging")
             val backup = File(root, "wake-word/.deadshot-en-backup")
@@ -70,7 +74,13 @@ class AudioModelPackInstaller(
             if (!staging.mkdirs()) throw IOException("Could not create Wake Word staging directory.")
 
             try {
-                extractVerifiedKwsArchive(archive, staging)
+                if (archive != null) {
+                    extractVerifiedKwsArchive(archive, staging)
+                } else {
+                    bundledFiles.forEach { name ->
+                        copyBundledAsset("audio/models/wake-word/deadshot-en/$name", File(staging, name))
+                    }
+                }
                 installBundledDeadshotKeywordFile(staging, archiveSpec.sha256)
                 val required = requiredKwsFiles()
                 required.forEach { name ->
@@ -99,7 +109,7 @@ class AudioModelPackInstaller(
                     throw IOException("Could not atomically install the verified Wake Word model.")
                 }
                 backup.deleteRecursively()
-                archive.delete()
+                archive?.delete()
                 installedWakeWordModel(target)
             } catch (error: Throwable) {
                 staging.deleteRecursively()
@@ -160,7 +170,6 @@ class AudioModelPackInstaller(
     suspend fun installSileroVadPack(): InstalledSileroVadModel = mutex.withLock {
         withContext(Dispatchers.IO) {
             val spec = AudioModelPackCatalog.sileroVad.assets.single()
-            val downloaded = downloadVerified(AudioModelPackCatalog.SILERO_VAD_ID, spec)
             val parent = File(root, "vad")
             val staging = File(parent, ".silero-v4-staging")
             val target = File(parent, "silero-v4-16khz")
@@ -172,7 +181,13 @@ class AudioModelPackInstaller(
             if (!staging.mkdirs()) throw IOException("Could not create Silero VAD staging directory.")
             try {
                 val stagedModel = File(staging, spec.fileName)
-                downloaded.copyTo(stagedModel, overwrite = true)
+                val bundledPath = "audio/models/vad/" + spec.fileName
+                if (hasBundledAsset(bundledPath)) {
+                    copyBundledAsset(bundledPath, stagedModel)
+                } else {
+                    downloadVerified(AudioModelPackCatalog.SILERO_VAD_ID, spec)
+                        .copyTo(stagedModel, overwrite = true)
+                }
                 require(stagedModel.length() == spec.sizeBytes) {
                     "Silero VAD model size does not match the pinned release asset."
                 }
@@ -596,6 +611,31 @@ class AudioModelPackInstaller(
         }
     }
 
+    private fun hasBundledAsset(assetPath: String): Boolean {
+        val separator = assetPath.lastIndexOf('/')
+        if (separator <= 0 || separator == assetPath.lastIndex) return false
+        val directory = assetPath.substring(0, separator)
+        val fileName = assetPath.substring(separator + 1)
+        return appContext.assets.list(directory)?.contains(fileName) == true
+    }
+
+    private fun copyBundledAsset(assetPath: String, destination: File) {
+        val parent = destination.parentFile
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw IOException("Could not create app-private bundled audio model directory.")
+        }
+        appContext.assets.open(assetPath).buffered().use { input ->
+            FileOutputStream(destination).buffered(COPY_BUFFER_BYTES).use { output ->
+                val buffer = ByteArray(COPY_BUFFER_BYTES)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                }
+                output.flush()
+            }
+        }
+    }
     private fun requiredKwsFiles() = listOf(
         "encoder-epoch-12-avg-2-chunk-16-left-64.onnx",
         "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
