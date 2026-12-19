@@ -535,27 +535,16 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         }
 
-        // Disk size is only a rough proxy for runtime memory. Require a conservative
-        // amount of free RAM before native allocation to reduce OOM risk on 6 GB phones.
+        // Load the text-only Master Brain first. Do not count or initialize the
+        // optional ~360 MiB vision projector until an image is actually analyzed.
         val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
-        val projector = selectedProjector
-        val projectorBytes = if (selectedModelId == MODEL_ID_QWEN35 && projector != null) {
-            projector.length()
-        } else 0L
-        if (selectedModelId == MODEL_ID_QWEN35 && projector != null) {
-            require(projectorBytes in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES &&
-                CancellableFileDigest.sha256(projector).equals(QWEN_VISION_PROJECTOR_SHA256, ignoreCase = true)) {
-                "The installed Qwen vision projector failed size or SHA-256 verification. Download it again from Security."
-            }
-            validateGgufHeader(projector)
-        }
-        val estimatedRequiredRam = maxOf(
-            MINIMUM_AVAILABLE_RAM_BYTES,
-            model.length() + projectorBytes + (model.length() + projectorBytes) / 4L + MODEL_LOAD_HEADROOM_BYTES
-        )
+        val estimatedRequiredRam = LocalModelMemoryBudget.requiredRamBytes(model.length())
         require(memoryInfo.availMem >= estimatedRequiredRam) {
-            "Not enough free RAM to load this GGUF safely. Close other apps or choose a smaller quantized model."
+            "Not enough free RAM for the low-memory Qwen text profile: Android reports " +
+                "${memoryInfo.availMem / (1024L * 1024L)} MB available; about " +
+                "${estimatedRequiredRam / (1024L * 1024L)} MB is recommended. " +
+                "Close background apps, refresh RAM and retry. The vision projector is not loaded for text chat."
         }
 
         val initialized = withTimeout(90_000L) {
@@ -576,15 +565,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 "When a verified local Qwen vision projector is active, you may analyze the supplied image; otherwise never claim to see images. " +
                 "Keep output bounded and concise unless the user requests detail."
         engine.setSystemPrompt(systemPrompt)
-        if (selectedModelId == MODEL_ID_QWEN35 && projector != null) {
-            val status = QwenVisionNative.instance.initializeProjector(projector.absolutePath)
-            if (status != 0) {
-                runCatching { engine.cleanUp() }
-                initializedProjectorPath = null
-                throw IOException("Qwen vision projector initialization failed (native status $status).")
-            }
-            initializedProjectorPath = projector.absolutePath
-        }
+        // Local vision is initialized lazily by analyzeImageBytes(), not during text-model load.
         } } }
 
     suspend fun unloadModel() = engineMutex.withLock { withContext(Dispatchers.IO) {
@@ -592,12 +573,39 @@ class LocalLlamaRuntime private constructor(context: Context) {
         initializedProjectorPath = null
     } }
 
+    /**
+     * Verify and load the optional projector only for an explicit image request.
+     * Caller holds engineMutex and runs on Dispatchers.IO.
+     */
+    private suspend fun ensureVisionProjectorLoadedLocked() {
+        check(isQwen35Loaded) { "Load the Qwen3.5-2B text Master Brain before image analysis." }
+        val model = selectedModel ?: throw IOException("The verified Qwen text model is missing.")
+        val projector = selectedProjector
+            ?: throw IOException("Download the Qwen Q8_0 vision component before local image analysis.")
+        require(projector.length() in MINIMUM_PROJECTOR_SIZE_BYTES..MAX_PROJECTOR_SIZE_BYTES &&
+            CancellableFileDigest.sha256(projector).equals(QWEN_VISION_PROJECTOR_SHA256, ignoreCase = true)) {
+            "The installed Qwen vision projector failed verification. Complete the vision setup again."
+        }
+        validateGgufHeader(projector)
+        if (initializedProjectorPath == projector.absolutePath) return
+
+        val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        val required = LocalModelMemoryBudget.requiredRamBytes(model.length(), projector.length())
+        require(memoryInfo.availMem >= required) {
+            "Local image analysis needs more free RAM: Android reports " +
+                "${memoryInfo.availMem / (1024L * 1024L)} MB; about " +
+                "${required / (1024L * 1024L)} MB is recommended. Text chat remains available."
+        }
+        val status = QwenVisionNative.instance.initializeProjector(projector.absolutePath)
+        if (status != 0) throw IOException("Qwen vision projector initialization failed (native status $status).")
+        initializedProjectorPath = projector.absolutePath
+    }
+
     /** Copies one bounded JPEG to cache for libmtmd and always removes it afterwards. */
     suspend fun analyzeImageBytes(bytes: ByteArray, prompt: String, maxTokens: Int = 256): String =
         engineMutex.withLock { withContext(Dispatchers.IO) {
-            require(isQwen35VisionLoaded) {
-                "Load Qwen3.5-2B with its verified Q8_0 vision projector before local image analysis."
-            }
+            ensureVisionProjectorLoadedLocked()
             require(bytes.isNotEmpty() && bytes.size <= MAX_SCREEN_IMAGE_BYTES) {
                 "Screen image is empty or exceeds the 2 MiB local-vision limit."
             }
@@ -704,8 +712,6 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MAX_MODEL_BYTES = 1_500L * 1024L * 1024L
         private const val MINIMUM_FREE_SPACE_BYTES = 1_000L * 1024L * 1024L
         private const val MINIMUM_USABLE_MODEL_BYTES = 128L * 1024L * 1024L
-        private const val MINIMUM_AVAILABLE_RAM_BYTES = 1_500L * 1024L * 1024L
-        private const val MODEL_LOAD_HEADROOM_BYTES = 512L * 1024L * 1024L
         private const val MAX_PROMPT_CHARACTERS = 6_000
         private const val DEFAULT_OUTPUT_TOKENS = 256
         private const val GENERATION_TIMEOUT_MS = 180_000L
