@@ -48,26 +48,26 @@ class ModelRouter(providers: List<ModelProvider> = emptyList()) {
                 when {
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.CONFIDENTIAL ->
-                        "Confidential data cannot be sent to Qwen Cloud. Choose the local-only Qwen route."
+                        "Confidential data cannot be sent to optional cloud provider. Choose the local-only Qwen route."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         snapshot.none { !it.isLocal && it.isReady } ->
-                        "Qwen Cloud is not configured or ready. Add the Model Studio API key, workspace ID and region in Security."
+                        "optional cloud provider is not configured or ready. Add the online provider API key in Security in Security."
                     request.providerMode == ProviderMode.CLOUD_ONLY &&
                         request.sensitivity == DataSensitivity.PERSONAL &&
                         snapshot.any { !it.isLocal && it.isReady } ->
-                        "Personal-data transfer to Qwen Cloud is disabled. Enable the explicit privacy opt-in in Security."
+                        "Personal-data transfer to optional cloud provider is disabled. Enable the explicit privacy opt-in in Security."
                     request.image != null && request.providerMode != ProviderMode.CLOUD_ONLY &&
                         snapshot.none { it.isReady && it.isLocal && it.supportsImages } ->
-                        "Local Qwen vision is not ready. Install and load its Q8_0 projector, or explicitly choose the approved Qwen Cloud action."
+                        "Local Qwen vision is not ready. Install and load its Q8_0 projector, or explicitly choose the approved optional cloud provider action."
                     request.providerMode == ProviderMode.LOCAL_ONLY &&
                         snapshot.none { it.isReady && it.isLocal } ->
                         "Local Qwen is not loaded. Install and load Qwen3.5-2B in Security."
                     request.sensitivity == DataSensitivity.CONFIDENTIAL ->
                         "Confidential requests are device-only. Load Qwen3.5-2B to process this message locally."
                     snapshot.none { it.isReady } ->
-                        "No AI model is ready. Download and load Qwen3.5-2B or configure the optional Qwen Cloud provider."
+                        "No AI model is ready. Download and load Qwen3.5-2B or configure the optional optional cloud provider provider."
                     else ->
-                        "No configured Qwen provider is permitted to process this request's data sensitivity."
+                        "No configured AI provider is permitted to process this request's data sensitivity."
                 }
             )
     }
