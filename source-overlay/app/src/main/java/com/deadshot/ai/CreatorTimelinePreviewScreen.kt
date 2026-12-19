@@ -107,7 +107,7 @@ fun CreatorTimelinePreviewScreen(
     LaunchedEffect(projectId) {
         val loaded = withContext(Dispatchers.IO) {
             val saved = timelineStore.load(projectId)
-            val narration = CreatorNarrationManifestLoader.loadLatest(context.filesDir, projectId)
+            val narration = CreatorNarrationManifestLoader.loadLatest(File(context.filesDir, "creator-projects"), projectId)
             val savedApproval = runCatching { approvalStore.load(projectId) }.getOrNull()
             Triple(saved, narration, savedApproval)
         }
