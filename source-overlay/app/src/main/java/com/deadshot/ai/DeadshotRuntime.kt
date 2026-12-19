@@ -7,6 +7,7 @@ import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.models.BundledModelAssets
 import com.deadshot.ai.core.audio.BundledTtsAssets
+import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
 import com.deadshot.ai.core.audio.OfflineAsrRuntime
 import com.deadshot.ai.core.audio.AudioModelPackInstaller
 import com.deadshot.ai.core.audio.AudioIntelligenceServiceBridge
@@ -23,6 +24,7 @@ import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
+import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
 /** Wires local Qwen Master Brain, local memory/knowledge, optional Qwen Cloud and shared audio intelligence. */
@@ -86,6 +88,13 @@ class DeadshotRuntime(context: Context) {
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generate(request) },
             excludedSkillIds = setOf("research_verification")
+        )
+        val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
+        skillRegistry.register(
+            CreatorVoiceoverSkill(
+                profile = voiceProfile,
+                engine = AndroidPlatformNarrationEngine(context.applicationContext)
+            )
         )
         val researchProfile = professionalSkillProfiles.first { it.id == "research_verification" }
         skillRegistry.register(
