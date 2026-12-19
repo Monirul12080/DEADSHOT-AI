@@ -142,7 +142,8 @@ class CreatorProjectHistoryStore(
                 format = snapshot.format,
                 topic = snapshot.topic,
                 status = snapshot.status,
-                content = snapshot.content
+                content = snapshot.content,
+                workflowStateJson = snapshot.workflowStateJson
             )
         )
         return true
@@ -293,6 +294,6 @@ class CreatorProjectHistoryStore(
         const val MAX_VERSIONS = 8
         const val MAX_CONTENT_CHARS = 60_000
         const val MAX_WORKFLOW_STATE_CHARS = 48_000
-        const val MAX_STORAGE_FILE_BYTES = MAX_CONTENT_CHARS * 4L + 2_048L
+        const val MAX_STORAGE_FILE_BYTES = (MAX_CONTENT_CHARS + MAX_WORKFLOW_STATE_CHARS) * 4L + 8_192L
     }
 }
