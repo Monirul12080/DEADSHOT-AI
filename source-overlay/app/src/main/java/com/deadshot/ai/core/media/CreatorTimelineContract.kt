@@ -166,7 +166,7 @@ object CreatorTimelineValidator {
         val margins = listOf(canvas.safeTopPx, canvas.safeRightPx, canvas.safeBottomPx, canvas.safeLeftPx)
         if (margins.any { it < 0 } ||
             canvas.safeLeftPx.toLong() + canvas.safeRightPx.toLong() >= canvas.width.toLong() ||
-            canvas.safeTopPx.toLong() + canvas.safeBottomPx.toLong() >= canvas.height.toLong
+            canvas.safeTopPx.toLong() + canvas.safeBottomPx.toLong() >= canvas.height.toLong()
         ) {
             blocker("SAFE_AREA_INVALID", project.id, "Safe-area margins must be non-negative and leave a usable canvas.")
         }
