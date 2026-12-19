@@ -478,7 +478,6 @@ fun AssistantChatScreen(
                                         lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · using the built-in safe sequence. ${fallbackReason ?: "The model plan was incomplete or invalid."}")
                                     }
                                     lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · ${plan.title} · ${plan.steps.size} steps")
-                                    val stepTranscript = StringBuilder()
                                     val completedStepResults = resumeCheckpoint?.completedSteps?.toMutableList() ?: mutableListOf()
                                     val initialWorkflowState = WorkflowCheckpointCodec.encode(plan, completedStepResults)
                                     if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
@@ -523,7 +522,6 @@ fun AssistantChatScreen(
                                             WorkflowStepStatus.RUNNING -> "RUNNING"
                                         }
                                         val stepText = "WORKFLOW STEP ${step.stepId} · $label\\n${step.message}".take(2_400)
-                                        stepTranscript.appendLine(stepText)
                                         lines += ChatLine(nextId++, false, stepText)
                                         if (step.status == WorkflowStepStatus.SUCCEEDED) {
                                             completedStepResults.removeAll { it.stepId == step.stepId }
