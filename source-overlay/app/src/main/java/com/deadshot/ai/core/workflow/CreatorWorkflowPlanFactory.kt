@@ -88,10 +88,10 @@ object CreatorWorkflowPlanFactory {
                             it.trimStart().startsWith("CHANNEL_NAME:", ignoreCase = true) ||
                             it.trimStart().startsWith("CHANNEL_PROFILE_MEMORY:", ignoreCase = true)
                     }
-                    .joinToString("\\n")
+                    .joinToString("\n")
                     .trimEnd()
                 val safeBase = cleanInstruction.take((12_000 - channelContext.length - 1).coerceAtLeast(0))
-                step.copy(instruction = safeBase + "\\n" + channelContext)
+                step.copy(instruction = safeBase + "\n" + channelContext)
             }
         )
     }
