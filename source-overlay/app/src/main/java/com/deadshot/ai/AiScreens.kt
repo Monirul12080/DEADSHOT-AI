@@ -347,6 +347,7 @@ fun AssistantChatScreen(
     fun speakResponse(text: String) {
         if (!ttsReady) {
             voiceStatus = "System text-to-speech is not ready or has no supported voice."
+            AudioUiStateStore.error("System text-to-speech is not ready.")
             return
         }
         runCatching {
@@ -689,7 +690,9 @@ fun AssistantChatScreen(
                             }
                         )
                         busy = false
-                        AudioUiStateStore.thinkingFinished()
+                        AudioUiStateStore.thinkingFinished(
+                            listeningAgain = AudioCaptureController.isActive
+                        )
                     }
     }
 
@@ -737,7 +740,8 @@ fun AssistantChatScreen(
                     if (activeUtteranceId != utteranceId) return@post
                     activeUtteranceId = null
                     isSpeaking = false
-                    AudioUiStateStore.idle("Speech playback finished.")
+                    if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                    else AudioUiStateStore.idle("Speech playback finished.")
                     voiceStatus = "Speech playback finished."
                 }
             }
@@ -746,7 +750,8 @@ fun AssistantChatScreen(
                     if (activeUtteranceId != utteranceId) return@post
                     activeUtteranceId = null
                     isSpeaking = false
-                    AudioUiStateStore.idle(
+                    if (AudioCaptureController.isActive) AudioUiStateStore.armed()
+                    else AudioUiStateStore.idle(
                         if (interrupted) "Speech playback interrupted." else "Speech playback stopped."
                     )
                 }
