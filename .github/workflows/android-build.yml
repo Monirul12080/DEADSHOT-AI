@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, 'ui/**', 'ai/**', 'audio/**', 'integration/**', 'upgrade/**']
   pull_request:
-    branches: [main, 'ui/**', 'ai/**']
+    branches: [main, 'ui/**', 'ai/**', 'integration/**', 'upgrade/**']
   workflow_dispatch:
 
 permissions:
