@@ -414,7 +414,14 @@ fun AssistantChatScreen(
                                 if (prompt.length > boundedCurrentPrompt.length) append("\n[Request truncated to fit the on-device context budget.]")
                             // Preserve the current owner request and full skill directory within a bounded prompt.
                             }.take(7_600)
-                            brain.generate(ModelRequest(contextualPrompt, sensitivity)).getOrThrow()
+                            if (resumeCheckpoint != null) {
+                                com.deadshot.ai.core.brain.ModelResponse(
+                                    text = "Resuming the saved Creator workflow from its verified checkpoint.",
+                                    providerId = "saved-checkpoint"
+                                )
+                            } else {
+                                brain.generate(ModelRequest(contextualPrompt, sensitivity)).getOrThrow()
+                            }
                         }
 
                         result.fold(
