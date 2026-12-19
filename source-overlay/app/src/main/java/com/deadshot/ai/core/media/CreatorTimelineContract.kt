@@ -277,7 +277,7 @@ object CreatorTimelineValidator {
             val visualIntervals = project.clips
                 .filter {
                     it.track.isVisual && beat.id in it.beatIds &&
-                        it.visualTreatment in NON_STATIC_VISUALS &&
+                        it.visualTreatment != null && it.visualTreatment != CreatorVisualTreatment.STATIC_IMAGE &&
                         !it.motionDescription.isNullOrBlank()
                 }
                 .mapNotNull { clip -> safeInterval(clip.startFrame, clip.durationFrames) }
