@@ -591,7 +591,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
         val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-        val required = LocalModelMemoryBudget.requiredRamBytes(model.length(), projector.length())
+        val required = LocalModelMemoryBudget.requiredAdditionalVisionRamBytes(projector.length())
         require(memoryInfo.availMem >= required) {
             "Local image analysis needs more free RAM: Android reports " +
                 "${memoryInfo.availMem / (1024L * 1024L)} MB; about " +
