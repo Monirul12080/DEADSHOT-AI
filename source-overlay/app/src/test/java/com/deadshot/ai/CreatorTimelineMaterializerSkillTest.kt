@@ -108,13 +108,20 @@ class CreatorTimelineMaterializerSkillTest {
             CANVAS_PROFILE: LANDSCAPE_1920X1080
         """.trimIndent()
 
-        val result = skill.execute(
+        val execution = skill.execute(
             BrainTask(
                 id = "materialize-1",
                 instruction = instruction,
                 skillId = "creator_timeline_materializer"
             )
-        ).getOrThrow()
+        )
+        val executionFailure = execution.exceptionOrNull()
+        assertTrue(
+            "Timeline materializer failed with: " +
+                (executionFailure?.stackTraceToString() ?: "unknown failure"),
+            execution.isSuccess
+        )
+        val result = execution.getOrThrow()
 
         assertTrue(result.contains("[EDITABLE CREATOR TIMELINE SAVED]"))
         val timeline = store.load(projectId)
