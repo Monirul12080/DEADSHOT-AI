@@ -529,7 +529,7 @@ fun AssistantChatScreen(
                                                 stepId = step.stepId,
                                                 skillId = step.skillId,
                                                 status = WorkflowStepStatus.SUCCEEDED,
-                                                message = step.message.take(4_000)
+                                                message = step.message.take(1_000)
                                             )
                                         }
                                         val checkpointJson = WorkflowCheckpointCodec.encode(plan, completedStepResults)
