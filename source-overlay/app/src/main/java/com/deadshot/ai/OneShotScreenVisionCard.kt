@@ -113,7 +113,9 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
         onDispose { preview?.recycle() }
     }
 
-    val localVisionReady = runtime.localModel.isQwen35VisionLoaded
+    // Vision is lazily initialized inside the local provider on the first image request.
+    // Gate on verified availability plus the loaded text Master Brain, not prior initialization.
+    val localVisionReady = runtime.localModel.isQwen35Loaded && runtime.localModel.isQwen35VisionInstalled
 
     fun analyzeCapturedImage() {
         val bytes = capturedBytes?.copyOf()
@@ -191,7 +193,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
 
                 } else if (projectorInstalled && !localVisionReady) {
                     Text(
-                        "Qwen vision component is installed and hash-verified. Load the Master Brain from Local Model Core to activate both together.",
+                        "Qwen vision component is installed and hash-verified. Load the text Master Brain first; the vision projector is initialized only when you request an image analysis.",
                         color = Color(0xFF8ED6B1), fontSize = 10.sp
                     )
                 } else if (!qwenModelInstalled) {
@@ -203,7 +205,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
 
                 if (!localVisionReady) {
                     Text(
-                        "Local vision becomes ready with the Master Brain bundle. Open Security → Local Model Core and complete the single setup action.",
+                        "Local image analysis needs the verified Master Brain + vision bundle. The projector stays out of RAM until you request an image analysis.",
                         color = Color(0xFFFFC66D), fontSize = 10.sp
                     )
                 }
