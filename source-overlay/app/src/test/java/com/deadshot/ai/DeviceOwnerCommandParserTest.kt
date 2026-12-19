@@ -48,6 +48,9 @@ class DeviceOwnerCommandParserTest {
         assertNull(DeviceOwnerCommandParser.parseAfterWake("send a message"))
         assertNull(DeviceOwnerCommandParser.parseAfterWake("open my banking app"))
         assertNull(DeviceOwnerCommandParser.parseAfterWake("please go back and then delete everything"))
+        assertNull(DeviceOwnerCommandParser.parseAfterWake("Deadshot, delete all files"))
+        assertNull(DeviceOwnerCommandParser.parseAfterWake("ডেডশট, সব ফাইল মুছে দাও"))
+        assertNull(DeviceOwnerCommandParser.parseAfterWake("Deadshot, go back and delete everything"))
     }
 
     @Test
