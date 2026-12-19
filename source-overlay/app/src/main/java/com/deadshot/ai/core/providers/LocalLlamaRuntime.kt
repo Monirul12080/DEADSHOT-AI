@@ -536,6 +536,13 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         }
 
+        // Release any previously loaded model before measuring free RAM; otherwise
+        // switching models can be blocked by RAM still held by the model being replaced.
+        if (engine.state.value.isModelLoaded) {
+            engine.cleanUp()
+            initializedProjectorPath = null
+        }
+
         // Load the text-only Master Brain first. Do not count or initialize the
         // optional ~360 MiB vision projector until an image is actually analyzed.
         val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -556,7 +563,6 @@ class LocalLlamaRuntime private constructor(context: Context) {
         if (initialized is InferenceEngine.State.Error) {
             throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
         }
-        if (engine.state.value.isModelLoaded) engine.cleanUp()
         initializedProjectorPath = null
         engine.loadModel(model.absolutePath)
         val systemPrompt =
