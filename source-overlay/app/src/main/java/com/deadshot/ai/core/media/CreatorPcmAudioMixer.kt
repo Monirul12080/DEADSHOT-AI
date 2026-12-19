@@ -263,17 +263,21 @@ class CreatorPcmAudioMixer {
                         val framesThisChunk = min(chunkFrames.toLong(), outputFrames - framePosition).toInt()
                         java.util.Arrays.fill(mixed, 0, framesThisChunk * outputChannels, 0f)
 
-                        var narrationPresent = false
-                        tracks.forEachIndexed { index, track ->
-                            val reader = readers[index]
-                            val durationFrames = ceil(
-                                reader.format.frameCount.toDouble() * outputSampleRate / reader.format.sampleRate
-                            ).toLong()
-                            val relativeStart = framePosition - track.startFrame
-                            val chunkEnd = framePosition + framesThisChunk
-                            if (track.role == CreatorAudioRole.NARRATION &&
-                                relativeStart < durationFrames && chunkEnd > track.startFrame
-                            ) narrationPresent = true
+                        val narrationActive = BooleanArray(framesThisChunk) { localFrame ->
+                            val absoluteFrame = framePosition + localFrame
+                            tracks.indices.any { index ->
+                                val track = tracks[index]
+                                if (track.role != CreatorAudioRole.NARRATION) {
+                                    false
+                                } else {
+                                    val durationFrames = ceil(
+                                        readers[index].format.frameCount.toDouble() *
+                                            outputSampleRate / readers[index].format.sampleRate
+                                    ).toLong()
+                                    val relative = absoluteFrame - track.startFrame
+                                    relative >= 0L && relative < durationFrames
+                                }
+                            }
                         }
 
                         tracks.forEachIndexed { index, track ->
@@ -294,7 +298,7 @@ class CreatorPcmAudioMixer {
                                 if (track.fadeOutFrames > 0L && remaining < track.fadeOutFrames) {
                                     gain *= (remaining.toFloat() / track.fadeOutFrames).coerceIn(0f, 1f)
                                 }
-                                if (track.role == CreatorAudioRole.MUSIC && narrationPresent) {
+                                if (track.role == CreatorAudioRole.MUSIC && narrationActive[localFrame]) {
                                     gain *= MUSIC_DUCK_GAIN
                                 }
 
