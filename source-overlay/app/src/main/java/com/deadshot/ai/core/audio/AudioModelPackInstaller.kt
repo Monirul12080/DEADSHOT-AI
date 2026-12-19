@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -80,6 +81,7 @@ class AudioModelPackInstaller(
                     bundledFiles.forEach { name ->
                         copyBundledAsset("audio/models/wake-word/deadshot-en/$name", File(staging, name))
                     }
+                    verifyBundledWakeWordModelAssets(staging, bundledFiles, archiveSpec.sha256)
                 }
                 installBundledDeadshotKeywordFile(staging, archiveSpec.sha256)
                 val required = requiredKwsFiles()
@@ -608,6 +610,39 @@ class AudioModelPackInstaller(
         }
         require(seen.containsAll(allowed)) {
             "Wake Word archive did not contain every required model file."
+        }
+    }
+
+    private fun verifyBundledWakeWordModelAssets(
+        staging: File,
+        requiredFiles: List<String>,
+        expectedArchiveSha256: String,
+    ) {
+        val manifestPath = "audio/models/wake-word/deadshot-en/model-manifest.json"
+        val manifest = appContext.assets.open(manifestPath).bufferedReader(Charsets.UTF_8).use {
+            JSONObject(it.readText())
+        }
+        require(manifest.optString("model_id") == "deadshot-en-zipformer2") {
+            "Bundled Wake Word model ID does not match the pinned runtime."
+        }
+        require(manifest.optString("archive_sha256").equals(expectedArchiveSha256, true)) {
+            "Bundled Wake Word model manifest does not match the pinned archive."
+        }
+        val entries = manifest.optJSONArray("files")
+            ?: throw IOException("Bundled Wake Word model manifest has no file list.")
+        val expected = (0 until entries.length()).map { entries.getJSONObject(it) }
+            .associateBy { it.optString("file") }
+        requiredFiles.forEach { name ->
+            val entry = expected[name] ?: throw IOException("Wake Word manifest is missing $name.")
+            val file = File(staging, name)
+            val expectedSize = entry.optLong("size_bytes", -1L)
+            val expectedSha = entry.optString("sha256")
+            require(file.isFile && expectedSize > 0L && file.length() == expectedSize) {
+                "Bundled Wake Word asset $name has an invalid size."
+            }
+            require(expectedSha.matches(Regex("[a-fA-F0-9]{64}")) &&
+                CancellableFileDigest.sha256(file).equals(expectedSha, true)
+            ) { "Bundled Wake Word asset $name failed SHA-256 verification." }
         }
     }
 
