@@ -302,7 +302,23 @@ private fun CreatorStudioScreen(
             DeadshotOrb(compact = true)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("CREATOR STUDIO", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                Text("Choose a topic; DEADSHOT handles the workflow", color = Muted, fontSize = 10.sp)
+                Text("Plan now · real video renderer still pending", color = Color(0xFFFFC66D), fontSize = 10.sp)
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF241B10)),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB77B35))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("RENDER ENGINE · BLOCKED", color = Color(0xFFFFC66D), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    "This build can prepare topic ideas, scripts and workflow plans. It cannot yet render a real documentary or Shorts video. The local timeline renderer, preview and MP4 export engine must pass QA before video production is marked available.",
+                    color = Silver, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Text("No video file will be claimed or packaged until a real render exists.", color = Muted, fontSize = 9.sp)
             }
         }
 
@@ -456,7 +472,7 @@ private fun CreatorStudioScreen(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
                 ) {
-                    Text("START AUTONOMOUS WORKFLOW", fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                    Text("START PLANNING WORKFLOW · RENDER BLOCKED", fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
                 }
             }
         }
