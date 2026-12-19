@@ -102,14 +102,20 @@ class CreatorMp4PreviewPipeline(
             "Preview output cannot overwrite an audio source file."
         }
 
+        val proxyScale = minOf(
+            1.0,
+            PREVIEW_LONG_EDGE.toDouble() / maxOf(project.canvas.width, project.canvas.height)
+        )
+        val previewWidth = evenDimension((project.canvas.width * proxyScale).roundToInt())
+        val previewHeight = evenDimension((project.canvas.height * proxyScale).roundToInt())
         val previewProject = project.copy(
             canvas = project.canvas.copy(
-                width = scaledEvenDimension(project.canvas.width, project.canvas.height, PREVIEW_LONG_EDGE, true),
-                height = scaledEvenDimension(project.canvas.height, project.canvas.width, PREVIEW_LONG_EDGE, false),
-                safeTopPx = scaleSafe(project.canvas.safeTopPx, project.canvas.height, project.canvas.height.coerceAtMost(PREVIEW_LONG_EDGE)),
-                safeRightPx = scaleSafe(project.canvas.safeRightPx, project.canvas.width, project.canvas.width.coerceAtMost(PREVIEW_LONG_EDGE)),
-                safeBottomPx = scaleSafe(project.canvas.safeBottomPx, project.canvas.height, project.canvas.height.coerceAtMost(PREVIEW_LONG_EDGE)),
-                safeLeftPx = scaleSafe(project.canvas.safeLeftPx, project.canvas.width, project.canvas.width.coerceAtMost(PREVIEW_LONG_EDGE))
+                width = previewWidth,
+                height = previewHeight,
+                safeTopPx = scaleSafe(project.canvas.safeTopPx, project.canvas.height, previewHeight),
+                safeRightPx = scaleSafe(project.canvas.safeRightPx, project.canvas.width, previewWidth),
+                safeBottomPx = scaleSafe(project.canvas.safeBottomPx, project.canvas.height, previewHeight),
+                safeLeftPx = scaleSafe(project.canvas.safeLeftPx, project.canvas.width, previewWidth)
             )
         )
         val targetAudioFrames = (project.durationFrames.toDouble() *
@@ -213,15 +219,9 @@ class CreatorMp4PreviewPipeline(
         }
     }
 
-    private fun scaledEvenDimension(value: Int, other: Int, maxLongEdge: Int, isLongEdge: Boolean): Int {
-        val isLandscape = other <= value
-        val scale = if (isLandscape) {
-            if (isLongEdge) minOf(1.0, maxLongEdge.toDouble() / value) else minOf(1.0, maxLongEdge.toDouble() / value)
-        } else {
-            if (isLongEdge) minOf(1.0, maxLongEdge.toDouble() / value) else minOf(1.0, maxLongEdge.toDouble() / other)
-        }
-        val result = (value * scale).roundToInt().coerceAtLeast(2)
-        return if (result % 2 == 0) result else result - 1
+    private fun evenDimension(value: Int): Int {
+        val safe = value.coerceAtLeast(2)
+        return if (safe % 2 == 0) safe else safe - 1
     }
 
     private fun scaleSafe(value: Int, sourceSize: Int, targetSize: Int): Int =
