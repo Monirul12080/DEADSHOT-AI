@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 private val Obsidian = Color(0xFF07090D)
 private val Panel = Color(0xFF11151D)
 private val PanelRaised = Color(0xFF171C26)
-private val Crimson = Color(0xFFD12C45)
+private val Crimson = Color(0xFF347CFF)
 private val Silver = Color(0xFFE1E5EC)
 private val Muted = Color(0xFF929CAB)
 private val Line = Color(0xFF292F3A)
