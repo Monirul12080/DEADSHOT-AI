@@ -82,7 +82,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
-    var previewProjectId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
@@ -244,7 +243,6 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                         nav.navigate("chat") { launchSingleTop = true }
                     },
                     onPreviewProject = { projectId ->
-                        previewProjectId = projectId
                         nav.navigate("creator-preview/$projectId")
                     }
                 )
