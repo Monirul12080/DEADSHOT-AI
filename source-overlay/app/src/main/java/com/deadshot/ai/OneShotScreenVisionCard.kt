@@ -118,22 +118,16 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
     }
 
     val localVisionReady = runtime.localModel.isQwen35VisionLoaded
-    val qwenCloudReady = runtime.brain.health().optionalOnlineModelReady &&
-        runtime.configuration.allowPersonalData()
 
-    fun analyzeCapturedImage(mode: ProviderMode) {
+    fun analyzeCapturedImage() {
         val bytes = capturedBytes?.copyOf()
         if (bytes == null) {
             status = "Capture a fresh screen frame first."
             return
         }
-        val providerLabel = if (mode == ProviderMode.LOCAL_ONLY) "LOCAL QWEN" else "QWEN CLOUD"
+        val providerLabel = "LOCAL QWEN"
         analysisBusy = true
-        status = if (mode == ProviderMode.LOCAL_ONLY) {
-            "Analyzing this image locally with Qwen3.5. The screenshot stays on this device."
-        } else {
-            "Sending only this approved image to Qwen Cloud. Personal-data transfer is separately enabled."
-        }
+        status = "Analyzing this image locally with Qwen3.5. The screenshot stays on this device."
         scope.launch {
             val result = try {
                 runtime.brain.generate(
@@ -141,7 +135,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                         prompt = "Analyze this owner-approved Android screen capture. Describe only what is visible and explain likely next steps. Do not reproduce passwords, one-time codes, payment details, private identifiers or other secrets; warn if sensitive content is visible. Clearly state uncertainty.",
                         sensitivity = DataSensitivity.PERSONAL,
                         image = ModelImage("image/jpeg", bytes),
-                        providerMode = mode
+                        providerMode = ProviderMode.LOCAL_ONLY
                     )
                 )
             } catch (cancelled: CancellationException) {
@@ -196,7 +190,7 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !analysisBusy && localVisionReady,
-                    onClick = { analyzeCapturedImage(ProviderMode.LOCAL_ONLY) }
+                    onClick = { analyzeCapturedImage() }
                 ) { Text(if (analysisBusy) "ANALYZING…" else "ANALYZE LOCALLY WITH QWEN") }
 
                 if (!projectorInstalled && qwenModelInstalled) {
@@ -243,11 +237,6 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !analysisBusy && qwenCloudReady,
-                    onClick = { analyzeCapturedImage(ProviderMode.CLOUD_ONLY) }
-                ) { Text(if (analysisBusy) "ANALYZING…" else "ANALYZE WITH QWEN CLOUD") }
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
                     enabled = !analysisBusy,
                     onClick = {
                         capturedBytes?.fill(0)
@@ -255,17 +244,10 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                         status = "Capture discarded locally. Nothing was uploaded."
                     }
                 ) { Text("DISCARD CAPTURE") }
-                if (!qwenCloudReady) {
-                    Text(
-                        "Qwen Cloud analysis requires a connected key and separately enabled personal-data transfer. Local Qwen analysis does not need either.",
-                        color = Color(0xFFFFC66D), fontSize = 10.sp
-                    )
-                    TextButton(onClick = onProviderSettings) { Text("OPEN ONLINE PROVIDER SETTINGS") }
-                }
             }
             if (status.isNotBlank()) Text(status, color = Color(0xFF9DA3AE), fontSize = 10.sp)
             Text(
-                "Do not capture or send passwords, OTPs, banking/payment information or content you do not want processed by Alibaba Cloud Model Studio. Cloud analysis is separate from local Qwen.",
+                "Screen analysis stays on the device. Avoid capturing passwords, OTPs or banking/payment details; the local model may still show sensitive text in its response.",
                 color = Color(0xFF9DA3AE), fontSize = 9.sp
             )
         }
