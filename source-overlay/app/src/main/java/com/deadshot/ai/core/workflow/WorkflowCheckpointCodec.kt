@@ -74,7 +74,7 @@ object WorkflowCheckpointCodec {
                 .put("steps", stepsJson))
             .put("completed_steps", completedJson)
             .toString()
-        require(encoded.length() <= MAX_CHECKPOINT_CHARS) { "Workflow checkpoint exceeds the supported storage limit." }
+        require(encoded.length <= MAX_CHECKPOINT_CHARS) { "Workflow checkpoint exceeds the supported storage limit." }
         return encoded
     }
 
