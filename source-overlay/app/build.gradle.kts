@@ -36,7 +36,7 @@ android {
         // .gzasset avoids AAPT's terminal .gz rewriting while retaining the upstream gzip bytes.
         noCompress += listOf("gguf", "gzasset")
     }
-    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    packaging { resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "sherpa-onnx/native/**") } }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
