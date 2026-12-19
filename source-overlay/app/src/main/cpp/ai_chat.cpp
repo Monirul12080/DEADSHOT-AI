@@ -35,7 +35,7 @@ constexpr int   N_THREADS_HEADROOM      = 2;
 
 constexpr int   DEFAULT_CONTEXT_SIZE    = 2048;
 constexpr int   OVERFLOW_HEADROOM       = 4;
-constexpr int   BATCH_SIZE              = 128;
+constexpr int   BATCH_SIZE              = 64;
 constexpr float DEFAULT_SAMPLER_TEMP    = 0.3f;
 
 static llama_model                      * g_model;
@@ -70,6 +70,9 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstr
         g_mtmd = nullptr;
     }
     llama_model_params model_params = llama_model_default_params();
+    // Keep model pages file-backed and reclaimable under Android memory pressure.
+    model_params.use_mmap = true;
+    model_params.use_mlock = false;
 
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
     LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
