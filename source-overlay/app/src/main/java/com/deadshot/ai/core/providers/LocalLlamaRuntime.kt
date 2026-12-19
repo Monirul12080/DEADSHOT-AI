@@ -297,6 +297,22 @@ class LocalLlamaRuntime private constructor(context: Context) {
         } }
 
     /**
+     * One owner action installs the complete local Master Brain bundle:
+     * Qwen text weights plus the pinned multimodal vision projector.
+     * No second model/provider setup or separate vision-download button is needed.
+     */
+    suspend fun downloadQwen35MasterBrainBundle(): File {
+        val masterBrain = if (isQwen35Installed) {
+            selectedModel ?: throw IOException("The verified Qwen Master Brain file is missing.")
+        } else {
+            downloadQwen35()
+        }
+        if (!isQwen35VisionInstalled) {
+            downloadQwen35VisionProjector()
+        }
+        return masterBrain
+    }
+    /**
      * Downloads the separately quantized Qwen3.5-2B Q8_0 vision projector.
      * It is optional and never bundled in the APK. Resume is range-checked and
      * the completed GGUF is accepted only after its pinned SHA-256 matches.
