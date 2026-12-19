@@ -9,7 +9,7 @@ import org.json.JSONObject
  */
 object CreatorTimelineProjectCodec {
     const val SCHEMA_VERSION = 1
-    const val MAX_JSON_CHARS = 2_000_000
+    const val MAX_JSON_CHARS = 240_000
     private const val MAX_BEATS = 20_000
     private const val MAX_ASSETS = 10_000
     private const val MAX_CLIPS = 50_000
@@ -78,13 +78,16 @@ object CreatorTimelineProjectCodec {
             .put("clips", clips)
             .toString()
 
-        require(json.length() <= MAX_JSON_CHARS) { "Timeline JSON exceeds the 2 MB project limit." }
+        require(json.length <= MAX_JSON_CHARS && json.toByteArray(Charsets.UTF_8).size <= MAX_JSON_CHARS) {
+            "Timeline JSON exceeds the encrypted 240 KB project limit."
+        }
         return json
     }
 
     fun decode(source: String): CreatorTimelineProject {
-        require(source.isNotBlank() && source.length <= MAX_JSON_CHARS) {
-            "Timeline JSON is empty or exceeds the 2 MB project limit."
+        require(source.isNotBlank() && source.length <= MAX_JSON_CHARS &&
+            source.toByteArray(Charsets.UTF_8).size <= MAX_JSON_CHARS) {
+            "Timeline JSON is empty or exceeds the encrypted 240 KB project limit."
         }
         val root = JSONObject(source)
         require(root.getInt("schema_version") == SCHEMA_VERSION) {
