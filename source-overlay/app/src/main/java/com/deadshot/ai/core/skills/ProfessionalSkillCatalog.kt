@@ -234,6 +234,19 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
+            "creator_timeline_materializer", "Creator Timeline Materializer",
+            "Convert the exact approved narration and cinematic storyboard into an editable frame-accurate timeline saved to encrypted local project storage.",
+            listOf("offline_narration_manifest", "scene_plan_compiler", "timeline_validator", "encrypted_timeline_store"),
+            listOf("editable scene timeline", "narration-to-visual coverage map", "preview readiness report"),
+            listOf(
+                g("voice_coverage", "Every generated narration WAV chunk maps to a continuous timeline beat."),
+                g("visual_coverage", "Every narration beat has a supported moving visual treatment."),
+                g("storyboard_alignment", "Scene treatments and visible copy are grounded in the approved storyboard and spoken script."),
+                g("evidence_boundary", "No claim or licence is self-certified; missing verified evidence remains a final-export hold."),
+                g("project_persistence", "The timeline is encoded, saved and reloaded from encrypted app-private storage.")
+            )
+        ),
+        ProfessionalSkillProfile(
             "thumbnail_metadata_strategist", "Thumbnail, Title & Metadata Strategist",
             "Create accurate, distinctive packaging informed by audience and competitor evidence.",
             listOf("competitor_research", "thumbnail_generator", "metadata_research", "channel_style_profile"),
@@ -338,12 +351,14 @@ object ProfessionalSkillCatalog {
      *   but still lacks general-web research and independent claim verification.
      * - voice_director has a real offline Android platform TTS WAV-generation adapter,
      *   but the installed voice and audio quality still require target-device verification.
+     * - creator_timeline_materializer saves an editable, narration-synchronised
+     *   scene timeline, but does not verify external claims or clear asset rights.
      * - the remaining specialist roles have bounded model-assisted text/planning
-     *   adapters only; their real production engines are not integrated.
+     *   adapters only; their full production engines are not integrated.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
         when (profile.id) {
-            "research_verification", "voice_director" ->
+            "research_verification", "voice_director", "creator_timeline_materializer" ->
                 profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
             else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
         }
