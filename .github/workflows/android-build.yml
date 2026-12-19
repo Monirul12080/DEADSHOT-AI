@@ -222,7 +222,10 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" validate \
             --project-root "$PWD"
 
+      # Audit snapshots are best-effort: a full Actions storage quota must not
+      # prevent unit tests or the Android APK build from running.
       - name: Upload source snapshot for Brain integration audit
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: DEADSHOT-AI-source-audit-${{ github.run_number }}
@@ -296,7 +299,9 @@ jobs:
           set -euo pipefail
           python3 tools/ci/verify_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
 
+      # Artifact storage can be full; build/test success remains independently reportable.
       - name: Upload debug APK artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: DEADSHOT-AI-debug-${{ github.run_number }}
