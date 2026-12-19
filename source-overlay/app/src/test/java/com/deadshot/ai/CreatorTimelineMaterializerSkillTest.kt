@@ -31,9 +31,9 @@ class CreatorTimelineMaterializerSkillTest {
         val projectsRoot = File(temporary.root, "creator-projects").also { assertTrue(it.mkdirs()) }
         val runDirectory = File(projectsRoot, "$projectId/generated/narration/run-1")
         assertTrue(runDirectory.mkdirs())
-        val narrationText = "Venus has an extremely dense atmosphere."
+        val narrationText = "Venus has an extremely dense atmosphere. It is covered with thick clouds."
         val wave = File(runDirectory, "narration-001.wav")
-        writePcm16Wav(wave, 8_000, 1, ShortArray(80) { 1_000 })
+        writePcm16Wav(wave, 8_000, 1, ShortArray(8_000) { 1_000 })
         val manifest = JSONObject()
             .put("schema_version", 1)
             .put("status", "generated")
@@ -60,9 +60,16 @@ class CreatorTimelineMaterializerSkillTest {
                   {
                     "unit_index":1,
                     "visual_treatment":"ANIMATED_GRAPHIC",
-                    "headline":"Venus has",
-                    "supporting_text":"an extremely dense atmosphere.",
+                    "headline":"Venus has an extremely dense atmosphere.",
+                    "supporting_text":"",
                     "motion_description":"A layered atmosphere ring sweeps into view and settles."
+                  },
+                  {
+                    "unit_index":2,
+                    "visual_treatment":"SCIENTIFIC_SIMULATION",
+                    "headline":"It is covered with thick clouds.",
+                    "supporting_text":"",
+                    "motion_description":"A dense cloud layer rotates around a glowing planetary sphere."
                   }
                 ]}
             """.trimIndent(),
@@ -110,9 +117,9 @@ class CreatorTimelineMaterializerSkillTest {
         val timeline = store.load(projectId)
         assertNotNull(timeline)
         assertEquals("Test Venus Documentary", timeline!!.title)
-        assertEquals(1, timeline.narrationBeats.size)
-        assertEquals(2, timeline.clips.size)
-        assertEquals(1L, timeline.durationFrames)
+        assertEquals(2, timeline.narrationBeats.size)
+        assertEquals(3, timeline.clips.size)
+        assertEquals(30L, timeline.durationFrames)
         assertEquals("channel-primary", timeline.primaryNarratorId)
 
         val validation = CreatorTimelineValidator.validate(timeline, CreatorTimelineTrustContext())
