@@ -497,7 +497,8 @@ fun AssistantChatScreen(
                                                     baseProject.copy(
                                                         status = "RUNNING",
                                                         content = if (resumeCheckpoint != null) {
-                                                            "Workflow resumed from its last verified checkpoint. Previously successful steps will not be repeated."
+                                                            (baseProject.content + "\n\nWorkflow resumed from its last verified checkpoint. Previously successful steps will not be repeated.")
+                                                                .takeLast(60_000)
                                                         } else baseProject.content,
                                                         workflowStateJson = initialWorkflowState
                                                     )
@@ -554,13 +555,7 @@ fun AssistantChatScreen(
                                                     projectHistory.save(
                                                         current.copy(
                                                             status = projectStatus,
-                                                            content = buildString {
-                                                                appendLine("PROJECT: ${plan.title}")
-                                                                appendLine("FORMAT: $creatorFormat")
-                                                                appendLine("TOPIC: $creatorTopic")
-                                                                appendLine("LATEST CHECKPOINT: ${step.stepId} · $label")
-                                                                append(stepTranscript.toString())
-                                                            }.take(60_000),
+                                                            content = (current.content + "\n" + stepText).takeLast(60_000),
                                                             workflowStateJson = checkpointJson
                                                         )
                                                     )
@@ -589,13 +584,7 @@ fun AssistantChatScreen(
                                                         format = creatorFormat,
                                                         topic = creatorTopic,
                                                         status = workflowResult.status.name,
-                                                        content = buildString {
-                                                            appendLine("PROJECT: ${plan.title}")
-                                                            appendLine("FORMAT: $creatorFormat")
-                                                            appendLine("TOPIC: $creatorTopic")
-                                                            appendLine(workflowSummary)
-                                                            append(stepTranscript.toString())
-                                                        }.take(60_000),
+                                                        content = ((currentProject?.content.orEmpty() + "\n\n" + workflowSummary).takeLast(60_000)),
                                                         archived = currentProject?.archived ?: false,
                                                         deletedAtEpochMs = currentProject?.deletedAtEpochMs,
                                                         workflowStateJson = WorkflowCheckpointCodec.encode(plan, completedStepResults)
