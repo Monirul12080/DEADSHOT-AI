@@ -56,7 +56,7 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertIn("downloadQwen35MasterBrainBundle()", settings)
         self.assertIn("suspend fun downloadQwen35MasterBrainBundle()", runtime)
         self.assertIn("installBundledQwen35VisionProjector()", runtime)
-        self.assertIn("Install the complete Master Brain + Vision bundle", card)
+        self.assertIn("bundled in the APK", card)
         self.assertNotIn("downloadQwen35VisionProjector()", card)
         self.assertNotIn("projectorRefreshToken", card)
 

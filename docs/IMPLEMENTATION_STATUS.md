@@ -4,7 +4,7 @@ The following supersedes older status statements below where they conflict.
 
 - **Home UI:** a new reference-led Home screen and neon Home / History / Studio / Security rail are implemented in the upgrade branch. The backdrop is a Compose vector approximation; exact background artwork is not yet packaged.
 - **Orb:** the old 128×213 Orb bitmap is no longer the active Orb. A native Compose metallic spiral with independently animated rings, core glow and distinct listening/thinking/speaking/error profiles is implemented. Audio-amplitude synchronisation and physical-device frame-rate validation are still pending.
-- **Master Brain:** local Qwen3.5-2B remains the only required Brain download. Its text GGUF and local vision projector are handled by one user action and verified on-device.
+- **Master Brain:** local Qwen3.5-2B text GGUF is the only model the owner downloads. The Q8_0 vision projector is bundled in the APK and copied to private storage with SHA-256 verification.
 - **Online provider:** optional Gemini text support replaces duplicate Qwen Cloud Brain configuration. API keys are encrypted with Android Keystore; personal-data transfer remains opt-in. No second cloud vision provider is required.
 - **Voice:** KWS model files, Whisper Tiny ASR and Silero VAD are being packaged in the APK and copied to private storage with hash checks on first explicit Always-Ready activation. Microphone access is permission- and consent-gated. Native Tiny-Swara/Mithi Tiny inference adapters are not complete; system Android TTS remains the active speech-output fallback.
 - **Vision:** the engine is included, but screen capture remains one-shot and requires explicit Android MediaProjection consent. Continuous hidden screen capture is not implemented.
@@ -32,7 +32,7 @@ Last reviewed: 2026-12-19. PR #20 (`upgrade/ui-orb-engine`) is an open draft can
 ## Screen vision integration readiness — 2026-12-19
 
 - The source now includes the owner-consented one-shot MediaProjection foreground service and Security preview/discard/action UI.
-- Local Qwen image inference is wired through the pinned llama.cpp `mtmd` path and a separately pinned Q8_0 projector. The current upgrade combines text GGUF + vision projector into one owner-triggered Master Brain setup action; the user is not asked to configure a second cloud vision provider.
+- Local Qwen image inference is wired through the pinned llama.cpp `mtmd` path. Its Q8_0 vision projector is bundled in the APK; the owner downloads only the text GGUF Master Brain. The app copies and verifies the projector locally; no second model download or cloud vision provider is required.
 - Optional Gemini cloud text support uses an Android Keystore-encrypted API key and explicit personal-data opt-in. Screen capture and image analysis remain one-shot, owner-triggered and local-Qwen-only; no automatic cloud image upload is exposed.
 - Privacy-routing and screen-vision provider unit tests are present. Android CI and physical Android 11 / Infinix HOT 11S checks are still required for this combined Audio + Vision branch.
 - No continuous/background screen capture or automatic cloud upload is implemented.
