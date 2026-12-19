@@ -1293,6 +1293,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val selectedFile = remember(refresh) { runtime.selectedModel }
     val selectedId = remember(refresh) { runtime.selectedModelId }
     val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
+    val qwenVisionInstalled = remember(refresh) { runtime.isQwen35VisionInstalled }
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
     val qwenLoaded = runtime.isQwen35Loaded
@@ -1306,11 +1307,11 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         scope.launch {
             busy = true
             operationMessage = "Downloading the pinned Qwen3.5-2B model. The download can resume after a network interruption; keep at least 1 GiB free."
-            val result = runCatchingCancellable { runtime.downloadQwen35() }
+            val result = runCatchingCancellable { runtime.downloadQwen35MasterBrainBundle() }
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
-                    "Qwen3.5 download completed. GGUF header and SHA-256 verified; model saved in app-private storage."
+                    "Qwen Master Brain bundle installed. Text GGUF and local vision projector passed their integrity checks."
                 },
                 onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
             )
@@ -1366,7 +1367,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 Text(
                     when {
                         qwenLoaded -> "QWEN READY · OFFLINE"
-                        qwenInstalled -> "MODEL VERIFIED · NOT IN RAM"
+                        qwenInstalled && qwenVisionInstalled -> "MASTER BRAIN + VISION VERIFIED"
+                        qwenInstalled -> "TEXT MODEL VERIFIED · VISION COMPONENT MISSING"
                         else -> "NOT INSTALLED · OWNER DOWNLOAD REQUIRED"
                     },
                     color = if (qwenLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
@@ -1374,22 +1376,28 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Q4_K_M · about 1.31 GB · Bengali-first multilingual text reasoning. The weights are not embedded in the APK; download once from this screen.",
+                    "One owner action downloads Qwen3.5-2B Q4_K_M plus its pinned local vision projector. Both are stored privately and SHA-256 verified; neither large weight is bundled in the APK.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!qwenInstalled) {
+                if (!qwenInstalled || !qwenVisionInstalled) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                         onClick = { downloadQwenModel() }
-                    ) { Text(if (busy) "PLEASE WAIT…" else "DOWNLOAD QWEN3.5-2B") }
+                    ) {
+                        Text(
+                            if (busy) "PLEASE WAIT…"
+                            else if (qwenInstalled) "COMPLETE MASTER BRAIN VISION SETUP"
+                            else "DOWNLOAD MASTER BRAIN + VISION"
+                        )
+                    }
                 }
                 if (qwenInstalled && selectedId == "qwen35") {
                     Text("Verified model file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
                 }
-                if (qwenInstalled && !qwenLoaded && selectedId == "qwen35") {
+                if (qwenInstalled && qwenVisionInstalled && !qwenLoaded && selectedId == "qwen35") {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && availableRamBytes >= qwenRequiredRam,
@@ -1400,7 +1408,11 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 if (qwenLoaded) {
-                    Text("Qwen is active as the Master Brain.", color = Color(0xFF8ED6B1), fontSize = 10.sp)
+                    Text(
+                        if (qwenVisionInstalled) "Qwen is active as the Master Brain with local vision installed."
+                        else "Qwen text Master Brain is active; local vision component is not installed.",
+                        color = Color(0xFF8ED6B1), fontSize = 10.sp
+                    )
                 }
             }
         }
