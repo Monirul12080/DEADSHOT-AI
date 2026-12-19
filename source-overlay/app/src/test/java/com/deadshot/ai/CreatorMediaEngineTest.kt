@@ -408,4 +408,103 @@ class CreatorMediaEngineTest {
         MessageDigest.getInstance("SHA-256").digest(file.readBytes())
             .joinToString("") { "%02x".format(it) }
 
+    @Test
+    fun narrationManifestLoadsOnlyHashVerifiedOfflineChunks() {
+        val projectsRoot = File(temporary.root, "creator-projects")
+        val runDirectory = File(projectsRoot, "narration-test/generated/narration/run-1")
+        assertTrue(runDirectory.mkdirs())
+        val wave = File(runDirectory, "narration-001.wav")
+        writePcm16Wav(wave, 8_000, 1, ShortArray(80) { 1_000 })
+        val digest = sha256ForTest(wave)
+        val manifest = JSONObject()
+            .put("schema_version", 1)
+            .put("status", "generated")
+            .put("project_id", "narration-test")
+            .put("language_tag", "en-US")
+            .put("voice_name", "Offline test voice")
+            .put("network_required", false)
+            .put("files", JSONArray().put(
+                JSONObject()
+                    .put("index", 1)
+                    .put("path", wave.name)
+                    .put("characters", 80)
+                    .put("size_bytes", wave.length())
+                    .put("sha256", digest)
+            ))
+        File(runDirectory, "narration-manifest.json").writeText(manifest.toString(), Charsets.UTF_8)
+
+        val loaded = CreatorNarrationManifestLoader.loadLatest(projectsRoot, "narration-test")
+
+        assertNotNull(loaded)
+        assertEquals("Offline test voice", loaded!!.voiceName)
+        assertEquals(1, loaded.chunks.size)
+        assertEquals(0L, loaded.chunks.single().startFrame)
+        assertEquals(480L, loaded.totalOutputFrames)
+    }
+
+    @Test
+    fun narrationManifestRejectsModifiedChunk() {
+        val projectsRoot = File(temporary.root, "creator-projects")
+        val runDirectory = File(projectsRoot, "narration-test/generated/narration/run-1")
+        assertTrue(runDirectory.mkdirs())
+        val wave = File(runDirectory, "narration-001.wav")
+        writePcm16Wav(wave, 8_000, 1, ShortArray(80) { 1_000 })
+        val digest = sha256ForTest(wave)
+        val manifest = JSONObject()
+            .put("schema_version", 1)
+            .put("status", "generated")
+            .put("project_id", "narration-test")
+            .put("language_tag", "en-US")
+            .put("voice_name", "Offline test voice")
+            .put("network_required", false)
+            .put("files", JSONArray().put(
+                JSONObject()
+                    .put("index", 1)
+                    .put("path", wave.name)
+                    .put("characters", 80)
+                    .put("size_bytes", wave.length())
+                    .put("sha256", digest)
+            ))
+        File(runDirectory, "narration-manifest.json").writeText(manifest.toString(), Charsets.UTF_8)
+        wave.appendBytes(byteArrayOf(1, 2, 3))
+
+        assertEquals(null, CreatorNarrationManifestLoader.loadLatest(projectsRoot, "narration-test"))
+    }
+
+    @Test
+    fun previewApprovalIsEncryptedAndBoundToThePreviewFileHash() {
+        val privateProjects = File(temporary.root, "creator-projects")
+        val projectId = "approval-test"
+        val store = CreatorPreviewApprovalStore(privateProjects, TestProtector())
+        val preview = File(privateProjects, "preview-approvals/$projectId/previews/proxy.mp4")
+        assertTrue(preview.parentFile!!.mkdirs())
+        preview.writeBytes(ByteArray(2_048) { (it % 251).toByte() })
+        val approval = CreatorPreviewApproval(
+            projectId = projectId,
+            timelineSha256 = "a".repeat(64),
+            previewFile = preview,
+            previewSha256 = sha256ForTest(preview),
+            ownerConfirmed = true,
+            approvedAtEpochMs = System.currentTimeMillis()
+        )
+
+        store.save(approval)
+        val loaded = store.load(projectId)
+
+        assertNotNull(loaded)
+        assertEquals(approval.previewSha256, loaded!!.previewSha256)
+        assertTrue(loaded.ownerConfirmed)
+        preview.appendBytes(byteArrayOf(9))
+        try {
+            store.load(projectId)
+            fail("A changed preview must invalidate its approval receipt.")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+    }
+
+    private fun sha256ForTest(file: File): String =
+        MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+            .joinToString("") { "%02x".format(it) }
+
 }
