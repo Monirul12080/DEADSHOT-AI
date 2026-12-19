@@ -99,7 +99,7 @@ fun CreatorTimelinePreviewScreen(
     var reviewed by remember(projectId) { mutableStateOf(false) }
     var stage by remember(projectId) { mutableStateOf("Loading saved timeline…") }
     var progress by remember(projectId) { mutableStateOf(0f) }
-    var error by remember(projectId) { mutableStateOf("") }
+    var errorMessage by remember(projectId) { mutableStateOf("") }
     var renderJob by remember(projectId) { mutableStateOf<Job?>(null) }
 
     val trust = remember(projectId) { CreatorTimelineTrustContext() }
@@ -137,7 +137,7 @@ fun CreatorTimelinePreviewScreen(
 
     fun runPreview() {
         val selected = project ?: return
-        error = ""
+        errorMessage = ""
         busy = true
         reviewed = false
         approval = null
@@ -153,7 +153,7 @@ fun CreatorTimelinePreviewScreen(
                     "creator-projects/preview-approvals/$projectId/previews"
                 )
                 if (!previewDirectory.exists() && !previewDirectory.mkdirs()) {
-                    error("Could not create the private preview directory.")
+                    errorMessage("Could not create the private preview directory.")
                 }
                 val destination = File(previewDirectory, "review-preview.mp4")
                 val generated = previewPipeline.renderPreview(
@@ -175,7 +175,7 @@ fun CreatorTimelinePreviewScreen(
                 stage = "Preview generation cancelled."
                 throw cancelled
             } catch (failure: Exception) {
-                error = failure.message ?: "Preview generation failed."
+                errorMessage = failure.message ?: "Preview generation failed."
                 stage = "Preview blocked or failed."
             } finally {
                 busy = false
@@ -187,7 +187,7 @@ fun CreatorTimelinePreviewScreen(
         val generated = artifact ?: return
         if (!reviewed || busy) return
         busy = true
-        error = ""
+        errorMessage = ""
         renderJob = scope.launch {
             try {
                 val receipt = generated.approveByOwner()
@@ -195,7 +195,7 @@ fun CreatorTimelinePreviewScreen(
                 approval = receipt
                 stage = "Owner approval saved. Final 2K render is unlocked."
             } catch (failure: Exception) {
-                error = failure.message ?: "Could not save preview approval."
+                errorMessage = failure.message ?: "Could not save preview approval."
             } finally {
                 busy = false
             }
@@ -205,7 +205,7 @@ fun CreatorTimelinePreviewScreen(
     fun renderFinal() {
         val selected = project ?: return
         val receipt = approval ?: return
-        error = ""
+        errorMessage = ""
         busy = true
         stage = "Preparing final documentary export…"
         progress = 0f
@@ -214,7 +214,7 @@ fun CreatorTimelinePreviewScreen(
             try {
                 val outputDirectory = File(context.filesDir, "creator-projects/$projectId/render")
                 if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
-                    error("Could not create the final-render directory.")
+                    errorMessage("Could not create the final-render directory.")
                 }
                 val destination = File(outputDirectory, "final-documentary.mp4")
                 val result = exportPipeline.exportFinal(
@@ -237,7 +237,7 @@ fun CreatorTimelinePreviewScreen(
                 stage = "Final render cancelled."
                 throw cancelled
             } catch (failure: Exception) {
-                error = failure.message ?: "Final MP4 export failed."
+                errorMessage = failure.message ?: "Final MP4 export failed."
                 stage = "Final export blocked or failed."
             } finally {
                 busy = false
@@ -363,8 +363,8 @@ fun CreatorTimelinePreviewScreen(
 
         if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
         Text(stage, color = PreviewMuted, fontSize = 11.sp)
-        if (error.isNotBlank()) {
-            StatusPanel(title = "BLOCKER / ERROR", body = error, warning = true)
+        if (errorMessage.isNotBlank()) {
+            StatusPanel(title = "BLOCKER / ERROR", body = errorMessage, warning = true)
         }
         finalFile?.let { file ->
             StatusPanel(
