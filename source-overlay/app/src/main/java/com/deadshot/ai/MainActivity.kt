@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -81,6 +82,77 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val voicePreferences = remember(context) {
+        context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var showWakeConsent by remember {
+        mutableStateOf(!voicePreferences.getBoolean("wake_consent_prompted", false))
+    }
+    val wakePermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        voicePreferences.edit()
+            .putBoolean("wake_consent_prompted", true)
+            .putBoolean("always_ready_voice_enabled", granted)
+            .apply()
+        if (granted) {
+            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                .onFailure {
+                    com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                        "Always-Ready voice could not start: " + (it.message ?: "Android rejected the microphone service.")
+                    )
+                }
+        }
+        showWakeConsent = false
+    }
+    LaunchedEffect(Unit) {
+        if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
+            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+        ) {
+            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+        }
+    }
+    if (showWakeConsent) {
+        AlertDialog(
+            onDismissRequest = {
+                voicePreferences.edit().putBoolean("wake_consent_prompted", true).apply()
+                showWakeConsent = false
+            },
+            title = { Text("Enable Always-Ready Wake Word?") },
+            text = {
+                Text(
+                    "DEADSHOT can keep one Android microphone foreground service active and listen locally for the English wake phrase “Deadshot”. Raw audio is not uploaded or saved. Android will show an ongoing microphone notification, and you can stop listening at any time."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        voicePreferences.edit()
+                            .putBoolean("wake_consent_prompted", true)
+                            .putBoolean("always_ready_voice_enabled", true)
+                            .apply()
+                        runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                        showWakeConsent = false
+                    } else {
+                        wakePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                    }
+                }) { Text("ENABLE") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    voicePreferences.edit()
+                        .putBoolean("wake_consent_prompted", true)
+                        .putBoolean("always_ready_voice_enabled", false)
+                        .apply()
+                    showWakeConsent = false
+                }) { Text("NOT NOW") }
+            }
+        )
+    }
     val navItems = listOf(
         Triple("Home", "home", "⌂"),
         Triple("History", "history", "▤"),
