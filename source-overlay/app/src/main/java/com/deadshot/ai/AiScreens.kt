@@ -1486,103 +1486,78 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 @Composable
 fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var apiKey by remember { mutableStateOf("") }
-    var workspaceId by remember { mutableStateOf(runtime.configuration.workspaceId()) }
-    var region by remember { mutableStateOf(runtime.configuration.region()) }
     var modelId by remember { mutableStateOf(runtime.configuration.modelId()) }
     var allowPersonal by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
 
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(18.dp),
+        Modifier.fillMaxSize().background(Color(0xFF050D1C)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("QWEN CLOUD SETUP", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Optional online Qwen-family intelligence", color = AiMuted, fontSize = 12.sp)
+        Text("ONLINE PROVIDER", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Optional Gemini cloud support. Local Qwen3.5-2B remains the Master Brain.", color = AiMuted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
-                    if (hasKey) "QWEN API KEY SAVED ENCRYPTED" else "NO QWEN API KEY SAVED",
+                    if (hasKey) "GEMINI API KEY SAVED ENCRYPTED" else "NO GEMINI API KEY SAVED",
                     color = if (hasKey) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp
                 )
                 Text(
-                    "Create an Alibaba Cloud Model Studio API key and enter your Model Studio workspace ID. The key is encrypted with Android Keystore and is never embedded in the APK.",
+                    "Add a Google AI Studio API key to enable optional cloud text assistance. The key is encrypted with Android Keystore and is never embedded in the APK.",
                     color = AiMuted, fontSize = 12.sp
                 )
                 OutlinedTextField(
                     value = apiKey,
                     onValueChange = { apiKey = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (hasKey) "Replace Qwen API key (optional)" else "Qwen Model Studio API key") },
+                    label = { Text(if (hasKey) "Replace Gemini API key (optional)" else "Gemini API key") },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, capitalization = KeyboardCapitalization.None),
                     singleLine = true
                 )
                 OutlinedTextField(
-                    value = workspaceId,
-                    onValueChange = { workspaceId = it.trim().take(63) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Model Studio workspace ID") },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = region,
-                    onValueChange = { region = it.trim().lowercase().take(32) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Region (default: ap-southeast-1)") },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
-                    singleLine = true
-                )
-                OutlinedTextField(
                     value = modelId,
-                    onValueChange = { modelId = it.trim().lowercase().take(64) },
+                    onValueChange = { modelId = it.trim().take(80) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Qwen Cloud model ID") },
+                    label = { Text("Gemini model ID") },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
                     singleLine = true
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = allowPersonal, onCheckedChange = { allowPersonal = it })
-                    Text("Allow personal prompts and screenshots to be sent to Qwen Cloud", color = AiText, fontSize = 12.sp)
+                    Text("Allow personal prompts to be sent to Gemini", color = AiText, fontSize = 12.sp)
                 }
                 Text(
-                    "Disabled by default. Public prompts may use Qwen Cloud when explicitly selected. Personal text or screenshots require this opt-in; confidential data is always blocked. Screen images are never routed to cloud automatically.",
-                    color = AiMuted, fontSize = 11.sp
-                )
-                Text(
-                    "Online image requests use Qwen Model Studio's multimodal Chat Completions API. Cloud models are larger Qwen-family variants; offline inference remains the Qwen3.5-2B model and its local Q8_0 vision projector.",
+                    "Cloud is optional and used only when the request is eligible. Confidential requests stay on-device. Personal-data transfer is disabled until you enable it.",
                     color = AiMuted, fontSize = 11.sp
                 )
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         status = runCatching {
-                            runtime.configure(apiKey, workspaceId, region, modelId, allowPersonal)
+                            runtime.configure(apiKey, modelId, allowPersonal)
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Qwen Cloud connected. Cloud image transfer still requires a separate CLOUD action."
-                        }.getOrElse { it.message ?: "Could not save Qwen Cloud settings." }
+                            "Gemini connected as optional online provider. Local Qwen remains the primary Master Brain."
+                        }.getOrElse { it.message ?: "Could not save Gemini settings." }
                     }
-                ) { Text("SAVE AND CONNECT QWEN CLOUD") }
+                ) { Text("SAVE AND CONNECT GEMINI") }
                 if (hasKey) {
                     TextButton(onClick = {
                         status = runCatching {
                             runtime.clearProvider()
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Qwen Cloud API key removed and provider disconnected."
-                        }.getOrElse { it.message ?: "Could not remove the Qwen API key." }
-                    }) { Text("REMOVE SAVED QWEN API KEY") }
+                            "Gemini API key removed. Local Qwen remains available."
+                        }.getOrElse { it.message ?: "Could not remove the Gemini API key." }
+                    }) { Text("REMOVE SAVED GEMINI API KEY") }
                 }
                 if (status.isNotBlank()) Text(status, color = AiText, fontSize = 12.sp)
             }
         }
-        Text(
-            "Default model: qwen3.5-flash. Model access, free quotas and billing depend on the Alibaba Cloud account and region; the app does not guarantee free availability.",
-            color = AiMuted, fontSize = 11.sp
-        )
+        Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local Qwen inference.", color = AiMuted, fontSize = 11.sp)
         TextButton(onClick = onBack) { Text("BACK") }
     }
 }
