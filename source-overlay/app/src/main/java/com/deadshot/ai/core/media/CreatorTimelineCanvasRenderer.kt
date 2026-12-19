@@ -34,7 +34,7 @@ class CreatorRenderedFrame(
     val activeClipIds: List<String>,
     val validationWarnings: List<String>,
     val renderWarnings: List<String>,
-    val rendererVersion: String = CreatorTimelineCanvasRenderer.VERSION
+    val rendererVersion: String = "0.1.0-canvas"
 ) : AutoCloseable {
     override fun close() {
         if (!bitmap.isRecycled) bitmap.recycle()
