@@ -71,3 +71,4 @@ object DeviceOwnerCommandParser {
         .replace(Regex("^(deadshot|ডেডশট)[,،]+\\s*")) { match -> match.groupValues[1] + " " }
         .trim()
         .trimEnd('.', '!', '?', '।')
+}
