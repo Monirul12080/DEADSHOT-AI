@@ -32,6 +32,10 @@ class AudioUiStateStoreTest {
         AudioUiStateStore.thinkingFinished()
         assertEquals(AudioUiMode.IDLE, AudioUiStateStore.state.value.mode)
 
+        AudioUiStateStore.thinking("Working with Always-Ready listening.")
+        AudioUiStateStore.thinkingFinished(listeningAgain = true)
+        assertEquals(AudioUiMode.LISTENING, AudioUiStateStore.state.value.mode)
+
         AudioUiStateStore.thinking()
         AudioUiStateStore.error("A later microphone error.")
         AudioUiStateStore.thinkingFinished()
