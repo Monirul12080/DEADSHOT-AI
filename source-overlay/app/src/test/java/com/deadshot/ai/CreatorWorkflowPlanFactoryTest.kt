@@ -77,6 +77,50 @@ class CreatorWorkflowPlanFactoryTest {
     }
 
     @Test
+    fun selectedChannelMemoryIsInjectedIntoEverySpecialistStep() {
+        val base = CreatorWorkflowPlanFactory.create(
+            "creator-test01",
+            "YouTube Documentary",
+            "Venus"
+        )
+
+        val channelPlan = CreatorWorkflowPlanFactory.attachChannelProfile(
+            base,
+            "the_cosmic_lens",
+            "The Cosmic Lens",
+            "Global English science documentary channel. One fixed primary narrator."
+        )
+
+        assertTrue(channelPlan.steps.isNotEmpty())
+        assertTrue(channelPlan.steps.all { it.instruction.contains("CHANNEL_ID: the_cosmic_lens") })
+        assertTrue(channelPlan.steps.all { it.instruction.contains("CHANNEL_NAME: The Cosmic Lens") })
+        assertTrue(channelPlan.steps.all { it.instruction.contains("CHANNEL_PROFILE_MEMORY:") })
+        val voiceStep = channelPlan.steps.first { it.skillId == "voice_director" }
+        assertTrue(voiceStep.instruction.contains("One fixed primary narrator"))
+    }
+
+    @Test
+    fun updatingChannelMemoryReplacesOldContextInsteadOfDuplicatingIt() {
+        val base = CreatorWorkflowPlanFactory.create(
+            "creator-test01",
+            "YouTube Documentary",
+            "Venus"
+        )
+        val first = CreatorWorkflowPlanFactory.attachChannelProfile(
+            base, "the_cosmic_lens", "The Cosmic Lens", "Old memory"
+        )
+        val updated = CreatorWorkflowPlanFactory.attachChannelProfile(
+            first, "personal_channel", "My Personal Channel", "New memory"
+        )
+        val instruction = updated.steps.first().instruction
+
+        assertTrue(instruction.contains("CHANNEL_ID: personal_channel"))
+        assertTrue(instruction.contains("CHANNEL_PROFILE_MEMORY: New memory"))
+        assertFalse(instruction.contains("CHANNEL_ID: the_cosmic_lens"))
+        assertFalse(instruction.contains("Old memory"))
+    }
+
+    @Test
     fun invalidTopicIsRejected() {
         try {
             CreatorWorkflowPlanFactory.create("creator-test01", "YouTube Documentary", " ")
