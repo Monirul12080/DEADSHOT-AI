@@ -36,9 +36,9 @@ class ProfessionalSkillCatalogTest {
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, research.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, voice.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
-        assertEquals(13, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertEquals(12, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
         assertTrue(profiles.filterNot {
-            it.id in setOf("research_verification", "voice_director", "creator_timeline_materializer")
+            it.id in setOf("research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor")
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
 
