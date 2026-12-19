@@ -326,8 +326,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 CancellableFileDigest.sha256(destination).equals(QWEN_VISION_PROJECTOR_SHA256, ignoreCase = true)
             ) {
                 engineMutex.withLock {
-                    if (engine.state.value.isModelLoaded) engine.cleanUp()
-                    initializedProjectorPath = null
+                    // A valid, unchanged projector can be selected without unloading text inference.
                     saveQwenProjectorSelection(destination)
                 }
                 return@withContext destination
@@ -437,8 +436,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     private suspend fun installQwenProjector(partial: File, destination: File) {
         engineMutex.withLock {
-            if (engine.state.value.isModelLoaded) {
-                engine.cleanUp()
+            // Keep a text-only Master Brain alive while its first projector is installed.
+            // If a previous projector was initialized, native cleanup is required before replacing it.
+            if (initializedProjectorPath != null) {
+                if (engine.state.value.isModelLoaded) engine.cleanUp()
                 initializedProjectorPath = null
             }
             val backup = File(modelDirectory, "$QWEN_VISION_PROJECTOR_FILE.previous")
