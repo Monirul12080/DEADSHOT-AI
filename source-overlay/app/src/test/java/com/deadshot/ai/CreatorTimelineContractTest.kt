@@ -262,4 +262,44 @@ class CreatorTimelineContractTest {
 
         assertTrue(report.blockers.any { it.code == "NARRATION_COVERAGE_GAP" })
     }
+    @Test
+    fun visibleCopyAtConfiguredLimitsIsAccepted() {
+        val base = validProject()
+        val project = base.copy(
+            clips = base.clips.map { clip ->
+                if (clip.id == "venus-visual") {
+                    clip.copy(
+                        headlineText = "H".repeat(160),
+                        supportingText = "S".repeat(600)
+                    )
+                } else clip
+            }
+        )
+
+        val report = CreatorTimelineValidator.validate(project, trust)
+
+        assertTrue(report.blockers.toString(), report.mayRenderPreview)
+    }
+
+    @Test
+    fun overlongVisibleCopyBlocksPreview() {
+        val base = validProject()
+        val project = base.copy(
+            clips = base.clips.map { clip ->
+                if (clip.id == "venus-visual") {
+                    clip.copy(
+                        headlineText = "H".repeat(161),
+                        supportingText = "S".repeat(601)
+                    )
+                } else clip
+            }
+        )
+
+        val report = CreatorTimelineValidator.validate(project, trust)
+
+        assertFalse(report.mayRenderPreview)
+        assertTrue(report.blockers.any { it.code == "CLIP_HEADLINE_TOO_LONG" })
+        assertTrue(report.blockers.any { it.code == "CLIP_SUPPORTING_TEXT_TOO_LONG" })
+    }
+
 }
