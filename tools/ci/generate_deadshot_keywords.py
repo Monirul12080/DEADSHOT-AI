@@ -174,6 +174,57 @@ def extract_tokenizer_files(archive_path: Path, destination: Path) -> tuple[Path
     return found["bpe.model"], found["tokens.txt"]
 
 
+
+KWS_RUNTIME_FILES = [
+    "encoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+    "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+    "joiner-epoch-12-avg-2-chunk-16-left-64.onnx",
+    "tokens.txt",
+]
+MAX_KWS_RUNTIME_FILE_BYTES = 32 * 1024 * 1024
+
+
+def extract_kws_runtime_files(archive_path: Path, destination: Path) -> list[dict]:
+    """Extract only pinned KWS network files needed by the on-device recognizer."""
+    wanted = set(KWS_RUNTIME_FILES)
+    found: dict[str, Path] = {}
+    destination.mkdir(parents=True, exist_ok=True)
+    try:
+        with tarfile.open(archive_path, mode="r:bz2") as archive:
+            for member in archive:
+                name = PurePosixPath(member.name).name
+                if name not in wanted:
+                    continue
+                if name in found:
+                    raise RuntimeError(f"Duplicate KWS runtime asset: {name}")
+                if not member.isfile() or member.size <= 0 or member.size > MAX_KWS_RUNTIME_FILE_BYTES:
+                    raise RuntimeError(f"Unsafe or oversized KWS runtime asset: {member.name}")
+                source = archive.extractfile(member)
+                if source is None:
+                    raise RuntimeError(f"Could not read KWS runtime asset: {name}")
+                target = destination / name
+                written = 0
+                with source, target.open("wb") as output:
+                    while True:
+                        block = source.read(64 * 1024)
+                        if not block:
+                            break
+                        written += len(block)
+                        if written > member.size or written > MAX_KWS_RUNTIME_FILE_BYTES:
+                            raise RuntimeError(f"KWS runtime asset expanded unexpectedly: {name}")
+                        output.write(block)
+                if written != member.size:
+                    raise RuntimeError(f"Truncated KWS runtime asset: {name}")
+                found[name] = target
+    except (tarfile.TarError, OSError) as error:
+        raise RuntimeError(f"Could not inspect pinned KWS runtime archive: {error}") from error
+    missing = wanted - set(found)
+    if missing:
+        raise RuntimeError("Pinned KWS archive is missing runtime files: " + ", ".join(sorted(missing)))
+    return [{"file": name, "size_bytes": found[name].stat().st_size, "sha256": sha256_file(found[name])}
+            for name in KWS_RUNTIME_FILES]
+
+
 def generate(app_module: Path) -> dict:
     if not (app_module / "build.gradle.kts").is_file():
         raise RuntimeError(f"Android app module not found: {app_module}")
@@ -202,6 +253,19 @@ def generate(app_module: Path) -> dict:
 
         audio_assets = app_module / "src" / "main" / "assets" / "audio"
         audio_assets.mkdir(parents=True, exist_ok=True)
+        wake_assets = audio_assets / "models" / "wake-word" / "deadshot-en"
+        wake_files = extract_kws_runtime_files(archive_path, wake_assets)
+        wake_manifest = {
+            "schema_version": 1,
+            "model_id": "deadshot-en-zipformer2",
+            "language": "en",
+            "phrase": "DEADSHOT",
+            "archive_sha256": ARCHIVE_SHA256,
+            "files": wake_files,
+        }
+        (wake_assets / "model-manifest.json").write_text(
+            json.dumps(wake_manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
         keyword_path = audio_assets / "deadshot-keywords.txt"
         manifest_path = audio_assets / "deadshot-keywords-manifest.json"
 
