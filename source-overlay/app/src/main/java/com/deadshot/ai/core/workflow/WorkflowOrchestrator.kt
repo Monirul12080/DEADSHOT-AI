@@ -84,6 +84,7 @@ class WorkflowOrchestrator(
         plan: WorkflowPlan,
         ownerApprovedStepIds: Set<String> = emptySet(),
         sensitivity: DataSensitivity = DataSensitivity.PERSONAL,
+        resumeResults: List<WorkflowStepResult> = emptyList(),
         onStep: suspend (WorkflowStepResult) -> Unit = {}
     ): WorkflowExecutionResult {
         val order = try {
@@ -99,10 +100,26 @@ class WorkflowOrchestrator(
             return WorkflowExecutionResult(plan.id, plan.title, WorkflowStatus.BLOCKED, listOf(invalid))
         }
 
+        val restoredResults = try {
+            validateResumeResults(plan, order, resumeResults)
+        } catch (error: IllegalArgumentException) {
+            val invalid = WorkflowStepResult(
+                stepId = "checkpoint-validation",
+                skillId = "",
+                status = WorkflowStepStatus.BLOCKED,
+                message = error.message ?: "Saved workflow checkpoint failed validation."
+            )
+            onStep(invalid)
+            return WorkflowExecutionResult(plan.id, plan.title, WorkflowStatus.BLOCKED, listOf(invalid))
+        }
+
         val results = LinkedHashMap<String, WorkflowStepResult>()
+        order.forEach { step -> restoredResults[step.id]?.let { results[step.id] = it } }
         var pausedForApproval = false
 
         for (step in order) {
+            // A verified successful checkpoint is reused; only unfinished steps run again.
+            if (results[step.id]?.status == WorkflowStepStatus.SUCCEEDED) continue
             if (pausedForApproval) {
                 results[step.id] = WorkflowStepResult(
                     step.id, step.skillId, WorkflowStepStatus.PENDING,
@@ -223,6 +240,35 @@ class WorkflowOrchestrator(
             else -> WorkflowStatus.COMPLETED
         }
         return WorkflowExecutionResult(plan.id, plan.title, workflowStatus, finalSteps)
+    }
+
+    private fun validateResumeResults(
+        plan: WorkflowPlan,
+        order: List<WorkflowStepSpec>,
+        resumeResults: List<WorkflowStepResult>
+    ): Map<String, WorkflowStepResult> {
+        if (resumeResults.isEmpty()) return emptyMap()
+        val ordered = order.associateBy { it.id }
+        val byId = resumeResults.associateBy { it.stepId }
+        require(byId.size == resumeResults.size) { "Saved workflow checkpoint contains duplicate step IDs." }
+        resumeResults.forEach { result ->
+            require(result.status == WorkflowStepStatus.SUCCEEDED) {
+                "Only verified successful steps can be skipped during resume."
+            }
+            val spec = ordered[result.stepId]
+                ?: throw IllegalArgumentException("Saved checkpoint references unknown step ${result.stepId}.")
+            require(spec.skillId == result.skillId) { "Saved checkpoint specialist does not match step ${result.stepId}." }
+            require(result.message.length <= MAX_DEPENDENCY_OUTPUT_CHARS) {
+                "Saved output for step ${result.stepId} exceeds the supported dependency limit."
+            }
+        }
+        resumeResults.forEach { result ->
+            val spec = ordered.getValue(result.stepId)
+            require(spec.dependsOn.all { it in byId }) {
+                "Saved checkpoint marks ${result.stepId} complete before its dependencies."
+            }
+        }
+        return byId
     }
 
     private fun validatedOrder(plan: WorkflowPlan): List<WorkflowStepSpec> {
