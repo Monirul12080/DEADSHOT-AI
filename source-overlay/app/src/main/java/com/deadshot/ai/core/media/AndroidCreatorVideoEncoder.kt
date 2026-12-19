@@ -37,6 +37,18 @@ object CreatorYuv420Converter {
         height: Int,
         colorFormat: Int
     ): ByteArray {
+        val output = ByteArray(width * height + width * height / 2)
+        convertInto(argb, width, height, colorFormat, output)
+        return output
+    }
+
+    fun convertInto(
+        argb: IntArray,
+        width: Int,
+        height: Int,
+        colorFormat: Int,
+        output: ByteArray
+    ) {
         require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0) {
             "YUV420 requires positive even dimensions."
         }
@@ -46,7 +58,7 @@ object CreatorYuv420Converter {
             "Unsupported YUV420 byte-buffer color format."
         }
 
-        val output = ByteArray(pixels + pixels / 2)
+        require(output.size >= pixels + pixels / 2) { "YUV420 output buffer is too small." }
         var yIndex = 0
         val chromaSize = pixels / 4
         var uIndex = pixels
@@ -84,7 +96,6 @@ object CreatorYuv420Converter {
                 }
             }
         }
-        return output
     }
 
     private fun clamp(value: Int): Int = value.coerceIn(0, 255)
@@ -143,8 +154,10 @@ class AndroidCreatorVideoEncoder {
         val yuv = ByteArray(yuvBytes)
 
         try {
-            codec = MediaCodec.createByCodecName(codecChoice.first.name)
-            muxer = MediaMuxer(temp.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val activeCodec = MediaCodec.createByCodecName(codecChoice.first.name)
+            codec = activeCodec
+            val activeMuxer = MediaMuxer(temp.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer = activeMuxer
 
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, codecChoice.second)
@@ -156,24 +169,24 @@ class AndroidCreatorVideoEncoder {
                     setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
                 }
             }
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            codec.start()
+            activeCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            activeCodec.start()
             codecStarted = true
 
             fun drain(timeoutUs: Long): Boolean {
                 while (true) {
-                    val outputIndex = codec!!.dequeueOutputBuffer(info, timeoutUs)
+                    val outputIndex = activeCodec.dequeueOutputBuffer(info, timeoutUs)
                     when {
                         outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> return false
                         outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             check(videoTrackIndex < 0) { "AVC encoder changed output format more than once." }
-                            videoTrackIndex = muxer!!.addTrack(codec.outputFormat)
-                            muxer.start()
+                            videoTrackIndex = activeMuxer.addTrack(activeCodec.outputFormat)
+                            activeMuxer.start()
                             muxerStarted = true
                         }
                         outputIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> Unit
                         outputIndex >= 0 -> {
-                            val buffer = codec.getOutputBuffer(outputIndex)
+                            val buffer = activeCodec.getOutputBuffer(outputIndex)
                             if (info.size > 0) {
                                 check(muxerStarted && videoTrackIndex >= 0) {
                                     "AVC encoder produced data before its output format was ready."
@@ -181,10 +194,10 @@ class AndroidCreatorVideoEncoder {
                                 require(buffer != null) { "AVC encoder returned an empty output buffer." }
                                 buffer.position(info.offset)
                                 buffer.limit(info.offset + info.size)
-                                muxer!!.writeSampleData(videoTrackIndex, buffer, info)
+                                activeMuxer.writeSampleData(videoTrackIndex, buffer, info)
                             }
                             val eos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-                            codec.releaseOutputBuffer(outputIndex, false)
+                            activeCodec.releaseOutputBuffer(outputIndex, false)
                             if (eos) return true
                         }
                     }
@@ -194,14 +207,14 @@ class AndroidCreatorVideoEncoder {
             for (frameIndex in 0 until project.durationFrames) {
                 checkActive()
                 val startedAt = SystemClock.elapsedRealtime()
-                var inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                var inputIndex = activeCodec.dequeueInputBuffer(CODEC_TIMEOUT_US)
                 while (inputIndex < 0) {
                     drain(CODEC_TIMEOUT_US)
                     checkActive()
                     if (SystemClock.elapsedRealtime() - startedAt > INPUT_TIMEOUT_MS) {
                         throw IOException("Timed out waiting for an AVC encoder input buffer.")
                     }
-                    inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                    inputIndex = activeCodec.dequeueInputBuffer(CODEC_TIMEOUT_US)
                 }
 
                 val rendered = renderer.renderFrame(project, frameIndex, trust)
@@ -211,13 +224,11 @@ class AndroidCreatorVideoEncoder {
                         "Rendered frame dimensions do not match the project canvas."
                     }
                     bitmap.getPixels(argb, 0, width, 0, 0, width, height)
-                    val converted = CreatorYuv420Converter.convert(
-                        argb, width, height, codecChoice.second
+                    CreatorYuv420Converter.convertInto(
+                        argb, width, height, codecChoice.second, yuv
                     )
-                    check(converted.size == yuvBytes)
-                    converted.copyInto(yuv)
 
-                    val input = codec.getInputBuffer(inputIndex)
+                    val input = activeCodec.getInputBuffer(inputIndex)
                         ?: throw IOException("AVC encoder input buffer is unavailable.")
                     input.clear()
                     require(input.remaining() >= yuv.size) {
@@ -226,7 +237,7 @@ class AndroidCreatorVideoEncoder {
                     input.put(yuv)
                     val pts = frameIndex.toDouble() * 1_000_000.0 *
                         canvas.frameRateDenominator / canvas.frameRateNumerator
-                    codec.queueInputBuffer(inputIndex, 0, yuv.size, pts.toLong(), 0)
+                    activeCodec.queueInputBuffer(inputIndex, 0, yuv.size, pts.toLong(), 0)
                 } finally {
                     rendered.close()
                 }
@@ -239,9 +250,9 @@ class AndroidCreatorVideoEncoder {
             val eosStartedAt = SystemClock.elapsedRealtime()
             var eosQueued = false
             while (!eosQueued) {
-                val inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                val inputIndex = activeCodec.dequeueInputBuffer(CODEC_TIMEOUT_US)
                 if (inputIndex >= 0) {
-                    codec.queueInputBuffer(
+                    activeCodec.queueInputBuffer(
                         inputIndex, 0, 0,
                         (project.durationFrames.toDouble() * 1_000_000.0 *
                             canvas.frameRateDenominator / canvas.frameRateNumerator).toLong(),
@@ -267,13 +278,13 @@ class AndroidCreatorVideoEncoder {
                 "AVC encoder did not expose a valid video output format."
             }
 
-            codec.stop()
+            activeCodec.stop()
             codecStarted = false
-            codec.release()
+            activeCodec.release()
             codec = null
-            muxer.stop()
+            activeMuxer.stop()
             muxerStarted = false
-            muxer.release()
+            activeMuxer.release()
             muxer = null
 
             require(temp.isFile && temp.length() > MIN_VALID_MP4_BYTES) {
