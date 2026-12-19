@@ -123,7 +123,7 @@ class CreatorTimelineContractTest {
                     durationFrames = 60,
                     beatIds = listOf("beat-1"),
                     claimIds = listOf("claim-venus-temperature"),
-                    visualTreatment = CreatorVisualTreatment.ANIMATED_DIAGRAM,
+                    visualTreatment = CreatorVisualTreatment.ANIMATED_GRAPHIC,
                     motionDescription = "Temperature scale animates into view."
                 )
             )
