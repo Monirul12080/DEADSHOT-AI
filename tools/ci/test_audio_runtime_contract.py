@@ -15,15 +15,14 @@ class AudioRuntimeContractTests(unittest.TestCase):
         service = self.read_app("java/com/deadshot/ai/core/audio/DeadshotAudioCaptureService.kt")
         controller = self.read_app("java/com/deadshot/ai/core/audio/AudioCaptureController.kt")
         self.assertIn("android.permission.RECORD_AUDIO", manifest)
-        self.assertIn("foregroundServiceType=\"microphone\"", manifest)
+        self.assertIn('foregroundServiceType="microphone"', manifest)
         self.assertIn("SAMPLE_RATE = 16_000", service)
-        self.assertIn("FRAME_SAMPLES = 1_600", service)  # 100 ms at 16 kHz
+        self.assertIn("FRAME_SAMPLES = 1_600", service)
         self.assertIn("AudioFrameBus.publish", service)
         self.assertIn("StateFlow<Boolean>", controller)
         self.assertIn("startForegroundService(intent)", controller)
         self.assertNotIn("RECEIVE_BOOT_COMPLETED", manifest)
         self.assertNotIn("ACTION_BOOT_COMPLETED", service)
-
 
     def test_always_ready_wake_word_holds_partial_cpu_wake_lock_and_releases_it(self):
         manifest = self.read_app("AndroidManifest.xml")
@@ -37,7 +36,9 @@ class AudioRuntimeContractTests(unittest.TestCase):
         self.assertIn("releaseCpuWakeLock()", service)
         self.assertIn("setReferenceCounted(false)", service)
         self.assertIn("releaseCpuWakeLock()", service[service.index("private fun failService"):service.index("private fun startMicrophoneForeground")])
-        self.assertIn("releaseCpuWakeLock()", service[service.index("finally {"):service.index('}, "Deadshot-AudioCapture")'])
+        finally_start = service.index("finally {")
+        finally_end = service.index('}, "Deadshot-AudioCapture")', finally_start)
+        self.assertIn("releaseCpuWakeLock()", service[finally_start:finally_end])
         self.assertIn("releaseCpuWakeLock()", service[service.index("@Synchronized private fun stopCapture"):service.index("override fun onDestroy")])
 
     def test_recorder_status_changes_only_after_android_starts_recording(self):
