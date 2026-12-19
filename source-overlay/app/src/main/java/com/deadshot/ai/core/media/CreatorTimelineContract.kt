@@ -69,7 +69,10 @@ data class CreatorTimelineClip(
     val motionDescription: String? = null,
     val voiceProfileId: String? = null,
     val narrationRole: CreatorNarrationRole? = null,
-    val attribution: String? = null
+    val attribution: String? = null,
+    /** Visible on-canvas copy; never inferred from internal claim or asset IDs. */
+    val headlineText: String? = null,
+    val supportingText: String? = null
 )
 
 data class CreatorTimelineProject(
@@ -208,6 +211,12 @@ object CreatorTimelineValidator {
         }
 
         project.clips.forEach { clip ->
+            if ((clip.headlineText?.length ?: 0) > 160) {
+                blocker("CLIP_HEADLINE_TOO_LONG", clip.id, "Visible clip headlines must be at most 160 characters.")
+            }
+            if ((clip.supportingText?.length ?: 0) > 600) {
+                blocker("CLIP_SUPPORTING_TEXT_TOO_LONG", clip.id, "Visible supporting text must be at most 600 characters.")
+            }
             val end = safeEnd(clip.startFrame, clip.durationFrames)
             if (clip.startFrame < 0L || clip.durationFrames <= 0L ||
                 end == null || end > project.durationFrames
