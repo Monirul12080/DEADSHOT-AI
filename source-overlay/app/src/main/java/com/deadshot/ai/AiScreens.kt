@@ -120,7 +120,9 @@ fun AssistantChatScreen(
     onSetup: () -> Unit,
     workflowScope: CoroutineScope,
     initialPrompt: String? = null,
-    onInitialPromptConsumed: () -> Unit = {}
+    onInitialPromptConsumed: () -> Unit = {},
+    autoStartVoice: Boolean = false,
+    onAutoStartVoiceConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
@@ -151,6 +153,7 @@ fun AssistantChatScreen(
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
+    var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -186,6 +189,7 @@ fun AssistantChatScreen(
         stopRecognition()
         if (offlineAsr.isInstalled) {
             isListening = true
+            AudioUiStateStore.listening()
             voiceStatus = "Starting offline Bengali/English recognition…"
             offlineRecordingJob = scope.launch {
                 try {
@@ -195,13 +199,16 @@ fun AssistantChatScreen(
                     if (result.text.isNotBlank()) {
                         draft = result.text
                         voiceStatus = "Offline speech converted to text (${result.language.ifBlank { "language auto-detected" }})."
+                        AudioUiStateStore.idle("Voice input captured; awaiting Send.")
                     } else {
                         voiceStatus = "Offline recognizer did not detect speech. Try again or type."
+                        AudioUiStateStore.error("Offline recognizer did not detect speech.")
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     voiceStatus = "Offline recognition failed: ${error.message ?: "unknown error"}"
+                    AudioUiStateStore.error("Offline recognition failed.")
                 } finally {
                     isListening = false
                     offlineRecordingJob = null
@@ -211,15 +218,18 @@ fun AssistantChatScreen(
         }
         if (!allowSystemSpeechRecognition) {
             voiceStatus = "Offline Whisper is not installed. Download the offline ASR pack, or explicitly allow Android speech recognition below. The system service may send audio to its provider."
+            AudioUiStateStore.error("Offline speech recognition is not installed or enabled.")
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             voiceStatus = "No offline ASR model or compatible Android speech-recognition service is available."
+            AudioUiStateStore.error("No compatible speech-recognition service is available.")
             return
         }
         val recognizer = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }
             .getOrElse {
                 voiceStatus = "Could not start voice recognition: ${it.message ?: "service unavailable"}"
+                AudioUiStateStore.error("Could not start speech recognition.")
                 return
             }
         speechRecognizer = recognizer
@@ -227,6 +237,7 @@ fun AssistantChatScreen(
             override fun onReadyForSpeech(params: android.os.Bundle?) {
                 mainHandler.post {
                     isListening = true
+                    AudioUiStateStore.listening()
                     voiceStatus = "Listening… speak now."
                 }
             }
@@ -236,12 +247,16 @@ fun AssistantChatScreen(
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() {
-                mainHandler.post { voiceStatus = "Processing speech…" }
+                mainHandler.post {
+                    AudioUiStateStore.thinking("Transcribing speech…")
+                    voiceStatus = "Processing speech…"
+                }
             }
             override fun onError(error: Int) {
                 mainHandler.post {
                     isListening = false
                     voiceStatus = "Voice input ended (code $error). You can type instead."
+                    AudioUiStateStore.error("Voice input ended with recognition error $error.")
                     stopRecognition()
                 }
             }
@@ -253,8 +268,10 @@ fun AssistantChatScreen(
                     if (!recognized.isNullOrBlank()) {
                         draft = recognized
                         voiceStatus = "Speech converted to text."
+                        AudioUiStateStore.idle("Voice input captured; awaiting Send.")
                     } else {
                         voiceStatus = "No speech was recognized. Try again or type."
+                        AudioUiStateStore.error("No speech was recognized.")
                     }
                     stopRecognition()
                 }
@@ -273,6 +290,7 @@ fun AssistantChatScreen(
         runCatching { recognizer.startListening(intent) }
             .onFailure {
                 voiceStatus = "Could not start listening: ${it.message ?: "recognition error"}"
+                AudioUiStateStore.error("Could not start speech recognition.")
                 stopRecognition()
             }
     }
@@ -283,14 +301,18 @@ fun AssistantChatScreen(
             return
         }
         runCatching {
+            val utteranceId = UUID.randomUUID().toString()
+            activeUtteranceId = utteranceId
             tts.stop()
             isSpeaking = true
             AudioUiStateStore.speaking()
             voiceStatus = "DEADSHOT is speaking…"
-            tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+            val result = tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            check(result != TextToSpeech.ERROR) { "Android Text-to-Speech rejected the utterance." }
         }.onFailure {
+            activeUtteranceId = null
             isSpeaking = false
-            AudioUiStateStore.idle("Speech output failed.")
+            AudioUiStateStore.error("Speech output failed.")
             voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
         }
     }
@@ -364,6 +386,7 @@ fun AssistantChatScreen(
                         return
                     }
                     busy = true
+                    AudioUiStateStore.thinking("Processing your message with the Master Brain.")
                     scope.launch {
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
                             val relevantMemory = if (sensitivity != DataSensitivity.PUBLIC) {
@@ -613,9 +636,11 @@ fun AssistantChatScreen(
                             },
                             onFailure = { error ->
                                 lines += ChatLine(nextId++, false, "Request not completed: ${error.message ?: "Unknown provider error"}")
+                                AudioUiStateStore.error("The Master Brain could not complete the request.")
                             }
                         )
                         busy = false
+                        AudioUiStateStore.thinkingFinished()
                     }
     }
 
@@ -623,33 +648,66 @@ fun AssistantChatScreen(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) startVoiceInput()
-        else voiceStatus = "Microphone permission was denied."
+        else {
+            voiceStatus = "Microphone permission was denied."
+            AudioUiStateStore.error("Microphone permission was denied.")
+        }
     }
 
     DisposableEffect(tts) {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) {
-                mainHandler.post { isSpeaking = true; AudioUiStateStore.speaking() }
+                mainHandler.post {
+                    if (activeUtteranceId != utteranceId) return@post
+                    isSpeaking = true
+                    AudioUiStateStore.speaking()
+                }
             }
             override fun onDone(utteranceId: String) {
                 mainHandler.post {
+                    if (activeUtteranceId != utteranceId) return@post
+                    activeUtteranceId = null
                     isSpeaking = false
                     AudioUiStateStore.idle("Speech playback finished.")
                     voiceStatus = "Speech playback finished."
                 }
             }
+            override fun onStop(utteranceId: String, interrupted: Boolean) {
+                mainHandler.post {
+                    if (activeUtteranceId != utteranceId) return@post
+                    activeUtteranceId = null
+                    isSpeaking = false
+                    AudioUiStateStore.idle(
+                        if (interrupted) "Speech playback interrupted." else "Speech playback stopped."
+                    )
+                }
+            }
             override fun onError(utteranceId: String) {
                 mainHandler.post {
+                    if (activeUtteranceId != utteranceId) return@post
+                    activeUtteranceId = null
                     isSpeaking = false
-                    AudioUiStateStore.idle("Text-to-speech could not finish.")
+                    AudioUiStateStore.error("Text-to-speech could not finish.")
                     voiceStatus = "Text-to-speech could not finish."
                 }
             }
         })
         onDispose {
             stopRecognition()
+            activeUtteranceId = null
             runCatching { tts.stop() }
             runCatching { tts.shutdown() }
+        }
+    }
+
+    LaunchedEffect(autoStartVoice) {
+        if (autoStartVoice) {
+            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startVoiceInput()
+            } else {
+                recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            onAutoStartVoiceConsumed()
         }
     }
 
@@ -1279,7 +1337,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val engineState by runtime.state.collectAsState()
     val engineStateName = engineState::class.simpleName ?: "LOCAL ENGINE"
     val scope = rememberCoroutineScope()
-    val memorySnapshot = remember(context) {
+    var memoryRefresh by remember { mutableStateOf(0) }
+    val memorySnapshot = remember(context, memoryRefresh) {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val info = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         info.totalMem to info.availMem
@@ -1298,10 +1357,9 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val loaded = runtime.isModelLoaded
     val qwenLoaded = runtime.isQwen35Loaded
     val qwenBytes = if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
-    val qwenRequiredRam = maxOf(
-        1_500L * 1024L * 1024L,
-        qwenBytes + qwenBytes / 4L + 512L * 1024L * 1024L
-    )
+    val qwenRequiredRam = if (qwenBytes > 0L) {
+        LocalModelMemoryBudget.requiredRamBytes(qwenBytes)
+    } else 0L
 
     fun downloadQwenModel() {
         scope.launch {
@@ -1322,7 +1380,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     fun loadModel() {
         scope.launch {
             busy = true
-            operationMessage = "Checking available RAM, then initializing Qwen3.5 on CPU…"
+            memoryRefresh++
+            operationMessage = "Refreshing RAM, then loading memory-mapped Qwen3.5 with the low-memory CPU profile…"
             val result = runCatchingCancellable { runtime.loadSelectedModel() }
             operationMessage = result.fold(
                 onSuccess = { "Qwen3.5 loaded. The Master Brain is ready for local text reasoning." },
@@ -1330,6 +1389,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             )
             busy = false
             refresh++
+            memoryRefresh++
         }
     }
 
@@ -1381,14 +1441,21 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 if (qwenInstalled && selectedId == "qwen35") {
                     Text("Verified model file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
                 }
-                if (qwenInstalled && qwenVisionInstalled && !qwenLoaded && selectedId == "qwen35") {
+                if (qwenInstalled && !qwenLoaded && selectedId == "qwen35") {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && availableRamBytes >= qwenRequiredRam,
                         onClick = { loadModel() }
                     ) { Text("LOAD QWEN MASTER BRAIN") }
                     if (availableRamBytes < qwenRequiredRam) {
-                        Text("Not enough free RAM for the conservative load estimate. Close other apps and retry.", color = Color(0xFFFFC66D), fontSize = 10.sp)
+                        Text(
+                            "Low-memory text profile needs about ${qwenRequiredRam / (1024L * 1024L)} MB free; Android reports ${availableRamBytes / (1024L * 1024L)} MB. Close apps and refresh.",
+                            color = Color(0xFFFFC66D),
+                            fontSize = 10.sp
+                        )
+                    }
+                    TextButton(onClick = { memoryRefresh++ }, enabled = !busy) {
+                        Text("REFRESH RAM")
                     }
                 }
                 if (qwenLoaded) {
@@ -1469,6 +1536,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         }
 
         Text("Device RAM: %.2f GB".format(totalRamGb) + " · currently available: " + (availableRamBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
+        Text("Text chat does not load the optional vision projector into RAM. Local image analysis checks and allocates extra vision memory only when requested.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
         Text("The APK keeps large GGUF weights out of the installer. Qwen is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
