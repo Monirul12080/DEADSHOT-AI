@@ -5,13 +5,17 @@ import com.deadshot.ai.core.media.CreatorPcmWaveMixer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.RandomAccessFile
 
 class CreatorPcmWaveMixerTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
     @Test
     fun mixesTwoPcmTracksAtTimelineOffsetsAndWritesValidWave() {
-        val dir = createTempDir(prefix = "deadshot-mix-")
+        val dir = temporary.newFolder("deadshot-mix")
         try {
             val first = File(dir, "narration.wav")
             val second = File(dir, "music.wav")
@@ -44,7 +48,7 @@ class CreatorPcmWaveMixerTest {
 
     @Test
     fun saturatesSummedSamplesWithoutIntegerWraparound() {
-        val dir = createTempDir(prefix = "deadshot-clip-")
+        val dir = temporary.newFolder("deadshot-clip")
         try {
             val a = File(dir, "a.wav")
             val b = File(dir, "b.wav")
@@ -65,7 +69,7 @@ class CreatorPcmWaveMixerTest {
 
     @Test
     fun rejectsMismatchedSampleFormatsAndDoesNotLeavePartialOutput() {
-        val dir = createTempDir(prefix = "deadshot-invalid-")
+        val dir = temporary.newFolder("deadshot-invalid")
         try {
             val mono = File(dir, "mono.wav")
             val stereo = File(dir, "stereo.wav")
