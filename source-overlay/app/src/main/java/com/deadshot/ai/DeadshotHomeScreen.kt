@@ -73,7 +73,7 @@ private fun DeadshotHomeBackdrop(modifier: Modifier = Modifier) {
         drawCircle(Color(0xFF8DDFFF).copy(alpha = 0.78f), moonRadius, moon, style = Stroke(1.1.dp.toPx()))
 
         // Stars and energy sparks.
-        for (i in 0..78) {
+        for (i in 0.0.78) {
             val x = ((i * 83) % 997) / 997f * w
             val y = ((i * 151 + 19) % 991) / 991f * h * 0.70f
             drawCircle(
@@ -104,41 +104,41 @@ private fun DeadshotHomeBackdrop(modifier: Modifier = Modifier) {
             close()
         }
         drawPath(face, Color(0xFF010612))
-        drawLine(HomeCyan.copy(alpha = 0.72f), Offset(w * .462f, h * .343f), Offset(w * .490f, h * .351f), 2.dp.toPx())
-        drawLine(HomeCyan.copy(alpha = 0.72f), Offset(w * .510f, h * .351f), Offset(w * .538f, h * .343f), 2.dp.toPx())
+        drawLine(HomeCyan.copy(alpha = 0.72f), Offset(w * 0.462f, h * 0.343f), Offset(w * 0.490f, h * 0.351f), 2.dp.toPx())
+        drawLine(HomeCyan.copy(alpha = 0.72f), Offset(w * 0.510f, h * 0.351f), Offset(w * 0.538f, h * 0.343f), 2.dp.toPx())
 
         // Futuristic city silhouettes and illuminated windows on both sides.
         val towers = listOf(
-            Triple(.015f, .105f, .37f), Triple(.095f, .065f, .43f), Triple(.17f, .075f, .49f),
-            Triple(.235f, .045f, .55f), Triple(.715f, .050f, .53f), Triple(.775f, .075f, .45f),
-            Triple(.86f, .060f, .39f), Triple(.925f, .065f, .34f)
+            Triple(0.015f, 0.105f, 0.37f), Triple(0.095f, 0.065f, 0.43f), Triple(0.17f, 0.075f, 0.49f),
+            Triple(0.235f, 0.045f, 0.55f), Triple(0.715f, 0.050f, 0.53f), Triple(0.775f, 0.075f, 0.45f),
+            Triple(0.86f, 0.060f, 0.39f), Triple(0.925f, 0.065f, 0.34f)
         )
         towers.forEachIndexed { index, tower ->
             val x = w * tower.first
             val width = w * tower.second
             val top = h * tower.third
-            val bottom = h * .89f
+            val bottom = h * 0.89f
             val building = Path().apply {
-                moveTo(x, bottom); lineTo(x, top + h * .035f)
-                lineTo(x + width * .46f, top); lineTo(x + width, top + h * .025f)
+                moveTo(x, bottom); lineTo(x, top + h * 0.035f)
+                lineTo(x + width * 0.46f, top); lineTo(x + width, top + h * 0.025f)
                 lineTo(x + width, bottom); close()
             }
             drawPath(building, Brush.verticalGradient(listOf(Color(0xFF14345F), Color(0xFF030B1D)), top, bottom))
-            for (row in 0..6) {
-                val y = top + h * (.075f + row * .060f)
+            for (row in 0.0.6) {
+                val y = top + h * (0.075f + row * 0.060f)
                 if (y < bottom) drawLine(
-                    if (index % 2 == 0) HomeCyan.copy(alpha = .35f) else HomeViolet.copy(alpha = .35f),
-                    Offset(x + width * .18f, y), Offset(x + width * .82f, y), 0.75.dp.toPx()
+                    if (index % 2 == 0) HomeCyan.copy(alpha = 0.35f) else HomeViolet.copy(alpha = 0.35f),
+                    Offset(x + width * 0.18f, y), Offset(x + width * 0.82f, y), 0.75.dp.toPx()
                 )
             }
         }
 
         // Circular holographic plinth below the Orb.
-        drawOval(HomeBlue.copy(alpha = .47f), Offset(w * .12f, h * .795f), Size(w * .76f, h * .10f), style = Stroke(2.0.dp.toPx()))
-        drawOval(HomeViolet.copy(alpha = .45f), Offset(w * .19f, h * .815f), Size(w * .62f, h * .073f), style = Stroke(1.3.dp.toPx()))
-        drawOval(Color(0xFF07172F), Offset(w * .24f, h * .83f), Size(w * .52f, h * .065f))
-        drawOval(HomeCyan.copy(alpha = .60f), Offset(w * .30f, h * .848f), Size(w * .40f, h * .025f), style = Stroke(1.4.dp.toPx()))
-        drawLine(HomeCyan.copy(alpha = .22f), Offset(w * .50f, h * .88f), Offset(w * .50f, h), 1.dp.toPx())
+        drawOval(HomeBlue.copy(alpha = 0.47f), Offset(w * 0.12f, h * 0.795f), Size(w * 0.76f, h * 0.10f), style = Stroke(2.0.dp.toPx()))
+        drawOval(HomeViolet.copy(alpha = 0.45f), Offset(w * 0.19f, h * 0.815f), Size(w * 0.62f, h * 0.073f), style = Stroke(1.3.dp.toPx()))
+        drawOval(Color(0xFF07172F), Offset(w * 0.24f, h * 0.83f), Size(w * 0.52f, h * 0.065f))
+        drawOval(HomeCyan.copy(alpha = 0.60f), Offset(w * 0.30f, h * 0.848f), Size(w * 0.40f, h * 0.025f), style = Stroke(1.4.dp.toPx()))
+        drawLine(HomeCyan.copy(alpha = 0.22f), Offset(w * 0.50f, h * 0.88f), Offset(w * 0.50f, h), 1.dp.toPx())
     }
 }
 
@@ -215,7 +215,7 @@ fun DeadshotHomeScreen(
                     modifier = Modifier.size(43.dp).clickable(onClick = onSettings),
                     color = HomePanel,
                     shape = RoundedCornerShape(15.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, HomeCyan.copy(alpha = .78f))
+                    border = androidx.compose.foundation.BorderStroke(1.dp, HomeCyan.copy(alpha = 0.78f))
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text("⚙", color = HomeCyan, fontSize = 23.sp)
@@ -238,7 +238,7 @@ fun DeadshotHomeScreen(
                         modifier = Modifier.clickable(onClick = onModelSettings),
                         color = HomePanel,
                         shape = RoundedCornerShape(50),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, HomeBlue.copy(alpha = .72f))
+                        border = androidx.compose.foundation.BorderStroke(1.dp, HomeBlue.copy(alpha = 0.72f))
                     ) {
                         Text(brainModelStatus, Modifier.padding(horizontal = 11.dp, vertical = 5.dp), color = HomeText, fontSize = 9.sp)
                     }
@@ -264,8 +264,8 @@ fun DeadshotHomeScreen(
                 Canvas(Modifier.fillMaxSize()) {
                     val c = Offset(size.width / 2f, size.height / 2f)
                     drawCircle(
-                        Brush.radialGradient(listOf(HomeCyan.copy(alpha = .23f), HomeViolet.copy(alpha = .10f), Color.Transparent), c, size.minDimension * .54f),
-                        size.minDimension * .54f, c
+                        Brush.radialGradient(listOf(HomeCyan.copy(alpha = 0.23f), HomeViolet.copy(alpha = 0.10f), Color.Transparent), c, size.minDimension * 0.54f),
+                        size.minDimension * 0.54f, c
                     )
                 }
                 DeadshotOrb(state = orbState, onClick = onTalk, modifier = Modifier.size(orbSize))
@@ -275,7 +275,7 @@ fun DeadshotHomeScreen(
                 modifier = Modifier.fillMaxWidth().height(62.dp).clickable(onClick = onTalk),
                 color = Color(0xDA030D22),
                 shape = RoundedCornerShape(22.dp),
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, HomeCyan.copy(alpha = .88f))
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, HomeCyan.copy(alpha = 0.88f))
             ) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     Text("🎙", color = HomeCyan, fontSize = 27.sp)
