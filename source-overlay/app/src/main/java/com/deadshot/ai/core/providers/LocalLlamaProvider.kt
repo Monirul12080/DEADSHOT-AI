@@ -13,7 +13,7 @@ class LocalLlamaProvider(
     override val isLocal: Boolean = true
     override val supportsPersonalData: Boolean = true
     override val supportsImages: Boolean
-        get() = runtime.isQwen35VisionLoaded
+        get() = runtime.isQwen35VisionInstalled
     override val isReady: Boolean
         get() = runtime.isQwen35Loaded
 
@@ -21,9 +21,6 @@ class LocalLlamaProvider(
         return try {
             require(isReady) { "Load Qwen3.5-2B before using the local Master Brain." }
             val answer = request.image?.let { image ->
-                require(runtime.isQwen35VisionLoaded) {
-                    "Load the verified Qwen3.5 vision projector before local image analysis."
-                }
                 runtime.analyzeImageBytes(image.bytes, request.prompt)
             } ?: runtime.generate(request.prompt)
             require(answer.isNotBlank()) { "The local model returned an empty response." }
