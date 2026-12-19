@@ -152,6 +152,7 @@ fun AssistantChatScreen(
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
+    var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
     val sharedAudioState by AudioUiStateStore.state.collectAsState()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -185,6 +186,7 @@ fun AssistantChatScreen(
             return
         }
         stopRecognition()
+        AudioUiStateStore.idle("Starting a new voice interaction.")
         if (offlineAsr.isInstalled) {
             isListening = true
             voiceStatus = "Starting offline Bengali/English recognition…"
@@ -285,11 +287,14 @@ fun AssistantChatScreen(
         }
         runCatching {
             tts.stop()
+            val utteranceId = UUID.randomUUID().toString()
+            activeUtteranceId = utteranceId
             isSpeaking = true
             AudioUiStateStore.speaking()
             voiceStatus = "DEADSHOT is speaking…"
-            tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+            tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         }.onFailure {
+            activeUtteranceId = null
             isSpeaking = false
             AudioUiStateStore.error("Speech output failed.")
             voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
@@ -365,6 +370,7 @@ fun AssistantChatScreen(
                         return
                     }
                     busy = true
+                    AudioUiStateStore.idle("Processing a new request.")
                     scope.launch {
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
                             val relevantMemory = if (sensitivity != DataSensitivity.PUBLIC) {
@@ -630,10 +636,16 @@ fun AssistantChatScreen(
     DisposableEffect(tts) {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) {
-                mainHandler.post { isSpeaking = true; AudioUiStateStore.speaking() }
+                mainHandler.post {
+                    if (activeUtteranceId != utteranceId) return@post
+                    isSpeaking = true
+                    AudioUiStateStore.speaking()
+                }
             }
             override fun onDone(utteranceId: String) {
                 mainHandler.post {
+                    if (activeUtteranceId != utteranceId) return@post
+                    activeUtteranceId = null
                     isSpeaking = false
                     AudioUiStateStore.idle("Speech playback finished.")
                     voiceStatus = "Speech playback finished."
@@ -641,6 +653,8 @@ fun AssistantChatScreen(
             }
             override fun onStop(utteranceId: String, interrupted: Boolean) {
                 mainHandler.post {
+                    if (activeUtteranceId != utteranceId) return@post
+                    activeUtteranceId = null
                     isSpeaking = false
                     AudioUiStateStore.idle(
                         if (interrupted) "Speech playback interrupted." else "Speech playback stopped."
@@ -649,6 +663,8 @@ fun AssistantChatScreen(
             }
             override fun onError(utteranceId: String) {
                 mainHandler.post {
+                    if (activeUtteranceId != utteranceId) return@post
+                    activeUtteranceId = null
                     isSpeaking = false
                     AudioUiStateStore.error("Text-to-speech could not finish.")
                     voiceStatus = "Text-to-speech could not finish."
@@ -657,6 +673,7 @@ fun AssistantChatScreen(
         })
         onDispose {
             stopRecognition()
+            activeUtteranceId = null
             runCatching { tts.stop() }
             runCatching { tts.shutdown() }
         }
@@ -1409,10 +1426,13 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     ) { Text("LOAD QWEN MASTER BRAIN") }
                     if (availableRamBytes < qwenRequiredRam) {
                         Text(
-                            "Low-memory profile needs about ${qwenRequiredRam / (1024L * 1024L)} MB free; Android currently reports ${availableRamBytes / (1024L * 1024L)} MB. Close background apps, then tap REFRESH RAM.",
+                            "Low-memory profile needs about ${qwenRequiredRam / (1024L * 1024L)} MB free; Android currently reports ${availableRamBytes / (1024L * 1024L)} MB. Close background apps, then refresh.",
                             color = Color(0xFFFFC66D),
                             fontSize = 10.sp
                         )
+                    }
+                    TextButton(onClick = { memoryRefresh++ }, enabled = !busy) {
+                        Text("REFRESH RAM")
                     }
                 }
                 if (qwenLoaded) {
@@ -1503,7 +1523,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 fontSize = 10.sp,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = { memoryRefresh++ }, enabled = !busy) { Text("REFRESH RAM") }
         }
         Text("The APK keeps large GGUF weights out of the installer. Qwen is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
