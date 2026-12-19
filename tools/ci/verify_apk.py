@@ -38,6 +38,23 @@ REQUIRED = [
     "lib/arm64-v8a/libsherpa-onnx-c-api.so", "lib/arm64-v8a/libonnxruntime.so",
 ]
 
+
+def find_non_android_sherpa_assets(names: set[str]) -> list[str]:
+    """Find foreign-platform sherpa native resources at any APK path depth."""
+    platforms = ("osx-", "win-", "linux-")
+    matches = []
+    for name in names:
+        parts = PurePosixPath(name).parts
+        for index in range(len(parts) - 2):
+            if (
+                parts[index] == "sherpa-onnx"
+                and parts[index + 1] == "native"
+                and parts[index + 2].lower().startswith(platforms)
+            ):
+                matches.append(name)
+                break
+    return sorted(matches)
+
 def fail(message: str) -> None:
     print(f"::error::{message}", file=sys.stderr)
     raise SystemExit(1)
@@ -182,9 +199,10 @@ def main() -> None:
                 fail("TTS asset total does not match its manifest.")
             if total > MAX_TTS_BYTES:
                 fail(f"TTS payload exceeds the {MAX_TTS_BYTES:,}-byte limit.")
-            foreign_native = sorted(name for name in names
-                                    if name.startswith("sherpa-onnx/native/")
-                                    or name.lower().endswith((".dll", ".dylib")))
+            foreign_native = sorted(
+                set(find_non_android_sherpa_assets(names))
+                | {name for name in names if name.lower().endswith((".dll", ".dylib"))}
+            )
             if foreign_native:
                 fail("Desktop sherpa/native binaries must not be packaged in the Android APK: " +
                      ", ".join(foreign_native[:12]))
