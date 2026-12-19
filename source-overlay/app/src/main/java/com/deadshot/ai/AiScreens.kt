@@ -293,7 +293,8 @@ fun AssistantChatScreen(
                     val prompt = (promptOverride ?: draft).trim()
                     if (prompt.isBlank() || busy) return
                     draft = prompt
-                    val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW")
+                    val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
+                        prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
                     val sensitivity = when {
                         localOnlyPrompt -> DataSensitivity.CONFIDENTIAL
                         publicPrompt || isCreatorStudioRequest -> DataSensitivity.PUBLIC
@@ -353,7 +354,26 @@ fun AssistantChatScreen(
                     }
                     busy = true
                     scope.launch {
+                        val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
+                            ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
+                        var resumeProject: CreatorProjectRecord? = null
+                        var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
+                            if (resumeProjectId != null) {
+                                val savedProject = withContext(Dispatchers.IO) { projectHistory.get(resumeProjectId) }
+                                    ?: throw IllegalStateException("Saved Creator project was not found.")
+                                val encodedCheckpoint = savedProject.workflowStateJson
+                                    ?: throw IllegalStateException("This project has no resumable workflow checkpoint.")
+                                val decodedCheckpoint = WorkflowCheckpointCodec.decode(
+                                    encodedCheckpoint,
+                                    brain.workflowOrchestrator.knownSkillIds()
+                                )
+                                require(decodedCheckpoint.plan.id == savedProject.id) {
+                                    "Saved workflow ID does not match its Creator project record."
+                                }
+                                resumeProject = savedProject
+                                resumeCheckpoint = decodedCheckpoint
+                            }
                             val relevantMemory = if (sensitivity != DataSensitivity.PUBLIC) {
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
@@ -403,15 +423,15 @@ fun AssistantChatScreen(
                                     response.text,
                                     brain.workflowOrchestrator.knownSkillIds()
                                 )
-                                val isCreatorStudioRun = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW")
-                                val creatorFormat = prompt.lineSequence()
+                                val isCreatorStudioRun = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") || resumeCheckpoint != null
+                                val creatorFormat = resumeProject?.format ?: prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Content format:") }
                                     ?.substringAfter(":")?.trim().orEmpty()
                                     .ifBlank { "YouTube Documentary" }
-                                val creatorTopic = prompt.lineSequence()
+                                val creatorTopic = resumeProject?.topic ?: prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Owner-selected topic:") }
                                     ?.substringAfter(":")?.trim().orEmpty()
-                                val modelWorkflowPlan = parsedWorkflow.plan?.let { plan ->
+                                val modelWorkflowPlan = resumeCheckpoint?.plan ?: parsedWorkflow.plan?.let { plan ->
                                     if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
                                         CreatorWorkflowPlanFactory.attachOwnerSelectedTopic(plan, creatorTopic)
                                     } else plan
@@ -456,19 +476,27 @@ fun AssistantChatScreen(
                                     }
                                     lines += ChatLine(nextId++, false, "AUTONOMOUS WORKFLOW · ${plan.title} · ${plan.steps.size} steps")
                                     val stepTranscript = StringBuilder()
-                                    val completedStepResults = mutableListOf<WorkflowStepResult>()
-                                    val initialWorkflowState = WorkflowCheckpointCodec.encode(plan, emptyList())
+                                    val completedStepResults = resumeCheckpoint?.completedSteps?.toMutableList() ?: mutableListOf()
+                                    val initialWorkflowState = WorkflowCheckpointCodec.encode(plan, completedStepResults)
                                     if (isCreatorStudioRun && creatorTopic.isNotBlank()) {
                                         runCatchingCancellable {
                                             withContext(Dispatchers.IO) {
+                                                val existing = projectHistory.get(plan.id)
+                                                val baseProject = existing ?: CreatorProjectRecord(
+                                                    id = plan.id,
+                                                    title = plan.title,
+                                                    format = creatorFormat,
+                                                    topic = creatorTopic,
+                                                    status = "RUNNING",
+                                                    content = "Workflow started. This project record is saved locally; media rendering is not implied."
+                                                )
                                                 projectHistory.save(
-                                                    CreatorProjectRecord(
-                                                        id = plan.id,
-                                                        title = plan.title,
-                                                        format = creatorFormat,
-                                                        topic = creatorTopic,
+                                                    baseProject.copy(
                                                         status = "RUNNING",
-                                                        content = "Workflow started. This project record is saved locally; media rendering is not implied."
+                                                        content = if (resumeCheckpoint != null) {
+                                                            "Workflow resumed from its last verified checkpoint. Previously successful steps will not be repeated."
+                                                        } else baseProject.content,
+                                                        workflowStateJson = initialWorkflowState
                                                     )
                                                 )
                                             }
@@ -476,7 +504,11 @@ fun AssistantChatScreen(
                                             lines += ChatLine(nextId++, false, "PROJECT SAVE WARNING · ${error.message ?: "Local storage unavailable"}")
                                         }
                                     }
-                                    val workflowResult = brain.workflowOrchestrator.execute(plan, sensitivity = sensitivity) { step ->
+                                    val workflowResult = brain.workflowOrchestrator.execute(
+                                        plan,
+                                        sensitivity = sensitivity,
+                                        resumeResults = completedStepResults
+                                    ) { step ->
                                         val label = when (step.status) {
                                             WorkflowStepStatus.SUCCEEDED -> "COMPLETED"
                                             WorkflowStepStatus.FAILED -> "FAILED"
@@ -489,6 +521,16 @@ fun AssistantChatScreen(
                                         val stepText = "WORKFLOW STEP ${step.stepId} · $label\\n${step.message}".take(2_400)
                                         stepTranscript.appendLine(stepText)
                                         lines += ChatLine(nextId++, false, stepText)
+                                        if (step.status == WorkflowStepStatus.SUCCEEDED) {
+                                            completedStepResults.removeAll { it.stepId == step.stepId }
+                                            completedStepResults += WorkflowStepResult(
+                                                stepId = step.stepId,
+                                                skillId = step.skillId,
+                                                status = WorkflowStepStatus.SUCCEEDED,
+                                                message = step.message.take(4_000)
+                                            )
+                                        }
+                                        val checkpointJson = WorkflowCheckpointCodec.encode(plan, completedStepResults)
 
                                         // Persist every terminal step as an encrypted progress snapshot.
                                         // A killed process therefore leaves the last completed stage in History.
@@ -515,7 +557,8 @@ fun AssistantChatScreen(
                                                                 appendLine("TOPIC: $creatorTopic")
                                                                 appendLine("LATEST CHECKPOINT: ${step.stepId} · $label")
                                                                 append(stepTranscript.toString())
-                                                            }.take(60_000)
+                                                            }.take(60_000),
+                                                            workflowStateJson = checkpointJson
                                                         )
                                                     )
                                                 }
@@ -551,7 +594,8 @@ fun AssistantChatScreen(
                                                             append(stepTranscript.toString())
                                                         }.take(60_000),
                                                         archived = currentProject?.archived ?: false,
-                                                        deletedAtEpochMs = currentProject?.deletedAtEpochMs
+                                                        deletedAtEpochMs = currentProject?.deletedAtEpochMs,
+                                                        workflowStateJson = WorkflowCheckpointCodec.encode(plan, completedStepResults)
                                                     )
                                                 )
                                             }
@@ -982,7 +1026,7 @@ fun AssistantChatScreen(
 }
 
 @Composable
-fun ConversationHistoryScreen() {
+fun ConversationHistoryScreen(onResumeProject: (String) -> Unit = {}) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
@@ -1180,6 +1224,11 @@ fun ConversationHistoryScreen() {
                                 Text(project.content.take(500), color = AiText, fontSize = 10.sp, maxLines = 5)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { scope.launch { loadVersions(project.id) } }) { Text("VERSIONS") }
+                                    if (project.workflowStateJson != null && project.deletedAtEpochMs == null && !project.archived &&
+                                        project.status !in setOf("COMPLETED", "COMPLETED_WITH_TEXT_ONLY_STEPS")
+                                    ) {
+                                        TextButton(onClick = { onResumeProject(project.id) }) { Text("RESUME") }
+                                    }
                                     if (project.deletedAtEpochMs != null || project.archived) {
                                         TextButton(onClick = {
                                             scope.launch {
