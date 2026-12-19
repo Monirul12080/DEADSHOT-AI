@@ -336,14 +336,16 @@ object ProfessionalSkillCatalog {
      * Runtime status for the currently wired adapters:
      * - research_verification has a live Crossref/Europe PMC metadata connector,
      *   but still lacks general-web research and independent claim verification.
-     * - the other specialist roles have bounded model-assisted text/planning
+     * - voice_director has a real offline Android platform TTS WAV-generation adapter,
+     *   but the installed voice and audio quality still require target-device verification.
+     * - the remaining specialist roles have bounded model-assisted text/planning
      *   adapters only; their real production engines are not integrated.
      */
     fun runtimeProfiles(): List<ProfessionalSkillProfile> = profiles.map { profile ->
-        if (profile.id == "research_verification") {
-            profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
-        } else {
-            profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
+        when (profile.id) {
+            "research_verification", "voice_director" ->
+                profile.copy(readiness = SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED)
+            else -> profile.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY)
         }
     }
 
