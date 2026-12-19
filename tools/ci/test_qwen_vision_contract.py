@@ -37,20 +37,27 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertIn("request.image == null || provider.isLocal", router)
         self.assertIn("DataSensitivity.CONFIDENTIAL -> provider.isLocal", router)
 
-    def test_owner_must_choose_local_or_cloud_analysis_separately(self):
+    def test_screen_vision_is_owner_triggered_and_local_only(self):
         card = self.read("app/src/main/java/com/deadshot/ai/OneShotScreenVisionCard.kt")
         self.assertIn("ProviderMode.LOCAL_ONLY", card)
-        self.assertIn("ProviderMode.CLOUD_ONLY", card)
+        self.assertNotIn("ProviderMode.CLOUD_ONLY", card)
         self.assertIn("captureLauncher.launch(projectionManager.createScreenCaptureIntent())", card)
+        self.assertIn("CAPTURE SCREEN ONCE", card)
+        self.assertIn("ANALYZE LOCALLY WITH QWEN", card)
+        self.assertIn("no continuous recording", card)
         self.assertIn("capturedBytes?.fill(0)", card)
 
-    def test_security_screen_shows_one_shot_vision_controls(self):
+    def test_security_screen_uses_one_master_brain_and_vision_setup_action(self):
         main = self.read("app/src/main/java/com/deadshot/ai/MainActivity.kt")
         card = self.read("app/src/main/java/com/deadshot/ai/OneShotScreenVisionCard.kt")
+        settings = self.read("app/src/main/java/com/deadshot/ai/AiScreens.kt")
+        runtime = self.read("app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaRuntime.kt")
         self.assertIn("OneShotScreenVisionCard(runtime = runtime", main)
-        self.assertIn("downloadQwen35VisionProjector()", card)
-        self.assertIn("QWEN VISION PROJECTOR", card)
-        self.assertIn("projectorRefreshToken", card)
+        self.assertIn("downloadQwen35MasterBrainBundle()", settings)
+        self.assertIn("suspend fun downloadQwen35MasterBrainBundle()", runtime)
+        self.assertIn("Install the complete Master Brain + Vision bundle", card)
+        self.assertNotIn("downloadQwen35VisionProjector()", card)
+        self.assertNotIn("projectorRefreshToken", card)
 
     def test_apk_remains_arm64_only_and_does_not_embed_gguf(self):
         gradle = self.read("app/build.gradle.kts")
