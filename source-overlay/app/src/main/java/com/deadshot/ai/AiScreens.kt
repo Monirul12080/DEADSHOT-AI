@@ -153,6 +153,9 @@ fun AssistantChatScreen(
     var allowSystemSpeechRecognition by remember { mutableStateOf(false) }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var offlineRecordingJob by remember { mutableStateOf<Job?>(null) }
+    var autoSubmitNextVoiceResult by remember { mutableStateOf(false) }
+    var submitRecognizedVoiceDraft by remember { mutableStateOf(false) }
+    var restoreAlwaysReadyAfterManual by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
@@ -184,10 +187,37 @@ fun AssistantChatScreen(
 
     fun startVoiceInput() {
         if (AudioCaptureController.isActive) {
-            voiceStatus = "The shared microphone service is already active. Say “Deadshot” to issue a voice command; stop Always-Ready mode before starting a separate manual recording."
-            return
+            val voicePreferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+            val shouldResumeWakeListener = voicePreferences.getBoolean("always_ready_voice_enabled", false)
+            if (!shouldResumeWakeListener) {
+                voiceStatus = "The shared microphone service is already active. Stop it in Security before manual recording."
+                return
+            }
+            restoreAlwaysReadyAfterManual = true
+            AudioCaptureController.stop(context)
         }
         stopRecognition()
+        if (!offlineAsr.isInstalled) {
+            isListening = true
+            AudioUiStateStore.listening()
+            voiceStatus = "Preparing bundled Whisper Tiny for offline voice input…"
+            offlineRecordingJob = scope.launch {
+                try {
+                    offlineAsr.installBundledModel()
+                    isListening = false
+                    offlineRecordingJob = null
+                    startVoiceInput()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    voiceStatus = "Could not prepare bundled offline speech recognition: ${error.message ?: "unknown error"}"
+                    AudioUiStateStore.error("Bundled Whisper installation failed.")
+                    isListening = false
+                    offlineRecordingJob = null
+                }
+            }
+            return
+        }
         if (offlineAsr.isInstalled) {
             isListening = true
             AudioUiStateStore.listening()
@@ -200,6 +230,10 @@ fun AssistantChatScreen(
                     if (result.text.isNotBlank()) {
                         draft = result.text
                         voiceStatus = "Offline speech converted to text (${result.language.ifBlank { "language auto-detected" }})."
+                        if (autoSubmitNextVoiceResult) {
+                            autoSubmitNextVoiceResult = false
+                            submitRecognizedVoiceDraft = true
+                        }
                         AudioUiStateStore.idle("Voice input captured; awaiting Send.")
                     } else {
                         voiceStatus = "Offline recognizer did not detect speech. Try again or type."
@@ -213,6 +247,16 @@ fun AssistantChatScreen(
                 } finally {
                     isListening = false
                     offlineRecordingJob = null
+                    if (restoreAlwaysReadyAfterManual) {
+                        restoreAlwaysReadyAfterManual = false
+                        val preferences = context.getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+                        if (preferences.getBoolean("always_ready_voice_enabled", false) &&
+                            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        ) {
+                            runCatching { AudioCaptureController.start(context) }
+                                .onFailure { voiceStatus = "Could not resume Always-Ready Wake Word: ${it.message ?: "Android rejected the service."}" }
+                        }
+                    }
                 }
             }
             return
@@ -269,6 +313,10 @@ fun AssistantChatScreen(
                     if (!recognized.isNullOrBlank()) {
                         draft = recognized
                         voiceStatus = "Speech converted to text."
+                        if (autoSubmitNextVoiceResult) {
+                            autoSubmitNextVoiceResult = false
+                            submitRecognizedVoiceDraft = true
+                        }
                         AudioUiStateStore.idle("Voice input captured; awaiting Send.")
                     } else {
                         voiceStatus = "No speech was recognized. Try again or type."
@@ -652,6 +700,26 @@ fun AssistantChatScreen(
         else {
             voiceStatus = "Microphone permission was denied."
             AudioUiStateStore.error("Microphone permission was denied.")
+        }
+    }
+
+    LaunchedEffect(autoStartVoice) {
+        if (autoStartVoice) {
+            onAutoStartVoiceConsumed()
+            autoSubmitNextVoiceResult = true
+            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startVoiceInput()
+            } else {
+                recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+
+    LaunchedEffect(submitRecognizedVoiceDraft, draft, busy) {
+        if (submitRecognizedVoiceDraft && draft.isNotBlank() && !busy) {
+            val recognizedPrompt = draft
+            submitRecognizedVoiceDraft = false
+            submitPrompt(recognizedPrompt)
         }
     }
 
