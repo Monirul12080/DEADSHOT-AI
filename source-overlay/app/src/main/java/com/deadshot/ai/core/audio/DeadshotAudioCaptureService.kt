@@ -58,7 +58,7 @@ class DeadshotAudioCaptureService : Service() {
         } catch (error: Exception) {
             failService("Android could not start the microphone foreground service: ${error.message ?: error.javaClass.simpleName}")
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun failService(message: String) {
