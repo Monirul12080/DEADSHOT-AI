@@ -78,6 +78,7 @@ import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.providers.LocalLlamaRuntime
+import com.deadshot.ai.core.providers.LocalModelMemoryBudget
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
@@ -290,7 +291,7 @@ fun AssistantChatScreen(
             tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
         }.onFailure {
             isSpeaking = false
-            AudioUiStateStore.idle("Speech output failed.")
+            AudioUiStateStore.error("Speech output failed.")
             voiceStatus = "Speech output failed: ${it.message ?: "TTS error"}"
         }
     }
@@ -638,10 +639,18 @@ fun AssistantChatScreen(
                     voiceStatus = "Speech playback finished."
                 }
             }
+            override fun onStop(utteranceId: String, interrupted: Boolean) {
+                mainHandler.post {
+                    isSpeaking = false
+                    AudioUiStateStore.idle(
+                        if (interrupted) "Speech playback interrupted." else "Speech playback stopped."
+                    )
+                }
+            }
             override fun onError(utteranceId: String) {
                 mainHandler.post {
                     isSpeaking = false
-                    AudioUiStateStore.idle("Text-to-speech could not finish.")
+                    AudioUiStateStore.error("Text-to-speech could not finish.")
                     voiceStatus = "Text-to-speech could not finish."
                 }
             }
@@ -1279,7 +1288,9 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val engineState by runtime.state.collectAsState()
     val engineStateName = engineState::class.simpleName ?: "LOCAL ENGINE"
     val scope = rememberCoroutineScope()
-    val memorySnapshot = remember(context) {
+    var memoryRefresh by remember { mutableStateOf(0) }
+    // Re-read Android's live RAM value whenever the owner taps REFRESH RAM.
+    val memorySnapshot = remember(context, memoryRefresh) {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val info = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         info.totalMem to info.availMem
@@ -1297,10 +1308,9 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val loaded = runtime.isModelLoaded
     val qwenLoaded = runtime.isQwen35Loaded
     val qwenBytes = if (qwenInstalled && selectedId == "qwen35") selectedFile?.length() ?: 0L else 0L
-    val qwenRequiredRam = maxOf(
-        1_500L * 1024L * 1024L,
-        qwenBytes + qwenBytes / 4L + 512L * 1024L * 1024L
-    )
+    val qwenRequiredRam = if (qwenBytes > 0L) {
+        LocalModelMemoryBudget.requiredRamBytes(qwenBytes)
+    } else 0L
 
     fun downloadQwenModel() {
         scope.launch {
@@ -1337,7 +1347,8 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     fun loadModel() {
         scope.launch {
             busy = true
-            operationMessage = "Checking available RAM, then initializing Qwen3.5 on CPU…"
+            memoryRefresh++
+            operationMessage = "Rechecking RAM, then loading memory-mapped Qwen3.5 with the low-memory CPU profile…"
             val result = runCatchingCancellable { runtime.loadSelectedModel() }
             operationMessage = result.fold(
                 onSuccess = { "Qwen3.5 loaded. The Master Brain is ready for local text reasoning." },
@@ -1345,6 +1356,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             )
             busy = false
             refresh++
+            memoryRefresh++
         }
     }
 
@@ -1396,7 +1408,11 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         onClick = { loadModel() }
                     ) { Text("LOAD QWEN MASTER BRAIN") }
                     if (availableRamBytes < qwenRequiredRam) {
-                        Text("Not enough free RAM for the conservative load estimate. Close other apps and retry.", color = Color(0xFFFFC66D), fontSize = 10.sp)
+                        Text(
+                            "Low-memory profile needs about ${qwenRequiredRam / (1024L * 1024L)} MB free; Android currently reports ${availableRamBytes / (1024L * 1024L)} MB. Close background apps, then tap REFRESH RAM.",
+                            color = Color(0xFFFFC66D),
+                            fontSize = 10.sp
+                        )
                     }
                 }
                 if (qwenLoaded) {
@@ -1475,7 +1491,20 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             ) { Text("UNLOAD MASTER BRAIN FROM RAM") }
         }
 
-        Text("Device RAM: %.2f GB".format(totalRamGb) + " · currently available: " + (availableRamBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                "Device RAM: %.2f GB".format(totalRamGb) + " · available: " +
+                    (availableRamBytes / (1024L * 1024L)) + " MB",
+                color = AiMuted,
+                fontSize = 10.sp,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { memoryRefresh++ }, enabled = !busy) { Text("REFRESH RAM") }
+        }
         Text("The APK keeps large GGUF weights out of the installer. Qwen is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
