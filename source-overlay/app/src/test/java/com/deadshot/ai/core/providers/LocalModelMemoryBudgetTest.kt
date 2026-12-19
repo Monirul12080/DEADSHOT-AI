@@ -21,10 +21,11 @@ class LocalModelMemoryBudgetTest {
     }
 
     @Test
-    fun optionalVisionProjectorIsBudgetedSeparately() {
+    fun optionalVisionUsesOnlyIncrementalBudgetAfterTextModelIsLoaded() {
         val textOnly = LocalModelMemoryBudget.requiredRamBytes(1_251L * mib)
-        val withVision = LocalModelMemoryBudget.requiredRamBytes(1_251L * mib, 360L * mib)
-        assertTrue(withVision > textOnly)
-        assertTrue(withVision > 1_700L * mib)
+        val additionalVision = LocalModelMemoryBudget.requiredAdditionalVisionRamBytes(360L * mib)
+        assertTrue(textOnly > additionalVision)
+        assertTrue(additionalVision > 640L * mib)
+        assertTrue(additionalVision < 1_000L * mib)
     }
 }
