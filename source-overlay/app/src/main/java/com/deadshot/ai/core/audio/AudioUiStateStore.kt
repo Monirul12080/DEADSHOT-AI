@@ -175,6 +175,17 @@ object AudioUiStateStore {
         }
     }
 
+    fun thinking(message: String = "DEADSHOT is thinking.") = synchronized(eventLock) {
+        mutable.value = mutable.value.copy(mode = AudioUiMode.THINKING, status = message)
+    }
+
+    /** Finish only a thinking state; never erase a newer listening/speaking/error state. */
+    fun thinkingFinished(message: String = "DEADSHOT is ready.") = synchronized(eventLock) {
+        if (mutable.value.mode == AudioUiMode.THINKING) {
+            mutable.value = mutable.value.copy(mode = AudioUiMode.IDLE, status = message)
+        }
+    }
+
     fun speaking() = synchronized(eventLock) {
         mutable.value = mutable.value.copy(
             mode = AudioUiMode.SPEAKING,
