@@ -45,8 +45,10 @@ class AndroidCreatorAacEncoder {
             val info = MediaCodec.BufferInfo()
 
             try {
-                codec = MediaCodec.createByCodecName(codecInfo.name)
-                muxer = MediaMuxer(temp.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                val activeCodec = MediaCodec.createByCodecName(codecInfo.name)
+                codec = activeCodec
+                val activeMuxer = MediaMuxer(temp.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                muxer = activeMuxer
                 val format = MediaFormat.createAudioFormat(
                     MediaFormat.MIMETYPE_AUDIO_AAC, pcm.sampleRate, pcm.channels
                 ).apply {
@@ -54,24 +56,24 @@ class AndroidCreatorAacEncoder {
                     setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
                     setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, MAX_INPUT_BYTES)
                 }
-                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                codec.start()
+                activeCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                activeCodec.start()
                 codecStarted = true
 
                 fun drain(timeoutUs: Long): Boolean {
                     while (true) {
-                        val outputIndex = codec!!.dequeueOutputBuffer(info, timeoutUs)
+                        val outputIndex = activeCodec.dequeueOutputBuffer(info, timeoutUs)
                         when {
                             outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> return false
                             outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                                 check(audioTrackIndex < 0) { "AAC encoder changed output format more than once." }
-                                audioTrackIndex = muxer!!.addTrack(codec.outputFormat)
-                                muxer.start()
+                                audioTrackIndex = activeMuxer.addTrack(activeCodec.outputFormat)
+                                activeMuxer.start()
                                 muxerStarted = true
                             }
                             outputIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> Unit
                             outputIndex >= 0 -> {
-                                val buffer = codec.getOutputBuffer(outputIndex)
+                                val buffer = activeCodec.getOutputBuffer(outputIndex)
                                 if (info.size > 0) {
                                     check(muxerStarted && audioTrackIndex >= 0) {
                                         "AAC encoder produced data before its output format was ready."
@@ -79,10 +81,10 @@ class AndroidCreatorAacEncoder {
                                     require(buffer != null) { "AAC encoder returned an empty output buffer." }
                                     buffer.position(info.offset)
                                     buffer.limit(info.offset + info.size)
-                                    muxer!!.writeSampleData(audioTrackIndex, buffer, info)
+                                    activeMuxer.writeSampleData(audioTrackIndex, buffer, info)
                                 }
                                 val eos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-                                codec.releaseOutputBuffer(outputIndex, false)
+                                activeCodec.releaseOutputBuffer(outputIndex, false)
                                 if (eos) return true
                             }
                         }
@@ -92,16 +94,16 @@ class AndroidCreatorAacEncoder {
                 var framePosition = 0L
                 while (framePosition < frames) {
                     val startedAt = SystemClock.elapsedRealtime()
-                    var inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                    var inputIndex = activeCodec.dequeueInputBuffer(CODEC_TIMEOUT_US)
                     while (inputIndex < 0) {
                         drain(CODEC_TIMEOUT_US)
                         if (SystemClock.elapsedRealtime() - startedAt > INPUT_TIMEOUT_MS) {
                             throw IOException("Timed out waiting for an AAC encoder input buffer.")
                         }
-                        inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                        inputIndex = activeCodec.dequeueInputBuffer(CODEC_TIMEOUT_US)
                     }
 
-                    val input = codec.getInputBuffer(inputIndex)
+                    val input = activeCodec.getInputBuffer(inputIndex)
                         ?: throw IOException("AAC encoder input buffer is unavailable.")
                     input.clear()
                     val framesAvailable = input.remaining() / pcm.bytesPerFrame
@@ -111,7 +113,7 @@ class AndroidCreatorAacEncoder {
                     require(bytes.isNotEmpty()) { "PCM reader ended before its declared WAV duration." }
                     input.put(bytes)
                     val ptsUs = framePosition * 1_000_000L / pcm.sampleRate
-                    codec.queueInputBuffer(inputIndex, 0, bytes.size, ptsUs, 0)
+                    activeCodec.queueInputBuffer(inputIndex, 0, bytes.size, ptsUs, 0)
                     framePosition += framesToSend
                     drain(0L)
                 }
@@ -119,9 +121,9 @@ class AndroidCreatorAacEncoder {
                 val eosStarted = SystemClock.elapsedRealtime()
                 var eosQueued = false
                 while (!eosQueued) {
-                    val inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                    val inputIndex = activeCodec.dequeueInputBuffer(CODEC_TIMEOUT_US)
                     if (inputIndex >= 0) {
-                        codec.queueInputBuffer(
+                        activeCodec.queueInputBuffer(
                             inputIndex, 0, 0,
                             frames * 1_000_000L / pcm.sampleRate,
                             MediaCodec.BUFFER_FLAG_END_OF_STREAM
@@ -146,13 +148,13 @@ class AndroidCreatorAacEncoder {
                 check(muxerStarted && audioTrackIndex >= 0) {
                     "AAC encoder did not expose a valid audio output format."
                 }
-                codec.stop()
+                activeCodec.stop()
                 codecStarted = false
-                codec.release()
+                activeCodec.release()
                 codec = null
-                muxer.stop()
+                activeMuxer.stop()
                 muxerStarted = false
-                muxer.release()
+                activeMuxer.release()
                 muxer = null
 
                 require(temp.isFile && temp.length() > MIN_VALID_MP4_BYTES) {
