@@ -620,7 +620,7 @@ private fun SecurityScreen(
         var sileroVadModelInstalled by remember { mutableStateOf(false) }
         var audioInstallBusy by remember { mutableStateOf(false) }
         var environmentMonitoringEnabled by remember { mutableStateOf(com.deadshot.ai.core.audio.AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) }
-        var audioInstallStatus by remember { mutableStateOf("Audio model packs are stored privately and downloaded only when you request them.") }
+        var audioInstallStatus by remember { mutableStateOf("Wake Word, Whisper Tiny and Silero VAD are bundled in the APK; first activation installs and verifies them locally.") }
         LaunchedEffect(runtime.audioModelInstaller) {
             wakeWordModelPackInstalled = runCatching {
                 runtime.audioModelInstaller.isWakeWordModelPackInstalled()
@@ -636,109 +636,34 @@ private fun SecurityScreen(
                 runtime.audioModelInstaller.installedSileroVadModelOrNull() != null
             }.getOrDefault(false)
             audioInstallStatus = when {
-                wakeWordModelInstalled && whisperAsrInstalled ->
-                    "DEADSHOT wake phrase and Whisper Tiny are both installed and verified. Start or restart the microphone service to arm on-device voice commands."
-                wakeWordModelInstalled ->
-                    "Deadshot BPE keyword file and model assets are verified. Install Whisper Tiny, then start or restart the microphone service to activate voice commands."
-                wakeWordModelPackInstalled ->
-                    "Model files are hash-verified, but the upstream sample keyword list is not your Deadshot phrase. Tap APPLY DEADSHOT WAKE PHRASE below to install the CI-generated BPE file; detection remains disabled until validation passes."
-                whisperAsrInstalled ->
-                    "Whisper Tiny is installed and verified. Install the DEADSHOT Wake Word model and apply its generated BPE phrase to enable wake-word voice commands."
+                wakeWordModelInstalled && whisperAsrInstalled && sileroVadModelInstalled ->
+                    "Wake Word, Whisper Tiny and Silero VAD are installed and hash-verified. Enable Always-Ready Audio to arm the local listener."
                 else ->
-                    "Audio model packs are stored privately and downloaded only when you request them."
+                    "Core Wake Word, Whisper Tiny and Silero VAD weights are bundled in the APK. They are copied to private storage and hash-verified automatically when Always-Ready Audio starts; no extra voice-model download is required."
             }
         }
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, if (wakeWordModelInstalled) Color(0xFF397B59) else Line)
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (wakeWordModelInstalled && whisperAsrInstalled) Color(0xFF397B59) else Line)
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("LOCAL AUDIO MODEL PACKS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("BUNDLED LOCAL VOICE ENGINE", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    when {
-                        wakeWordModelInstalled -> "DEADSHOT WAKE PHRASE VERIFIED · NOT YET ACTIVE"
-                        wakeWordModelPackInstalled -> "MODEL ASSETS INSTALLED · DEADSHOT KEYWORD SETUP REQUIRED"
-                        else -> "WAKE WORD MODEL NOT INSTALLED"
-                    },
-                    color = if (wakeWordModelInstalled) Color(0xFF75D49B) else Muted,
+                    if (wakeWordModelInstalled && whisperAsrInstalled) "WAKE WORD + OFFLINE ASR VERIFIED"
+                    else "MODEL ASSETS INCLUDED · FIRST ACTIVATION INSTALLS THEM",
+                    color = if (wakeWordModelInstalled && whisperAsrInstalled) Color(0xFF75D49B) else Muted,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(audioInstallStatus, color = Muted, fontSize = 9.sp, lineHeight = 14.sp)
-                OutlinedButton(
-                    onClick = {
-                        audioInstallBusy = true
-                        audioInstallStatus = "Downloading Whisper Tiny multilingual offline ASR (about 99 MiB). The download can resume after network interruption; every file is SHA-256 verified before installation."
-                        audioInstallScope.launch {
-                            try {
-                                runtime.offlineAsr.downloadModel()
-                                whisperAsrInstalled = runtime.offlineAsr.verifyInstalled()
-                                audioInstallStatus = if (whisperAsrInstalled) {
-                                    "Whisper Tiny is installed. Its three model files were size- and SHA-256-verified; voice commands can now transcribe locally when the verified DEADSHOT wake phrase is active."
-                                } else {
-                                    "Whisper download finished, but the installed model marker is incomplete. Retry the installation."
-                                }
-                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                throw cancelled
-                            } catch (error: Throwable) {
-                                audioInstallStatus = "Whisper Tiny installation failed: ${error.message ?: "unknown error"}. Any verified partial download can be resumed."
-                            } finally {
-                                audioInstallBusy = false
-                            }
-                        }
-                    },
-                    enabled = !audioInstallBusy && !whisperAsrInstalled,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        if (whisperAsrInstalled) "WHISPER TINY INSTALLED · OFFLINE ASR READY"
-                        else if (audioInstallBusy) "INSTALLING WHISPER TINY…"
-                        else "DOWNLOAD & INSTALL WHISPER TINY (≈99 MiB)",
-                        fontSize = 9.sp
-                    )
-                }
-                Button(
-                    onClick = {
-                        audioInstallBusy = true
-                        audioInstallStatus = "Downloading and verifying the English Wake Word model…"
-                        audioInstallScope.launch {
-                            try {
-                                if (wakeWordModelPackInstalled) {
-                                    runtime.audioModelInstaller.configureInstalledWakeWordPack()
-                                } else {
-                                    runtime.audioModelInstaller.installWakeWordPack()
-                                }
-                                wakeWordModelPackInstalled = runtime.audioModelInstaller.isWakeWordModelPackInstalled()
-                                wakeWordModelInstalled = runtime.audioModelInstaller.isWakeWordInstalled()
-                                audioInstallStatus = when {
-                                    wakeWordModelInstalled -> "Deadshot BPE keyword file and model assets are verified. Install Whisper ASR, then start the microphone service to activate voice commands."
-                                    wakeWordModelPackInstalled -> "Model archive installed and file hashes verified, but its sample keyword file is not a validated BPE sequence generated from the pinned DEADSHOT phrase. The listener remains disabled until a proper keyword file is generated."
-                                    else -> "Installation finished without a valid model verification marker. The listener remains disabled."
-                                }
-                            } catch (error: Throwable) {
-                                audioInstallStatus = "Wake Word installation failed: ${error.message ?: "unknown error"}. A partial download may be resumed on retry."
-                            } finally {
-                                audioInstallBusy = false
-                            }
-                        }
-                    },
-                    enabled = !audioInstallBusy && !wakeWordModelInstalled,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                ) {
-                    Text(
-                        when {
-                            audioInstallBusy -> "INSTALLING…"
-                            wakeWordModelInstalled -> "DEADSHOT WAKE PHRASE VERIFIED"
-                            wakeWordModelPackInstalled -> "APPLY DEADSHOT WAKE PHRASE"
-                            else -> "DOWNLOAD & INSTALL WAKE WORD"
-                        }
-                    )
-                }
+                Text(
+                    "English “Deadshot” wake phrase · multilingual Whisper Tiny transcription · Silero speech segmentation. These run locally on the phone. Large Qwen Master Brain weights are the only separately downloaded brain model.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                )
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -747,11 +672,9 @@ private fun SecurityScreen(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("ENVIRONMENTAL SOUND MONITORING", color = Silver, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            if (environmentMonitoringEnabled) "Owner opt-in saved · restart audio service to apply"
+                            if (environmentMonitoringEnabled) "Owner opt-in saved · optional AudioSet model"
                             else "Off by default · no environmental sound analysis",
-                            color = Muted,
-                            fontSize = 8.sp,
-                            lineHeight = 12.sp
+                            color = Muted, fontSize = 8.sp, lineHeight = 12.sp
                         )
                     }
                     Switch(
@@ -760,9 +683,9 @@ private fun SecurityScreen(
                             environmentMonitoringEnabled = enabled
                             com.deadshot.ai.core.audio.AudioMonitoringPreferences.setEnvironmentMonitoringEnabled(context, enabled)
                             audioInstallStatus = if (enabled) {
-                                "Environmental monitoring preference saved. It will remain inactive until the sound model is hash-verified; restart the audio service after installation."
+                                "Environmental monitoring preference saved. Install the optional AudioSet model to activate it."
                             } else {
-                                "Environmental monitoring disabled. Restart the audio service to apply the change."
+                                "Environmental monitoring disabled."
                             }
                         }
                     )
@@ -770,19 +693,19 @@ private fun SecurityScreen(
                 OutlinedButton(
                     onClick = {
                         audioInstallBusy = true
-                        audioInstallStatus = "Downloading AudioSet INT8 model and verifying its pinned model hash and immutable label file…"
+                        audioInstallStatus = "Downloading optional AudioSet environmental sound model…"
                         audioInstallScope.launch {
                             try {
                                 runtime.audioModelInstaller.installEnvironmentalSoundPack()
                                 environmentalSoundModelInstalled =
                                     runtime.audioModelInstaller.installedEnvironmentalSoundModelOrNull() != null
                                 audioInstallStatus = if (environmentalSoundModelInstalled) {
-                                    "Environmental Sound model installed and verified. Enable monitoring and restart the audio service to activate it."
+                                    "Optional Environmental Sound model installed and verified. Enable monitoring to activate it."
                                 } else {
                                     "Environmental model installation did not produce a valid verification marker."
                                 }
                             } catch (error: Throwable) {
-                                audioInstallStatus = "Environmental Sound installation failed: " + (error.message ?: "unknown error") + ". Any verified partial download can be resumed."
+                                audioInstallStatus = "Environmental Sound installation failed: " + (error.message ?: "unknown error")
                             } finally {
                                 audioInstallBusy = false
                             }
@@ -791,38 +714,7 @@ private fun SecurityScreen(
                     enabled = !audioInstallBusy && !environmentalSoundModelInstalled,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (environmentalSoundModelInstalled) "ENVIRONMENT SOUND MODEL INSTALLED" else "DOWNLOAD & INSTALL ENVIRONMENT SOUND", fontSize = 9.sp)
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        audioInstallBusy = true
-                        audioInstallStatus = "Downloading the 644 KB Sherpa Silero VAD model and verifying its pinned SHA-256…"
-                        audioInstallScope.launch {
-                            try {
-                                runtime.audioModelInstaller.installSileroVadPack()
-                                sileroVadModelInstalled =
-                                    runtime.audioModelInstaller.installedSileroVadModelOrNull() != null
-                                audioInstallStatus = if (sileroVadModelInstalled) {
-                                    "Silero VAD installed and SHA-256 verified. Restart the microphone service to use it for post-wake voice segmentation; the lightweight energy gate remains the fallback when the model is absent."
-                                } else {
-                                    "Silero VAD installation did not produce a valid verification marker."
-                                }
-                            } catch (error: Throwable) {
-                                audioInstallStatus = "Silero VAD installation failed: ${error.message ?: "unknown error"}. A verified partial download can be resumed."
-                            } finally {
-                                audioInstallBusy = false
-                            }
-                        }
-                    },
-                    enabled = !audioInstallBusy && !sileroVadModelInstalled,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        if (sileroVadModelInstalled) "SILERO VAD INSTALLED · SHA-256 VERIFIED"
-                        else "DOWNLOAD & INSTALL SILERO VAD (644 KB)",
-                        fontSize = 9.sp
-                    )
+                    Text(if (environmentalSoundModelInstalled) "ENVIRONMENT SOUND MODEL INSTALLED" else "INSTALL OPTIONAL ENVIRONMENT SOUND MODEL", fontSize = 9.sp)
                 }
             }
         }
