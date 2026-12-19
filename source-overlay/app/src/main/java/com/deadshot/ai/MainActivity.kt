@@ -9,6 +9,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +35,15 @@ import com.deadshot.ai.core.workflow.TopicIdea
 import com.deadshot.ai.core.workflow.TopicIdeaParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.deadshot.ai.core.media.CreatorTimelineCanvas
+import com.deadshot.ai.core.media.CreatorTimelineClip
+import com.deadshot.ai.core.media.CreatorTimelineProject
+import com.deadshot.ai.core.media.CreatorTimelineTrack
+import com.deadshot.ai.core.media.CreatorTimelineTrustContext
+import com.deadshot.ai.core.media.CreatorTimelineCanvasRenderer
+import com.deadshot.ai.core.media.CreatorVisualTreatment
 
 private val Obsidian = Color(0xFF07090D)
 private val Panel = Color(0xFF11151D)
@@ -296,7 +307,13 @@ private fun CreatorStudioScreen(
     var topicIdeas by remember { mutableStateOf<List<TopicIdea>>(emptyList()) }
     var ideaMessage by remember { mutableStateOf("") }
     var loadingIdeas by remember { mutableStateOf(false) }
+    var renderingEnginePreview by remember { mutableStateOf(false) }
+    var enginePreviewMessage by remember { mutableStateOf("") }
+    var enginePreviewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val scope = rememberCoroutineScope()
+    DisposableEffect(enginePreviewBitmap) {
+        onDispose { enginePreviewBitmap?.let { if (!it.isRecycled) it.recycle() } }
+    }
     val formats = listOf("YouTube Documentary", "YouTube Shorts", "Research & Script")
 
     Column(
@@ -311,6 +328,86 @@ private fun CreatorStudioScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("CREATOR STUDIO", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
                 Text("Plan now · real video renderer still pending", color = Color(0xFFFFC66D), fontSize = 10.sp)
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF102033)),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF3B78B7))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("LOCAL FRAME ENGINE · TEST PREVIEW", color = Color(0xFF8CC8FF), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    "The Canvas engine can render a real local motion-graphic test frame. This is an engine check, not a preview of a saved documentary timeline. MP4 export and project-timeline wiring are still pending.",
+                    color = Silver, fontSize = 10.sp, lineHeight = 15.sp
+                )
+                Button(
+                    onClick = {
+                        renderingEnginePreview = true
+                        enginePreviewMessage = "Rendering a local 960×540 test frame…"
+                        scope.launch {
+                            try {
+                                val bitmap = withContext(Dispatchers.Default) {
+                                    val project = CreatorTimelineProject(
+                                        id = "studio-engine-preview",
+                                        title = "THE COSMIC LENS",
+                                        canvas = CreatorTimelineCanvas(960, 540),
+                                        durationFrames = 90,
+                                        primaryNarratorId = "primary",
+                                        narrationBeats = emptyList(),
+                                        assets = emptyList(),
+                                        clips = listOf(
+                                            CreatorTimelineClip(
+                                                id = "engine-preview-graphic",
+                                                track = CreatorTimelineTrack.GRAPHICS,
+                                                startFrame = 0,
+                                                durationFrames = 90,
+                                                visualTreatment = CreatorVisualTreatment.ANIMATED_GRAPHIC,
+                                                motionDescription = "A glowing orbital reveal with restrained cinematic motion.",
+                                                headlineText = "MOTION ENGINE ONLINE",
+                                                supportingText = "Local deterministic Canvas frame"
+                                            )
+                                        )
+                                    )
+                                    val rendered = CreatorTimelineCanvasRenderer().renderFrame(
+                                        project = project,
+                                        frameIndex = 28,
+                                        trust = CreatorTimelineTrustContext()
+                                    )
+                                    try {
+                                        rendered.bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                                            ?: error("Could not copy the rendered preview frame.")
+                                    } finally {
+                                        rendered.close()
+                                    }
+                                }
+                                enginePreviewBitmap = bitmap
+                                enginePreviewMessage = "Real Canvas pixels rendered successfully. This is a single-frame engine test."
+                            } catch (error: Exception) {
+                                enginePreviewMessage = "Preview failed: ${error.message ?: "unknown renderer error"}"
+                            } finally {
+                                renderingEnginePreview = false
+                            }
+                        }
+                    },
+                    enabled = !renderingEnginePreview,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2868A8))
+                ) {
+                    Text(if (renderingEnginePreview) "RENDERING TEST FRAME…" else "RENDER ENGINE TEST FRAME")
+                }
+                if (enginePreviewMessage.isNotBlank()) {
+                    Text(enginePreviewMessage, color = Muted, fontSize = 9.sp)
+                }
+                enginePreviewBitmap?.let { bitmap ->
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "DEADSHOT local Canvas renderer test frame",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 
