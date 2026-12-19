@@ -1,6 +1,5 @@
 package com.deadshot.ai.core.skills
 
-import android.content.Context
 import com.deadshot.ai.core.audio.CreatorNarrationScriptExtractor
 import com.deadshot.ai.core.audio.CreatorNarrationText
 import com.deadshot.ai.core.brain.BrainTask
@@ -22,10 +21,10 @@ import com.deadshot.ai.core.media.CreatorVisualTreatment
 import com.deadshot.ai.core.media.CreatorPcmWavReader
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
-import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
+import java.io.File
 
 /**
  * Compiles script + storyboard + verified offline narration into a saved editable timeline.
@@ -34,11 +33,10 @@ import kotlin.math.max
  */
 class CreatorTimelineMaterializerSkill(
     private val profile: ProfessionalSkillProfile,
-    context: Context,
+    private val projectsRootDirectory: File,
     private val projectStore: CreatorTimelineProjectStore,
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>
 ) : DeadshotSkill {
-    private val appContext = context.applicationContext
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
@@ -50,7 +48,7 @@ class CreatorTimelineMaterializerSkill(
 
         val narration = CreatorNarrationScriptExtractor.extract(task.instruction)
         val manifest = CreatorNarrationManifestLoader.loadLatest(
-            projectsRoot = appContext.filesDir,
+            projectsRoot = projectsRootDirectory,
             projectId = narration.projectId,
             outputSampleRate = OUTPUT_SAMPLE_RATE
         ) ?: throw IllegalStateException(
