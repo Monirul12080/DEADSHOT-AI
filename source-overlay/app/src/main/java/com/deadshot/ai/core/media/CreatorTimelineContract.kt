@@ -246,14 +246,13 @@ object CreatorTimelineValidator {
                     clip.voiceProfileId != project.primaryNarratorId
                 ) {
                     blocker("PRIMARY_VOICE_CHANGED", clip.id, "Primary narration must use the project's consistent narrator.")
-                } else if (clip.narrationRole in setOf(
-                    CreatorNarrationRole.ATTRIBUTED_EXPERT_QUOTE, CreatorNarrationRole.DIALOGUE
-                ) && clip.attribution.isNullOrBlank()
+                } else if ((clip.narrationRole == CreatorNarrationRole.ATTRIBUTED_EXPERT_QUOTE ||
+                    clip.narrationRole == CreatorNarrationRole.DIALOGUE) && clip.attribution.isNullOrBlank()
                 ) {
                     blocker("SECONDARY_VOICE_UNATTRIBUTED", clip.id, "A secondary quote or dialogue voice requires an explicit attribution.")
-                } else if (clip.narrationRole in setOf(
-                    CreatorNarrationRole.ATTRIBUTED_EXPERT_QUOTE, CreatorNarrationRole.DIALOGUE
-                ) && clip.voiceProfileId == project.primaryNarratorId
+                } else if ((clip.narrationRole == CreatorNarrationRole.ATTRIBUTED_EXPERT_QUOTE ||
+                    clip.narrationRole == CreatorNarrationRole.DIALOGUE) &&
+                    clip.voiceProfileId == project.primaryNarratorId
                 ) {
                     warning("SECONDARY_VOICE_NOT_DISTINCT", clip.id, "This is labelled as a secondary voice but uses the primary narrator profile.")
                 } else if (clip.narrationRole == null) {
