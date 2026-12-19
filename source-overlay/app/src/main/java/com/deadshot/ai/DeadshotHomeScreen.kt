@@ -7,6 +7,12 @@ import android.net.NetworkCapabilities
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +43,31 @@ private val HomeCyan = Color(0xFF45D9FF)
 private val HomeBlue = Color(0xFF276BFF)
 private val HomeViolet = Color(0xFFAB5CFF)
 private val HomePanel = Color(0xB9091830)
+
+/** Lightweight press feedback shared by the Home controls and tappable Orb. */
+@Composable
+internal fun Modifier.deadshotPressFeedback(onClick: () -> Unit): Modifier {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "deadshot-press-feedback"
+    )
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick
+        )
+}
 
 /** Lightweight cinematic background matching the user's latest Home reference. */
 @Composable
@@ -212,7 +243,7 @@ fun DeadshotHomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Surface(
-                    modifier = Modifier.size(43.dp).clickable(onClick = onSettings),
+                    modifier = Modifier.size(43.dp).deadshotPressFeedback(onSettings),
                     color = HomePanel,
                     shape = RoundedCornerShape(15.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, HomeCyan.copy(alpha = 0.78f))
@@ -223,7 +254,7 @@ fun DeadshotHomeScreen(
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Surface(
-                        modifier = Modifier.clickable(onClick = onProviderSettings),
+                        modifier = Modifier.deadshotPressFeedback(onProviderSettings),
                         color = HomePanel,
                         shape = RoundedCornerShape(50),
                         border = androidx.compose.foundation.BorderStroke(1.dp, if (activeMode == "ONLINE") HomeCyan else HomeViolet)
@@ -235,7 +266,7 @@ fun DeadshotHomeScreen(
                         }
                     }
                     Surface(
-                        modifier = Modifier.clickable(onClick = onModelSettings),
+                        modifier = Modifier.deadshotPressFeedback(onModelSettings),
                         color = HomePanel,
                         shape = RoundedCornerShape(50),
                         border = androidx.compose.foundation.BorderStroke(1.dp, HomeBlue.copy(alpha = 0.72f))
@@ -281,7 +312,7 @@ fun DeadshotHomeScreen(
             )
 
             Surface(
-                modifier = Modifier.fillMaxWidth().height(62.dp).clickable(onClick = onTalk),
+                modifier = Modifier.fillMaxWidth().height(62.dp).deadshotPressFeedback(onTalk),
                 color = Color(0xDA030D22),
                 shape = RoundedCornerShape(22.dp),
                 border = androidx.compose.foundation.BorderStroke(1.5.dp, HomeCyan.copy(alpha = 0.88f))
