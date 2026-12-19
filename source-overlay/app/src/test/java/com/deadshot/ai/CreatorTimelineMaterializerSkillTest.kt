@@ -88,6 +88,7 @@ class CreatorTimelineMaterializerSkillTest {
             projectStore = store,
             generate = { request ->
                 assertTrue(request.prompt.contains("UNIT 1 (TTS CHUNK 1):"))
+                assertTrue(request.prompt.contains("UNIT 2 (TTS CHUNK 1):"))
                 Result.success(response)
             }
         )

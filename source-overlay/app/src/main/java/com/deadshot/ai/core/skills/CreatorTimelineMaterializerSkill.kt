@@ -67,12 +67,15 @@ class CreatorTimelineMaterializerSkill(
         ) {
             "The saved offline narration chunks do not match the current script. Regenerate narration before building the timeline."
         }
-        val unitsByChunk = spokenChunks.mapIndexed { chunkIndex, chunk ->
+        val unindexedUnitsByChunk = spokenChunks.mapIndexed { chunkIndex, chunk ->
             splitVisualUnits(chunk).map { unit -> CreatorNarrationVisualUnit(chunkIndex, unit) }
         }
-        val visualUnits = unitsByChunk.flatten().mapIndexed { index, unit ->
+        val visualUnits = unindexedUnitsByChunk.flatten().mapIndexed { index, unit ->
             unit.copy(index = index + 1)
         }
+        // Keep the globally assigned unit indexes when grouping back by TTS chunk.
+        // Reusing unindexedUnitsByChunk here would compare every scene index against zero.
+        val unitsByChunk = visualUnits.groupBy { it.chunkIndex }
         require(visualUnits.size in 1..MAX_SCENES) {
             "This local scene materializer supports up to $MAX_SCENES sentence/phrase-level scenes per project."
         }
@@ -147,7 +150,7 @@ class CreatorTimelineMaterializerSkill(
         var sceneCursor = 0
 
         manifest.chunks.forEachIndexed { chunkIndex, audioTrack ->
-            val chunkUnits = unitsByChunk[chunkIndex]
+            val chunkUnits = unitsByChunk[chunkIndex].orEmpty()
             require(chunkUnits.isNotEmpty()) { "Every verified narration chunk must produce at least one visual unit." }
             val wav = CreatorPcmWavReader.inspect(audioTrack.file)
             val outputAudioFrames = ceil(
