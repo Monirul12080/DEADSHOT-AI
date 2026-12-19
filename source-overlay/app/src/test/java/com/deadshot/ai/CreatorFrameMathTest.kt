@@ -75,7 +75,7 @@ class CreatorFrameMathTest {
     @Test
     fun frameToMillisUsesRationalFrameRate() {
         assertEquals(1_000L, CreatorFrameMath.frameToMillis(30, 30, 1))
-        assertEquals(1_001L, CreatorFrameMath.frameToMillis(30, 30_000, 30_030))
+        assertEquals(1_001L, CreatorFrameMath.frameToMillis(30, 30_000, 1_001))
     }
 
     @Test
