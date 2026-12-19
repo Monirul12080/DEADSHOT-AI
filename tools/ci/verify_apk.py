@@ -97,6 +97,12 @@ def main() -> None:
                 fail("TTS asset total does not match its manifest.")
             if total > MAX_TTS_BYTES:
                 fail(f"TTS payload exceeds the {MAX_TTS_BYTES:,}-byte limit.")
+            foreign_native = sorted(name for name in names
+                                    if name.startswith("sherpa-onnx/native/")
+                                    or name.lower().endswith((".dll", ".dylib")))
+            if foreign_native:
+                fail("Desktop sherpa/native binaries must not be packaged in the Android APK: " +
+                     ", ".join(foreign_native[:12]))
             native_abis = {name.split("/")[1] for name in names
                            if name.startswith("lib/") and len(name.split("/")) > 2}
             if native_abis != {"arm64-v8a"}:
