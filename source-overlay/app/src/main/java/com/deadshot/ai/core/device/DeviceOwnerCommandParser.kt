@@ -58,7 +58,10 @@ object DeviceOwnerCommandParser {
 
     /** Exact allowlist for the utterance captured after a verified wake phrase. */
     fun parseAfterWake(commandUtterance: String): DeviceOwnerCommand? {
-        val normalized = normalize(commandUtterance)
+        var normalized = normalize(commandUtterance)
+        // Some ASR engines retain the tail/full wake phrase in the command transcript.
+        // Accept only an exact allowlisted command after that one leading wake token.
+        normalized = normalized.replace(Regex("^(deadshot|ডেডশট)\\s+"), "").trim()
         return postWakeAliases.entries.firstOrNull { normalized in it.value }?.key
     }
 
