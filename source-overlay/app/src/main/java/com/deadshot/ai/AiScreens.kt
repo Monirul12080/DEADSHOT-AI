@@ -292,7 +292,8 @@ fun AssistantChatScreen(
             isSpeaking = true
             AudioUiStateStore.speaking()
             voiceStatus = "DEADSHOT is speaking…"
-            tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            val speakStatus = tts.speak(text.take(6_000), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            check(speakStatus != TextToSpeech.ERROR) { "Android Text-to-Speech rejected the utterance." }
         }.onFailure {
             activeUtteranceId = null
             isSpeaking = false
