@@ -295,7 +295,7 @@ class DeadshotAudioSessionFactory(
                     } else {
                         brain.generate(
                             ModelRequest(
-                                prompt = "The owner explicitly asked DEADSHOT to inspect the current foreground screen. Explain only the accessible screen text below. Do not infer hidden content or perform actions.\\n\\n$visibleText",
+                                prompt = "The owner explicitly asked DEADSHOT to inspect the current foreground screen. Explain only the accessible screen text below. Do not infer hidden content or perform actions.\n\n$visibleText",
                                 sensitivity = DataSensitivity.CONFIDENTIAL,
                             )
                         ).getOrThrow().text
@@ -318,7 +318,7 @@ class DeadshotAudioSessionFactory(
             } else {
                 brain.generate(
                     ModelRequest(
-                        prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\\n\\nVoice transcript: ${transcription.text}",
+                        prompt = "The owner spoke this voice command to DEADSHOT. Understand the request and respond naturally.\n\nVoice transcript: ${transcription.text}",
                         sensitivity = DataSensitivity.PERSONAL,
                     )
                 ).getOrThrow().text
