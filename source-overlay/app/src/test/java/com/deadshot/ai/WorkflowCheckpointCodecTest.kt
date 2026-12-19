@@ -37,6 +37,31 @@ class WorkflowCheckpointCodecTest {
     }
 
     @Test
+    fun boundsAllTwentyCompletedStepOutputsWithinCheckpointLimit() {
+        val maximumPlan = WorkflowPlan(
+            "creator-max-checkpoint",
+            "Maximum-size checkpoint",
+            (0 until 20).map { index ->
+                WorkflowStepSpec("step-$index", "research", "Complete step $index")
+            }
+        )
+        val maximumResults = maximumPlan.steps.map { step ->
+            WorkflowStepResult(
+                step.id,
+                step.skillId,
+                WorkflowStepStatus.SUCCEEDED,
+                "x".repeat(4_000)
+            )
+        }
+
+        val encoded = WorkflowCheckpointCodec.encode(maximumPlan, maximumResults)
+        assertTrue(encoded.length <= 48_000)
+        val decoded = WorkflowCheckpointCodec.decode(encoded, setOf("research"))
+        assertEquals(20, decoded.completedSteps.size)
+        assertTrue(decoded.completedSteps.all { it.message.length <= 1_000 })
+    }
+
+    @Test
     fun rejectsFailedStepMarkedAsCompleted() {
         val failed = WorkflowStepResult("research", "research", WorkflowStepStatus.FAILED, "not done")
         assertThrows(IllegalArgumentException::class.java) {
