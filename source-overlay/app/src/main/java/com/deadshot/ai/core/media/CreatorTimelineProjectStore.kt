@@ -152,6 +152,6 @@ class CreatorTimelineProjectStore(
     private companion object {
         const val CURRENT_FILE = "current.dscp"
         const val MAX_VERSIONS = 8
-        const val MAX_ENCRYPTED_BYTES = CreatorTimelineProjectCodec.MAX_JSON_CHARS * 4 + 512
+        const val MAX_ENCRYPTED_BYTES = CreatorTimelineProjectCodec.MAX_JSON_CHARS + 128
     }
 }
