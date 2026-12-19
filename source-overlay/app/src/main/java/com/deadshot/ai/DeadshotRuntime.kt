@@ -106,7 +106,7 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(
             CreatorTimelineMaterializerSkill(
                 profile = timelineProfile,
-                context = context.applicationContext,
+                projectsRootDirectory = context.filesDir,
                 projectStore = timelineStore,
                 generate = { request -> brain.generate(request) }
             )
