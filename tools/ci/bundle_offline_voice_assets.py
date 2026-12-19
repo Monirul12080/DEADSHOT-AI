@@ -128,16 +128,20 @@ def bundle(app_module: Path) -> dict:
         raise RuntimeError(f"Android app module not found: {app_module}")
     assets = app_module / "src" / "main" / "assets" / "audio" / "models"
     total_size = 0
-    with tempfile.TemporaryDirectory(prefix="deadshot-voice-bundle-") as work:
-        archive = Path(work) / "wake-word.tar.bz2"
-        download_pinned(KWS_URL, archive, KWS_SIZE, KWS_SHA256)
-        wake_dir = assets / "wake-word" / "deadshot-en"
-        wake_files = extract_kws(archive, wake_dir)
-        write_manifest(wake_dir / "model-manifest.json", {
-            "schema_version": 1, "model_id": "deadshot-en-zipformer2",
-            "language": "en", "phrase": "DEADSHOT", "archive_sha256": KWS_SHA256,
-            "files": wake_files
-        })
+    wake_dir = assets / "wake-word" / "deadshot-en"
+    wake_manifest_path = wake_dir / "model-manifest.json"
+    if not wake_manifest_path.is_file():
+        raise RuntimeError("The pinned DEADSHOT wake-word model must be generated before offline voice bundling.")
+    wake_manifest = json.loads(wake_manifest_path.read_text(encoding="utf-8"))
+    if wake_manifest.get("model_id") != "deadshot-en-zipformer2" or wake_manifest.get("archive_sha256") != KWS_SHA256:
+        raise RuntimeError("The bundled wake-word manifest does not match the pinned upstream model.")
+    wake_files = wake_manifest.get("files", [])
+    if {item.get("file") for item in wake_files} != set(KWS_FILES):
+        raise RuntimeError("The bundled wake-word model manifest is incomplete.")
+    for item in wake_files:
+        model_file = wake_dir / item["file"]
+        if not model_file.is_file() or model_file.stat().st_size != item["size_bytes"] or sha256_file(model_file) != item["sha256"]:
+            raise RuntimeError("Bundled wake-word model asset failed manifest verification: " + item["file"])
     total_size += sum(item["size_bytes"] for item in wake_files)
 
     whisper_dir = assets / "whisper-tiny"
