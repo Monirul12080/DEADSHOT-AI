@@ -424,12 +424,9 @@ class CreatorTimelineCanvasRenderer(
                 width * 0.06f, height * 0.82f, width * 0.88f,
                 min(width, height) * 0.034f, 2
             )
-        } else {
-            warningsNotApplicable()
         }
     }
 
-    private fun warningsNotApplicable() = Unit
 
     private fun textPaint(size: Float, color: Int, bold: Boolean = false): Paint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
