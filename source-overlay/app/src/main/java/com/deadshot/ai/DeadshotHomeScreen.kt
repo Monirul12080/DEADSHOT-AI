@@ -265,7 +265,7 @@ fun DeadshotHomeScreen(
                         size.minDimension * .54f, c
                     )
                 }
-                DeadshotOrb(state = orbState, modifier = Modifier.size(orbSize))
+                DeadshotOrb(state = orbState, onClick = onTalk, modifier = Modifier.size(orbSize))
             }
 
             Surface(
