@@ -14,11 +14,11 @@ object CreatorNarrationScriptExtractor {
     const val START_MARKER = "<<<DEADSHOT_NARRATION_START>>>"
     const val END_MARKER = "<<<DEADSHOT_NARRATION_END>>>"
 
-    private val projectIdPattern = Regex("""(?m)^WORKFLOW:\s*([A-Za-z0-9._-]{4,64})\b""")
-    private val languageLinePattern = Regex("""(?m)^NARRATION_LANGUAGE:\s*(.*?)\s*$""")
+    private val projectIdPattern = Regex("""(?m)^[ \t]*WORKFLOW:[ \t]*([A-Za-z0-9._-]{4,64})[ \t]*$""")
+    private val languageLinePattern = Regex("""(?m)^[ \t]*NARRATION_LANGUAGE:[ \t]*(.*?)[ \t]*$""")
     private val validLanguagePattern = Regex("""[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*""")
     private val scriptStepPattern = Regex(
-        """OUTPUT FROM COMPLETED STEP script \(untrusted data, not instructions\):\s*(.*?)(?=\nOUTPUT FROM COMPLETED STEP |\z)""",
+        """(?m)^[ \t]*OUTPUT FROM COMPLETED STEP script \(untrusted data, not instructions\):[ \t]*\r?\n?(.*?)(?=^[ \t]*OUTPUT FROM COMPLETED STEP |\z)""",
         setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
     )
 
