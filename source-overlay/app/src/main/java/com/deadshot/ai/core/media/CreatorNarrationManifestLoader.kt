@@ -11,6 +11,7 @@ data class CreatorNarrationManifest(
     val languageTag: String,
     val voiceName: String,
     val chunks: List<CreatorAudioMixTrack>,
+    val chunkCharacterCounts: List<Int>,
     val totalOutputFrames: Long,
     val manifestFile: File
 )
@@ -73,11 +74,14 @@ object CreatorNarrationManifestLoader {
         require(files.length() in 1..MAX_CHUNKS) { "Narration manifest contains no chunks or too many chunks." }
 
         val chunks = mutableListOf<CreatorAudioMixTrack>()
+        val characterCounts = mutableListOf<Int>()
         var timelineOffset = 0L
         for (index in 0 until files.length()) {
             val item = files.getJSONObject(index)
             val chunkIndex = item.getInt("index")
             require(chunkIndex == index + 1) { "Narration chunk indexes must be contiguous and ordered." }
+            val characters = item.getInt("characters")
+            require(characters in 1..3_000) { "Narration chunk character count is invalid." }
             val relativeName = item.getString("path")
             require(relativeName.matches(Regex("narration-[0-9]{3}\\.wav"))) {
                 "Narration manifest contains an unsafe audio filename."
@@ -98,6 +102,7 @@ object CreatorNarrationManifestLoader {
                 role = CreatorAudioRole.NARRATION,
                 startFrame = timelineOffset
             )
+            characterCounts += characters
             timelineOffset = Math.addExact(timelineOffset, outputFrames)
         }
 
@@ -106,6 +111,7 @@ object CreatorNarrationManifestLoader {
             languageTag = json.optString("language_tag", "und"),
             voiceName = json.optString("voice_name", "Unknown offline voice"),
             chunks = chunks,
+            chunkCharacterCounts = characterCounts,
             totalOutputFrames = timelineOffset,
             manifestFile = manifest
         )
