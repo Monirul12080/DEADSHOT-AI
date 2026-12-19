@@ -532,7 +532,8 @@ fun AssistantChatScreen(
                                 val creatorChannelName = prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Channel name:") }
                                     ?.substringAfter(":")?.trim()?.take(100)
-                                    ?.ifBlank { "The Cosmic Lens" } ?: "The Cosmic Lens"
+                                    .orEmpty()
+                                    .ifBlank { "The Cosmic Lens" }
                                 val creatorChannelProfileMemory = prompt.lineSequence()
                                     .firstOrNull { it.startsWith("Channel profile memory:") }
                                     ?.substringAfter(":")?.trim()?.take(2_000)
