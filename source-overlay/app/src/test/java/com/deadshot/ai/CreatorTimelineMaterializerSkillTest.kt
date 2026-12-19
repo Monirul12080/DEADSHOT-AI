@@ -28,7 +28,7 @@ class CreatorTimelineMaterializerSkillTest {
     @Test
     fun materializerBuildsEncryptedFrameTimelineFromVerifiedNarrationChunks() = runBlocking {
         val projectId = "creator-material01"
-        val projectsRoot = temporary.root
+        val projectsRoot = File(temporary.root, "creator-projects").also { assertTrue(it.mkdirs()) }
         val runDirectory = File(projectsRoot, "$projectId/generated/narration/run-1")
         assertTrue(runDirectory.mkdirs())
         val narrationText = "Venus has an extremely dense atmosphere."
