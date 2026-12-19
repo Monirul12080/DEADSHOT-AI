@@ -82,14 +82,15 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
     val navItems = listOf(
-        Triple("Chat", "chat", "◉"),
+        Triple("Home", "home", "⌂"),
         Triple("History", "history", "▤"),
         Triple("Studio", "studio", "✦"),
         Triple("Security", "security", "◇")
     )
-    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "chat"
+    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val selectedRoute = when (currentRoute) {
         "ai-provider", "offline-model" -> "security"
+        "chat" -> "home"
         else -> currentRoute
     }
 
@@ -116,8 +117,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                         label = { Text(label, fontSize = 10.sp, letterSpacing = 0.2.sp) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color.White,
-                            selectedTextColor = Color(0xFFFF7185),
-                            indicatorColor = Color(0xFF35131C),
+                            selectedTextColor = Color(0xFF75E7FF),
+                            indicatorColor = Color(0xFF12345A),
                             unselectedIconColor = Muted,
                             unselectedTextColor = Muted
                         )
@@ -128,9 +129,18 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = "chat",
+            startDestination = "home",
             modifier = Modifier.padding(padding)
         ) {
+            composable("home") {
+                DeadshotHomeScreen(
+                    runtime = runtime,
+                    onTalk = { nav.navigate("chat") },
+                    onSettings = { nav.navigate("security") },
+                    onProviderSettings = { nav.navigate("ai-provider") },
+                    onModelSettings = { nav.navigate("offline-model") }
+                )
+            }
             composable("chat") {
                 AssistantChatScreen(
                     brain = runtime.brain,
