@@ -1,15 +1,19 @@
 package com.deadshot.ai
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -18,237 +22,289 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import com.deadshot.ai.core.audio.AudioUiMode
+import com.deadshot.ai.core.audio.AudioUiStateStore
+import kotlinx.coroutines.delay
 
-private val DText = Color(0xFFEAF4FF)
-private val DMuted = Color(0xFF9BB2CC)
-private val DCyan = Color(0xFF57DFFF)
-private val DViolet = Color(0xFF9B62FF)
-private val DPanel = Color(0xC809172B)
-private val DLine = Color(0xFF28527A)
+private val HomeInk = Color(0xFF020817)
+private val HomeText = Color(0xFFF0F7FF)
+private val HomeMuted = Color(0xFFB5CBE8)
+private val HomeCyan = Color(0xFF45D9FF)
+private val HomeBlue = Color(0xFF276BFF)
+private val HomeViolet = Color(0xFFAB5CFF)
+private val HomePanel = Color(0xB9091830)
 
-/** Home background direction #6: moonlit hooded sentinel, blue night cliffs and luminous path. */
+/** Lightweight cinematic background matching the user's latest Home reference. */
 @Composable
-private fun DeadshotBackground(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
+private fun DeadshotHomeBackdrop(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
         val w = size.width
         val h = size.height
-        drawRect(brush = Brush.verticalGradient(
-            0f to Color(0xFF020817), 0.38f to Color(0xFF061A3C),
-            0.78f to Color(0xFF071B3A), 1f to Color(0xFF020612), endY = h
-        ))
-        for (i in 0..105) {
-            val x = ((i * 79) % 997) / 997f * w
-            val y = ((i * 137 + 17) % 997) / 997f * h * 0.72f
-            drawCircle(if (i % 4 == 0) DViolet.copy(alpha=.48f) else DCyan.copy(alpha=.35f),
-                radius = (if (i % 11 == 0) 1.6f else .7f) * density, center = Offset(x,y))
-        }
-        val moon = Offset(w*.5f,h*.235f)
-        val mr = minOf(w*.34f,h*.19f)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF8BCBFF).copy(alpha=.45f),Color(0xFF2869C5).copy(alpha=.23f),Color.Transparent),moon,mr*1.42f),mr*1.42f,moon)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF8DBDFF),Color(0xFF345DAB),Color(0xFF12264E)),moon,mr),mr,moon)
-        for(i in 0..7){
-            val a=i*.82f
-            val cx=moon.x+kotlin.math.cos(a.toDouble()).toFloat()*mr*.55f
-            val cy=moon.y+kotlin.math.sin(a.toDouble()).toFloat()*mr*.55f
-            drawCircle(Color(0xFF243F79).copy(alpha=.30f),mr*(.07f+(i%3)*.025f),Offset(cx,cy))
-        }
-        drawCircle(DCyan.copy(alpha=.5f),mr,moon,style=Stroke(1.3.dp.toPx()))
-        val hood=Path().apply{
-            moveTo(w*.39f,h*.34f); cubicTo(w*.39f,h*.255f,w*.445f,h*.225f,w*.5f,h*.22f)
-            cubicTo(w*.57f,h*.23f,w*.62f,h*.29f,w*.62f,h*.36f)
-            lineTo(w*.58f,h*.405f); lineTo(w*.56f,h*.45f); lineTo(w*.64f,h*.49f)
-            cubicTo(w*.72f,h*.55f,w*.79f,h*.66f,w*.87f,h*.78f)
-            cubicTo(w*.72f,h*.76f,w*.62f,h*.73f,w*.5f,h*.72f)
-            cubicTo(w*.36f,h*.73f,w*.23f,h*.77f,w*.12f,h*.79f)
-            cubicTo(w*.22f,h*.63f,w*.29f,h*.53f,w*.39f,h*.48f)
-            lineTo(w*.44f,h*.44f); lineTo(w*.42f,h*.40f); close()
-        }
-        drawPath(hood,Brush.verticalGradient(listOf(Color(0xFF101A32),Color(0xFF030915)),startY=h*.23f,endY=h*.78f))
-        val face=Path().apply{moveTo(w*.445f,h*.34f);lineTo(w*.5f,h*.285f);lineTo(w*.555f,h*.34f);lineTo(w*.535f,h*.405f);lineTo(w*.5f,h*.43f);lineTo(w*.465f,h*.405f);close()}
-        drawPath(face,Color(0xFF020713))
-        val left=Path().apply{moveTo(0f,h*.47f);lineTo(w*.08f,h*.52f);lineTo(w*.15f,h*.60f);lineTo(w*.19f,h*.72f);lineTo(w*.10f,h*.82f);lineTo(0f,h*.77f);close()}
-        val right=Path().apply{moveTo(w,h*.45f);lineTo(w*.91f,h*.54f);lineTo(w*.84f,h*.65f);lineTo(w*.82f,h*.77f);lineTo(w*.93f,h*.84f);lineTo(w,h*.78f);close()}
-        drawPath(left,Color(0xFF030B1B));drawPath(right,Color(0xFF030B1B))
-        drawLine(DCyan.copy(alpha=.28f),Offset(0f,h*.79f),Offset(w,h*.79f),1.dp.toPx())
-        for(i in 0..10){
-            val y=h*(.82f+i*.014f)
-            drawLine(Color(0xFF1C5A9C).copy(alpha=.16f),Offset(w*.5f-w*.45f*(i/11f),y),Offset(w*.5f+w*.45f*(i/11f),y),.8.dp.toPx())
-        }
-        drawCircle(DViolet.copy(alpha=.18f),w*.30f,Offset(w*.5f,h*.91f),style=Stroke(1.dp.toPx()))
-        drawLine(DCyan.copy(alpha=.55f),Offset(w*.5f,h*.78f),Offset(w*.5f,h),1.dp.toPx())
-    }
-}
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color(0xFF010615),
+                0.50f to Color(0xFF061A3C),
+                1f to Color(0xFF020713),
+                endY = h
+            )
+        )
+        // Full moon and atmospheric halo.
+        val moon = Offset(w * 0.50f, h * 0.245f)
+        val moonRadius = minOf(w * 0.34f, h * 0.185f)
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Color(0xAA69BFFF), Color(0x553C82FF), Color.Transparent),
+                moon, moonRadius * 1.55f
+            ),
+            moonRadius * 1.55f, moon
+        )
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Color(0xFFB6E9FF), Color(0xFF367ED5), Color(0xFF0A1E49)),
+                Offset(moon.x - moonRadius * 0.18f, moon.y - moonRadius * 0.20f),
+                moonRadius
+            ),
+            moonRadius, moon
+        )
+        drawCircle(Color(0xFF8DDFFF).copy(alpha = 0.78f), moonRadius, moon, style = Stroke(1.1.dp.toPx()))
 
-/** Logo #4: orbital eye / silver-blue-violet intelligence mark. */
-@Composable
-fun DeadshotLogoIcon(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val c = Offset(size.width / 2f, size.height / 2f)
-        val r = size.minDimension * 0.43f
-        drawCircle(
-            brush = Brush.radialGradient(listOf(Color(0xFF17365E), Color(0xFF050A18), Color.Transparent), center = c, radius = r * 1.45f),
-            radius = r * 1.45f,
-            center = c
-        )
-        drawCircle(
-            brush = Brush.sweepGradient(listOf(Color(0xFFEAF5FF), DCyan, DViolet, Color(0xFF2B5BFF), Color(0xFFEAF5FF)), center = c),
-            radius = r,
-            center = c,
-            style = Stroke(width = size.minDimension * 0.045f)
-        )
-        rotate(-22f, pivot = c) {
-            drawArc(Color(0xFFEAF5FF).copy(alpha = 0.94f), 202f, 126f, false, Offset(c.x - r * 0.88f, c.y - r * 0.54f), Size(r * 1.76f, r * 1.08f), style = Stroke(size.minDimension * 0.055f))
+        // Stars and energy sparks.
+        for (i in 0..78) {
+            val x = ((i * 83) % 997) / 997f * w
+            val y = ((i * 151 + 19) % 991) / 991f * h * 0.70f
+            drawCircle(
+                (if (i % 4 == 0) HomeViolet else HomeCyan).copy(alpha = if (i % 7 == 0) 0.72f else 0.27f),
+                radius = (if (i % 9 == 0) 1.5f else 0.7f) * density,
+                center = Offset(x, y)
+            )
         }
-        rotate(28f, pivot = c) {
-            drawArc(DViolet, 18f, 160f, false, Offset(c.x - r * 0.95f, c.y - r * 0.68f), Size(r * 1.90f, r * 1.36f), style = Stroke(size.minDimension * 0.045f))
+
+        // Hooded sentinel silhouette in the upper half, kept dark so the title and controls remain legible.
+        val hood = Path().apply {
+            moveTo(w * 0.365f, h * 0.37f)
+            cubicTo(w * 0.35f, h * 0.20f, w * 0.425f, h * 0.105f, w * 0.50f, h * 0.10f)
+            cubicTo(w * 0.60f, h * 0.105f, w * 0.66f, h * 0.23f, w * 0.64f, h * 0.39f)
+            lineTo(w * 0.74f, h * 0.63f)
+            cubicTo(w * 0.62f, h * 0.69f, w * 0.38f, h * 0.69f, w * 0.25f, h * 0.63f)
+            lineTo(w * 0.365f, h * 0.37f)
+            close()
         }
-        drawCircle(brush = Brush.radialGradient(listOf(Color.White, DCyan, Color(0xFF2454FF), DViolet.copy(alpha = 0.2f)), center = Offset(c.x - r * 0.08f, c.y - r * 0.09f), radius = r * 0.48f), radius = r * 0.24f, center = c)
-        drawCircle(Color.White.copy(alpha = 0.9f), radius = size.minDimension * 0.025f, center = Offset(c.x - r * 0.09f, c.y - r * 0.12f))
+        drawPath(hood, Brush.verticalGradient(listOf(Color(0xFF14284B), Color(0xFF030A1A)), h * 0.12f, h * 0.70f))
+        val face = Path().apply {
+            moveTo(w * 0.43f, h * 0.28f)
+            lineTo(w * 0.50f, h * 0.205f)
+            lineTo(w * 0.57f, h * 0.28f)
+            lineTo(w * 0.545f, h * 0.405f)
+            lineTo(w * 0.50f, h * 0.445f)
+            lineTo(w * 0.455f, h * 0.405f)
+            close()
+        }
+        drawPath(face, Color(0xFF010612))
+        drawLine(HomeCyan.copy(alpha = 0.72f), Offset(w * 0.462f, h * 0.343f), Offset(w * 0.490f, h * 0.351f), 2.dp.toPx())
+        drawLine(HomeCyan.copy(alpha = 0.72f), Offset(w * 0.510f, h * 0.351f), Offset(w * 0.538f, h * 0.343f), 2.dp.toPx())
+
+        // Futuristic city silhouettes and illuminated windows on both sides.
+        val towers = listOf(
+            Triple(0.015f, 0.105f, 0.37f), Triple(0.095f, 0.065f, 0.43f), Triple(0.17f, 0.075f, 0.49f),
+            Triple(0.235f, 0.045f, 0.55f), Triple(0.715f, 0.050f, 0.53f), Triple(0.775f, 0.075f, 0.45f),
+            Triple(0.86f, 0.060f, 0.39f), Triple(0.925f, 0.065f, 0.34f)
+        )
+        towers.forEachIndexed { index, tower ->
+            val x = w * tower.first
+            val width = w * tower.second
+            val top = h * tower.third
+            val bottom = h * 0.89f
+            val building = Path().apply {
+                moveTo(x, bottom); lineTo(x, top + h * 0.035f)
+                lineTo(x + width * 0.46f, top); lineTo(x + width, top + h * 0.025f)
+                lineTo(x + width, bottom); close()
+            }
+            drawPath(building, Brush.verticalGradient(listOf(Color(0xFF14345F), Color(0xFF030B1D)), top, bottom))
+            for (row in 0..6) {
+                val y = top + h * (0.075f + row * 0.060f)
+                if (y < bottom) drawLine(
+                    if (index % 2 == 0) HomeCyan.copy(alpha = 0.35f) else HomeViolet.copy(alpha = 0.35f),
+                    Offset(x + width * 0.18f, y), Offset(x + width * 0.82f, y), 0.75.dp.toPx()
+                )
+            }
+        }
+
+        // Circular holographic plinth below the Orb.
+        drawOval(HomeBlue.copy(alpha = 0.47f), Offset(w * 0.12f, h * 0.795f), Size(w * 0.76f, h * 0.10f), style = Stroke(2.0.dp.toPx()))
+        drawOval(HomeViolet.copy(alpha = 0.45f), Offset(w * 0.19f, h * 0.815f), Size(w * 0.62f, h * 0.073f), style = Stroke(1.3.dp.toPx()))
+        drawOval(Color(0xFF07172F), Offset(w * 0.24f, h * 0.83f), Size(w * 0.52f, h * 0.065f))
+        drawOval(HomeCyan.copy(alpha = 0.60f), Offset(w * 0.30f, h * 0.848f), Size(w * 0.40f, h * 0.025f), style = Stroke(1.4.dp.toPx()))
+        drawLine(HomeCyan.copy(alpha = 0.22f), Offset(w * 0.50f, h * 0.88f), Offset(w * 0.50f, h), 1.dp.toPx())
     }
 }
 
 @Composable
 fun DeadshotHomeScreen(
     runtime: DeadshotRuntime,
-    onModules: () -> Unit,
-    onChat: () -> Unit,
-    onSetup: () -> Unit,
-    onDevice: () -> Unit
+    onTalk: () -> Unit,
+    onSettings: () -> Unit,
+    onProviderSettings: () -> Unit,
+    onModelSettings: () -> Unit
 ) {
-    val health = runtime.brain.health()
-    val ready = health.canGenerateModelResponses
-    val coreStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "LOCAL CORE READY · ONLINE OPTIONAL"
-        health.localModelReady -> "LOCAL CORE READY · OFFLINE"
-        health.optionalOnlineModelReady -> "ONLINE CORE READY · LOCAL MODEL READY TO LOAD"
-        else -> "CORE STANDBY · MODEL SETUP REQUIRED"
-    }
-    val statusColor = if (ready) Color(0xFF8CE4B2) else Color(0xFFFFC477)
+    val context = LocalContext.current
+    val audio by AudioUiStateStore.state.collectAsState()
+    var health by remember(runtime) { mutableStateOf(runtime.brain.health()) }
+    var online by remember { mutableStateOf(hasValidatedInternet(context)) }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF040916))) {
-        DeadshotBackground(Modifier.fillMaxSize())
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color(0x8D030817),
-                    0.42f to Color(0x90030A18),
-                    1f to Color(0xF5030712)
-                )
-            )
-        )
+    LaunchedEffect(runtime) {
+        while (true) {
+            health = runtime.brain.health()
+            delay(1_000L)
+        }
+    }
+
+    DisposableEffect(context) {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                online = manager.getNetworkCapabilities(network)
+                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            }
+            override fun onLost(network: Network) {
+                online = hasValidatedInternet(context)
+            }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                online = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+        }
+        runCatching { manager.registerDefaultNetworkCallback(callback) }
+        onDispose { runCatching { manager.unregisterNetworkCallback(callback) } }
+    }
+
+    val orbState = when (audio.mode) {
+        AudioUiMode.LISTENING -> "LISTENING"
+        AudioUiMode.THINKING -> "THINKING"
+        AudioUiMode.SPEAKING -> "SPEAKING"
+        AudioUiMode.ERROR -> "ERROR"
+        AudioUiMode.IDLE -> "IDLE"
+    }
+    val activeMode = if (online) "ONLINE" else "OFFLINE"
+    val brainModelStatus = when {
+        health.localModelReady -> "Qwen 3.5-2B · READY"
+        runtime.localModel.selectedModel != null -> "Qwen 3.5-2B · TAP TO LOAD"
+        else -> "Qwen 3.5-2B · DOWNLOAD REQUIRED"
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(HomeInk)) {
+        DeadshotHomeBackdrop(Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0x35010A1C), Color(0x6A020817), Color(0x9901091B)))
+        ))
+        val orbSize = (maxHeight * 0.36f).coerceIn(164.dp, 232.dp)
         Column(
             Modifier.fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 17.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
+                .padding(horizontal = 15.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                DeadshotLogoIcon(Modifier.size(47.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("DEADSHOT AI", color = DText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.7.sp)
-                    Text("PERSONAL AI BRAIN", color = DCyan, fontSize = 8.sp, letterSpacing = 2.1.sp)
-                }
                 Surface(
-                    color = Color(0xB30B1D31),
-                    shape = RoundedCornerShape(50),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF27749C))
+                    modifier = Modifier.size(43.dp).clickable(onClick = onSettings),
+                    color = HomePanel,
+                    shape = RoundedCornerShape(15.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, HomeCyan.copy(alpha = 0.78f))
                 ) {
-                    Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(6.dp).background(statusColor, CircleShape))
-                        Text(if (ready) "READY" else "STANDBY", color = statusColor, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("⚙", color = HomeCyan, fontSize = 23.sp)
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(
+                        modifier = Modifier.clickable(onClick = onProviderSettings),
+                        color = HomePanel,
+                        shape = RoundedCornerShape(50),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (activeMode == "ONLINE") HomeCyan else HomeViolet)
+                    ) {
+                        Row(Modifier.padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Box(Modifier.size(7.dp).background(if (activeMode == "ONLINE") Color(0xFF18E89A) else Color(0xFF8792A8), CircleShape))
+                            Text(activeMode, color = if (activeMode == "ONLINE") Color(0xFF2CF2B0) else HomeMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("⌄", color = HomeCyan, fontSize = 13.sp)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.clickable(onClick = onModelSettings),
+                        color = HomePanel,
+                        shape = RoundedCornerShape(50),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, HomeBlue.copy(alpha = 0.72f))
+                    ) {
+                        Text(brainModelStatus, Modifier.padding(horizontal = 11.dp, vertical = 5.dp), color = HomeText, fontSize = 9.sp)
                     }
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("YOUR COMMAND CENTER", color = DCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.1.sp)
-                Text("One intelligence.\nEvery possibility.", color = DText, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-                Text("Your AI system is ready for your direction.", color = DMuted, fontSize = 11.sp)
+            Column(
+                Modifier.fillMaxWidth().padding(top = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("DEADSHOT", color = HomeText, fontSize = 29.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
+                    Text("AI", color = HomeViolet, fontSize = 29.sp, fontWeight = FontWeight.Black, letterSpacing = 1.0.sp)
+                }
+                Text("YOUR ULTIMATE AI ASSISTANT", color = HomeText, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.1.sp)
             }
 
-            Box(Modifier.fillMaxWidth().height(222.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxWidth().height(orbSize + 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Canvas(Modifier.fillMaxSize()) {
                     val c = Offset(size.width / 2f, size.height / 2f)
-                    drawCircle(brush = Brush.radialGradient(listOf(DViolet.copy(alpha = 0.23f), DCyan.copy(alpha = 0.08f), Color.Transparent), center = c, radius = size.minDimension * 0.49f), radius = size.minDimension * 0.49f, center = c)
-                    drawCircle(color = DCyan.copy(alpha = 0.20f), radius = size.minDimension * 0.43f, center = c, style = Stroke(1.dp.toPx()))
+                    drawCircle(
+                        Brush.radialGradient(listOf(HomeCyan.copy(alpha = 0.23f), HomeViolet.copy(alpha = 0.10f), Color.Transparent), c, size.minDimension * 0.54f),
+                        size.minDimension * 0.54f, c
+                    )
                 }
-                DeadshotOrb(state = if (ready) "READY" else "STANDBY")
+                DeadshotOrb(state = orbState, onClick = onTalk, modifier = Modifier.size(orbSize))
             }
+            Text(
+                audio.status.ifBlank { "Ready when you are." },
+                color = if (audio.mode == AudioUiMode.ERROR) Color(0xFFFF8292) else HomeMuted,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            )
 
             Surface(
-                color = DPanel,
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DLine)
+                modifier = Modifier.fillMaxWidth().height(62.dp).clickable(onClick = onTalk),
+                color = Color(0xDA030D22),
+                shape = RoundedCornerShape(22.dp),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, HomeCyan.copy(alpha = 0.88f))
             ) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Box(Modifier.size(8.dp).background(statusColor, CircleShape))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("MASTER BRAIN STATUS", color = DCyan, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        Text(coreStatus, color = DText, fontSize = 9.sp)
+                Row(Modifier.fillMaxSize().padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Text("🎙", color = HomeCyan, fontSize = 27.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("Tap to Talk", color = HomeText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("Speak • Ask • Create", color = HomeCyan, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                     }
-                    Text("◈", color = DViolet, fontSize = 20.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("〰", color = HomeViolet, fontSize = 25.sp)
                 }
             }
-
-            Button(
-                onClick = onChat,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF155BB8), contentColor = Color.White),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text("TALK TO DEADSHOT", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-            }
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HomeActionTile("SKILLS & MODULES", "Explore system capabilities", "◈", onModules, Modifier.weight(1f))
-                HomeActionTile("DEVICE STATUS", "Live phone diagnostics", "▣", onDevice, Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HomeActionTile("AI CONNECTION", "Provider and model setup", "⌘", onSetup, Modifier.weight(1f))
-                HomeActionTile("OPEN CHAT", "Continue your conversation", "◉", onChat, Modifier.weight(1f))
-            }
-
-            Text(
-                "OWNER CONTROL  ·  ANDROID 11+  ·  LOCAL-FIRST ARCHITECTURE",
-                color = DMuted,
-                fontSize = 8.sp,
-                letterSpacing = 0.65.sp,
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 5.dp)
-            )
+            Spacer(Modifier.height(3.dp))
         }
     }
 }
 
-@Composable
-private fun HomeActionTile(
-    title: String,
-    description: String,
-    glyph: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        onClick = onClick,
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = DPanel),
-        shape = RoundedCornerShape(15.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DLine)
-    ) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(glyph, color = DCyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(title, color = DText, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.45.sp)
-            Text(description, color = DMuted, fontSize = 9.sp, lineHeight = 12.sp)
-        }
-    }
-}
+private fun hasValidatedInternet(context: Context): Boolean = runCatching {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val network = manager.activeNetwork ?: return@runCatching false
+    manager.getNetworkCapabilities(network)
+        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+}.getOrDefault(false)

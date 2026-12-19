@@ -10,6 +10,7 @@ import re
 import shutil
 import sys
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
 PREFERRED = (
@@ -44,8 +45,15 @@ def safe_extract(archive: Path, destination: Path) -> None:
 def find_project(search_root: Path) -> Path | None:
     if is_project(search_root):
         return search_root
+    overlay_root = (search_root / "source-overlay").resolve()
     for settings in list(search_root.rglob("settings.gradle")) + list(search_root.rglob("settings.gradle.kts")):
         candidate = settings.parent
+        resolved_candidate = candidate.resolve()
+        # The tracked overlay is copied into the extracted project; it is not
+        # itself the source project. Do not mistake its Gradle settings overlay
+        # for the project root when the source ZIP is still to be extracted.
+        if resolved_candidate == overlay_root or overlay_root in resolved_candidate.parents:
+            continue
         if is_project(candidate):
             return candidate
     return None
@@ -126,12 +134,20 @@ def apply_integration_ui_status(project: Path) -> None:
         fail("MainActivity.kt is missing; cannot synchronize the integration status copy.")
     text = target.read_text(encoding="utf-8")
     # A complete branded MainActivity overlay supersedes the legacy copy-only patch.
-    # The selected visual-identity Home Screen delegates to DeadshotHomeScreen.
     if (
-        ("SectionHeading(\"SYSTEM SHORTCUTS\"" in text and "DeadshotOrb(state = if (ready)" in text)
-        or ("DeadshotHomeScreen(" in text and "DeadshotLogoIcon" in text)
+        'startDestination = "home"' in text
+        and 'composable("home")' in text
+        and "DeadshotHomeScreen(" in text
+        and "CreatorStudioScreen(" in text
+        and 'Triple("Home", "home"' in text
     ):
-        print("Premium DEADSHOT visual identity overlay detected; legacy status-copy patch is not required.")
+        print("Owner-approved Home/Orb/navigation overlay detected; legacy status-copy patch is not required.")
+        return
+    if "SectionHeading(\"SYSTEM SHORTCUTS\"" in text and "DeadshotOrb(state = if (ready)" in text:
+        print("Premium DEADSHOT UI overlay detected; legacy status-copy patch is not required.")
+        return
+    if 'startDestination = "chat"' in text and "ConversationHistoryScreen()" in text and "CreatorStudioScreen(" in text:
+        print("Four-screen DEADSHOT shell detected; legacy module/home status patch is not required.")
         return
     replacements = [
         (
@@ -261,11 +277,98 @@ def sdk(project: Path, output: Path) -> None:
         f"buildTools={build_tools or 'runner default'}, "
         f"NDK={ndk_version or 'not required'}, CMake={cmake_version or 'not required'}"
     )
+
+def validate_android_entry_points(project: Path) -> None:
+    """Fail CI if the installed app cannot launch or Android cannot discover its accessibility service."""
+    android_ns = "{http://schemas.android.com/apk/res/android}"
+    main_dir = project / "app" / "src" / "main"
+    manifest_path = main_dir / "AndroidManifest.xml"
+    try:
+        manifest = ET.parse(manifest_path).getroot()
+    except (ET.ParseError, OSError) as exc:
+        fail(f"AndroidManifest.xml is invalid or unreadable: {exc}")
+
+    application = manifest.find("application")
+    if application is None:
+        fail("AndroidManifest.xml has no application element.")
+
+    activity = next((
+        item for item in application.findall("activity")
+        if item.get(android_ns + "name") == "com.deadshot.ai.MainActivity"
+    ), None)
+    if activity is None:
+        fail("Launcher activity com.deadshot.ai.MainActivity is missing from the manifest.")
+    if activity.get(android_ns + "exported") != "true":
+        fail("MainActivity must set android:exported=\"true\".")
+    has_launcher = any(
+        any(action.get(android_ns + "name") == "android.intent.action.MAIN" for action in intent.findall("action")) and
+        any(category.get(android_ns + "name") == "android.intent.category.LAUNCHER" for category in intent.findall("category"))
+        for intent in activity.findall("intent-filter")
+    )
+    if not has_launcher:
+        fail("MainActivity must declare both MAIN and LAUNCHER in the same intent-filter.")
+
+    service_name = "com.deadshot.ai.core.device.DeadshotAccessibilityService"
+    service = next((
+        item for item in application.findall("service")
+        if item.get(android_ns + "name") == service_name
+    ), None)
+    if service is None:
+        fail("DEADSHOT AccessibilityService declaration is missing from the manifest.")
+    if service.get(android_ns + "permission") != "android.permission.BIND_ACCESSIBILITY_SERVICE":
+        fail("DEADSHOT AccessibilityService must be protected by BIND_ACCESSIBILITY_SERVICE.")
+    if service.get(android_ns + "exported") != "true":
+        fail("DEADSHOT AccessibilityService must set android:exported=\"true\".")
+    if not any(
+        action.get(android_ns + "name") == "android.accessibilityservice.AccessibilityService"
+        for intent in service.findall("intent-filter")
+        for action in intent.findall("action")
+    ):
+        fail("DEADSHOT AccessibilityService intent filter is missing the platform service action.")
+    metadata_ok = any(
+        metadata.get(android_ns + "name") == "android.accessibilityservice" and
+        metadata.get(android_ns + "resource") == "@xml/deadshot_accessibility_service"
+        for metadata in service.findall("meta-data")
+    )
+    if not metadata_ok:
+        fail("DEADSHOT AccessibilityService XML metadata reference is missing.")
+
+    config_path = main_dir / "res" / "xml" / "deadshot_accessibility_service.xml"
+    try:
+        config = ET.parse(config_path).getroot()
+    except (ET.ParseError, OSError) as exc:
+        fail(f"DEADSHOT accessibility-service XML is invalid or missing: {exc}")
+    if config.get(android_ns + "canRetrieveWindowContent") != "true":
+        fail("DEADSHOT AccessibilityService must declare canRetrieveWindowContent=true.")
+    if config.get(android_ns + "canPerformGestures") != "true":
+        fail("DEADSHOT AccessibilityService must declare canPerformGestures=true.")
+
+    capture_permission = "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
+    if not any(
+        permission.get(android_ns + "name") == capture_permission
+        for permission in manifest.findall("uses-permission")
+    ):
+        fail("One-shot screen vision requires FOREGROUND_SERVICE_MEDIA_PROJECTION permission.")
+
+    capture_service_name = "com.deadshot.ai.core.device.OneShotScreenCaptureService"
+    capture_service = next((
+        item for item in application.findall("service")
+        if item.get(android_ns + "name") == capture_service_name
+    ), None)
+    if capture_service is None:
+        fail("One-shot screen capture foreground service is missing from AndroidManifest.xml.")
+    if capture_service.get(android_ns + "exported") != "false":
+        fail("One-shot screen capture service must be non-exported.")
+    if capture_service.get(android_ns + "foregroundServiceType") != "mediaProjection":
+        fail("One-shot screen capture service must declare foregroundServiceType=mediaProjection.")
+
+
 def validate(project: Path, repo: Path) -> None:
     if not is_project(project):
         fail(f"Invalid Android project root: {project}")
     if not (project / "app" / "src" / "main" / "AndroidManifest.xml").is_file():
         fail("AndroidManifest.xml is missing from app/src/main/.")
+    validate_android_entry_points(project)
     json_files = []
     for base in (repo, project):
         if base.exists():
