@@ -2,6 +2,9 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 633
+val ciVersionName = providers.environmentVariable("DEADSHOT_VERSION_NAME").orNull ?: "1.0.1"
+
 android {
     namespace = "com.deadshot.ai"
     compileSdk = 36
@@ -10,8 +13,8 @@ android {
         applicationId = "com.deadshot.ai"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = ciVersionCode
+        versionName = ciVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
