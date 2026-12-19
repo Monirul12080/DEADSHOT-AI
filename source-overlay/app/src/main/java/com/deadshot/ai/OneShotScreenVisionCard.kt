@@ -44,7 +44,7 @@ import com.deadshot.ai.core.device.OneShotScreenCaptureSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Owner-consented one-frame preview; cloud transfer always requires a second explicit tap. */
+/** Owner-consented one-frame preview; analysis is restricted to the local Master Brain. */
 @Composable
 internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSettings: () -> Unit) {
     val context = LocalContext.current
@@ -55,14 +55,10 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
     var capturedBytes by remember { mutableStateOf<ByteArray?>(null) }
     var captureBusy by remember { mutableStateOf(false) }
     var analysisBusy by remember { mutableStateOf(false) }
-    var projectorDownloadBusy by remember { mutableStateOf(false) }
-    var projectorRefreshToken by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf("") }
 
     val qwenModelInstalled = runtime.localModel.isQwen35Installed
-    val projectorInstalled = remember(projectorRefreshToken) {
-        runtime.localModel.isQwen35VisionInstalled
-    }
+    val projectorInstalled = runtime.localModel.isQwen35VisionInstalled
 
     val captureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -193,45 +189,21 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                     onClick = { analyzeCapturedImage() }
                 ) { Text(if (analysisBusy) "ANALYZING…" else "ANALYZE LOCALLY WITH QWEN") }
 
-                if (!projectorInstalled && qwenModelInstalled) {
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !projectorDownloadBusy && !analysisBusy,
-                        onClick = {
-                            scope.launch {
-                                projectorDownloadBusy = true
-                                status = "Downloading and verifying the pinned Qwen Q8_0 vision projector (about 362 MB). The app needs sufficient free storage and will unload the current model safely before installing it."
-                                try {
-                                    runtime.localModel.downloadQwen35VisionProjector()
-                                    projectorRefreshToken++
-                                    status = "Qwen vision projector downloaded and SHA-256 verified. Reload Qwen3.5-2B from Local Model Core to activate image analysis."
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    status = "Qwen vision-projector installation failed: " + (error.message ?: "unknown error")
-                                } finally {
-                                    projectorDownloadBusy = false
-                                }
-                            }
-                        }
-                    ) {
-                        Text(if (projectorDownloadBusy) "DOWNLOADING & VERIFYING…" else "DOWNLOAD & VERIFY QWEN VISION PROJECTOR (≈362 MB)")
-                    }
                 } else if (projectorInstalled && !localVisionReady) {
                     Text(
-                        "Qwen vision projector is installed and hash-verified. Load Qwen3.5-2B from Local Model Core to initialize both together.",
+                        "Qwen vision component is installed and hash-verified. Load the Master Brain from Local Model Core to activate both together.",
                         color = Color(0xFF8ED6B1), fontSize = 10.sp
                     )
                 } else if (!qwenModelInstalled) {
                     Text(
-                        "Install the Qwen3.5-2B model from Local Model Core before downloading its separate vision projector.",
+                        "Install the complete Master Brain + Vision bundle from Security → Local Model Core. It is a single owner-triggered setup action.",
                         color = Color(0xFFFFC66D), fontSize = 10.sp
                     )
                 }
 
                 if (!localVisionReady) {
                     Text(
-                        "Local Qwen vision needs the separately installed Q8_0 mmproj. Open Security → Local Model Core to install it.",
+                        "Local vision becomes ready with the Master Brain bundle. Open Security → Local Model Core and complete the single setup action.",
                         color = Color(0xFFFFC66D), fontSize = 10.sp
                     )
                 }
