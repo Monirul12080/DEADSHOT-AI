@@ -201,6 +201,8 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                         "Qwen Vision projector is bundled in the APK. Install the Qwen text Master Brain from Security → Local Model Core; no separate vision download or cloud provider is needed.",
                         color = Color(0xFFFFC66D), fontSize = 10.sp
                     )
+                }
+
                 if (!localVisionReady) {
                     Text(
                         "Local image analysis needs the verified Master Brain + vision bundle. The projector stays out of RAM until you request an image analysis.",
@@ -216,7 +218,6 @@ internal fun OneShotScreenVisionCard(runtime: DeadshotRuntime, onProviderSetting
                         status = "Capture discarded locally. Nothing was uploaded."
                     }
                 ) { Text("DISCARD CAPTURE") }
-            }
             if (status.isNotBlank()) Text(status, color = Color(0xFF9DA3AE), fontSize = 10.sp)
             Text(
                 "Screen analysis stays on the device. Avoid capturing passwords, OTPs or banking/payment details; the local model may still show sensitive text in its response.",
