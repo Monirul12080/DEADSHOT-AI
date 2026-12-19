@@ -725,13 +725,17 @@ private fun SecurityScreen(
             contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
         ) { granted ->
             if (granted) {
+                context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true).apply()
                 runCatching {
                     com.deadshot.ai.core.audio.AudioCaptureController.start(context)
-                    audioCaptureStatus = "Microphone foreground service requested. The state above will change to ACTIVE only after Android initializes the recorder."
+                    audioCaptureStatus = "Always-Ready microphone service requested. Bundled Wake Word and Whisper models install and verify automatically on first activation."
                 }.onFailure {
                     audioCaptureStatus = "Could not start microphone service: ${it.message ?: "Android rejected the request"}"
                 }
             } else {
+                context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+                    .edit().putBoolean("always_ready_voice_enabled", false).apply()
                 audioCaptureStatus = "Microphone permission was not granted."
             }
         }
@@ -752,23 +756,33 @@ private fun SecurityScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "This starts the single shared local microphone stream. Voice commands are armed only when a validated BPE keyword file for “DEADSHOT” and the Whisper ASR pack are present. Environmental tagging is separately opt-in and activates only after its model pack is verified.",
+                    "This enables the single shared local microphone stream. Bundled DEADSHOT Wake Word, Whisper Tiny ASR and Silero VAD models install and verify on first activation. Environmental tagging remains separately opt-in.",
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
                 Text(audioCaptureStatus, color = Muted, fontSize = 9.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
-                            audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                            if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                                android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) {
+                                context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+                                    .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true).apply()
+                                com.deadshot.ai.core.audio.AudioCaptureController.start(context)
+                            } else {
+                                audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                            }
                         },
                         enabled = !audioCaptureEnabled,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
-                    ) { Text("START AUDIO", fontSize = 9.sp) }
+                    ) { Text("ENABLE ALWAYS-READY", fontSize = 9.sp) }
                     OutlinedButton(
                         onClick = {
                             com.deadshot.ai.core.audio.AudioCaptureController.stop(context)
-                            audioCaptureStatus = "Microphone service stop requested by owner."
+                            context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean("always_ready_voice_enabled", false).apply()
+                            audioCaptureStatus = "Always-Ready voice disabled by owner."
                         },
                         enabled = audioCaptureEnabled,
                         modifier = Modifier.weight(1f)
