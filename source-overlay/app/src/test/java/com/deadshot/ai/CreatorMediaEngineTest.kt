@@ -268,11 +268,19 @@ class CreatorMediaEngineTest {
     @Test
     fun deliveryPackagerWritesOnlyRequestedFinalArtifacts() {
         fun file(name: String): File = File(temporary.root, name).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val documentary = file("documentary.mp4")
+        val shorts = listOf(file("short1.mp4"), file("short2.mp4"), file("short3.mp4"))
+        val videos = listOf(documentary) + shorts
+        val qaReceipts = videos.map { video ->
+            val hash = java.security.MessageDigest.getInstance("SHA-256").digest(video.readBytes()).joinToString("") { "%02x".format(it) }
+            com.deadshot.ai.core.media.CreatorIndependentMediaQaReceipt(video, hash, true, listOf("test"), emptyList())
+        }
         val request = com.deadshot.ai.core.media.CreatorDeliveryPackageRequest(
-            finalDocumentary = file("documentary.mp4"),
-            shorts = listOf(file("short1.mp4"), file("short2.mp4"), file("short3.mp4")),
+            finalDocumentary = documentary,
+            shorts = shorts,
             metadataText = "MAIN DOCUMENTARY\nTitle: Venus\nDescription: ...\nHashtags: ...\nSHORT 1\nSHORT 2\nSHORT 3\nREFERENCES\nNASA",
-            thumbnailOptions = listOf(file("thumb1.png"), file("thumb2.png"), file("thumb3.png"))
+            thumbnailOptions = listOf(file("thumb1.png"), file("thumb2.png"), file("thumb3.png")),
+            videoQaReceipts = qaReceipts
         )
         val output = File(temporary.root, "delivery.zip")
         val receipt = com.deadshot.ai.core.media.CreatorDeliveryPackager().packageFinal(request, output)
