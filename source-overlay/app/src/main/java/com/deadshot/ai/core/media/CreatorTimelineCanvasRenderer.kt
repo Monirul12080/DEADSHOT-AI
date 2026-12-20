@@ -413,33 +413,59 @@ class CreatorTimelineCanvasRenderer(
     ) {
         val width = canvas.width.toFloat()
         val height = canvas.height.toFloat()
-        val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(155, 3, 9, 22)
-        }
-        canvas.drawRoundRect(
-            RectF(width * 0.055f, height * 0.18f, width * 0.945f, height * 0.82f),
-            height * 0.035f,
-            height * 0.035f,
-            panel
-        )
+        val p = progress.coerceIn(0f, 1f)
+        val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(165, 3, 9, 22) }
+        val panelRect = RectF(width * 0.055f, height * 0.18f, width * 0.945f, height * 0.82f)
+        canvas.drawRoundRect(panelRect, height * 0.035f, height * 0.035f, panel)
+
+        // Word-by-word reveal with staggered opacity and a moving accent rule.
         val headline = clip.headlineText?.takeIf { it.isNotBlank() } ?: project.title
-        val titlePaint = textPaint(min(width, height) * 0.075f, Color.WHITE, bold = true)
-        titlePaint.alpha = (255f * progress).toInt().coerceIn(0, 255)
-        drawWrappedText(
-            canvas, headline, titlePaint,
-            width * 0.105f, height * 0.39f, width * 0.79f,
-            min(width, height) * 0.095f, 3
-        )
+        val paint = textPaint(min(width, height) * 0.073f, Color.WHITE, bold = true)
+        val maxTextWidth = width * 0.79f
+        val lineHeight = min(width, height) * 0.105f
+        val words = headline.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val lines = mutableListOf<MutableList<String>>()
+        var line = mutableListOf<String>()
+        var lineWidth = 0f
+        words.forEach { word ->
+            val measured = paint.measureText(word)
+            val extra = if (line.isEmpty()) measured else paint.measureText(" $word")
+            if (line.isNotEmpty() && lineWidth + extra > maxTextWidth && lines.size < 2) {
+                lines += line; line = mutableListOf(); lineWidth = 0f
+            }
+            line += word
+            lineWidth += if (line.size == 1) measured else paint.measureText(" $word")
+        }
+        if (line.isNotEmpty()) lines += line
+        val allWords = lines.flatten()
+        val visibleCount = kotlin.math.ceil(allWords.size * p).toInt().coerceIn(0, allWords.size)
+        var wordIndex = 0
+        lines.take(3).forEachIndexed { lineIndex, row ->
+            var x = width * 0.105f
+            val baseline = height * 0.39f + lineIndex * lineHeight
+            row.forEachIndexed { index, word ->
+                val local = (p * allWords.size - wordIndex).coerceIn(0f, 1f)
+                if (wordIndex < visibleCount) {
+                    paint.alpha = (255f * CreatorFrameMath.easeOutCubic(local)).toInt().coerceIn(0, 255)
+                    canvas.drawText(word, x, baseline, paint)
+                }
+                x += paint.measureText(word) + paint.measureText(" ")
+                wordIndex += 1
+            }
+        }
+
+        val ruleY = height * 0.59f
+        val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ACCENT; strokeWidth = max(3f, min(width, height) * 0.006f)
+            strokeCap = Paint.Cap.ROUND; alpha = 225
+        }
+        canvas.drawLine(width * 0.105f, ruleY, width * (0.105f + 0.79f * p), ruleY, rule)
 
         val support = clip.supportingText
         if (!support.isNullOrBlank()) {
-            val bodyPaint = textPaint(min(width, height) * 0.031f, Color.rgb(194, 211, 231), bold = false)
-            bodyPaint.alpha = (230f * CreatorFrameMath.easeOutCubic(progress)).toInt().coerceIn(0, 230)
-            drawWrappedText(
-                canvas, support, bodyPaint,
-                width * 0.11f, height * 0.68f, width * 0.77f,
-                min(width, height) * 0.047f, 4
-            )
+            val body = textPaint(min(width, height) * 0.029f, Color.rgb(194, 211, 231), bold = false)
+            body.alpha = (220f * CreatorFrameMath.easeOutCubic(((p - 0.42f) / 0.58f).coerceIn(0f, 1f))).toInt().coerceIn(0, 220)
+            drawWrappedText(canvas, support, body, width * 0.11f, height * 0.69f, width * 0.77f, min(width, height) * 0.045f, 3)
         }
     }
 
