@@ -1,0 +1,89 @@
+package com.deadshot.ai.core.workflow
+
+/**
+ * Approval-bound YouTube publication contract.
+ *
+ * Metadata is prepared locally before the user reviews it. A publication approval is bound to
+ * both the exact video SHA-256 and metadata SHA-256, so edits or replacement media invalidate it.
+ * Implementations must obtain OAuth consent through Google's supported Android flow and must
+ * never publish, schedule, or change visibility without a fresh matching approval.
+ */
+data class CreatorYouTubeMetadata(
+    val title: String,
+    val description: String,
+    val hashtags: List<String>,
+    val tags: List<String>,
+    val chapters: List<CreatorYouTubeChapter>,
+    val keyPoints: List<String>,
+    val categoryId: String,
+    val language: String,
+    val madeForKids: Boolean,
+    val thumbnailPath: String?
+) {
+    fun validate(): List<String> = buildList {
+        if (title.isBlank()) add("Title is required.")
+        if (title.length > 100) add("YouTube title exceeds 100 characters.")
+        if (description.isBlank()) add("Description is required.")
+        if (description.length > 5_000) add("Description exceeds 5,000 characters.")
+        if (hashtags.any { !it.startsWith("#") || it.any(Char::isWhitespace) }) add("Hashtags must start with # and contain no spaces.")
+        if (chapters.any { it.startSeconds < 0L || it.label.isBlank() }) add("Chapter timestamps and labels must be valid.")
+        if (chapters.zipWithNext().any { (a, b) -> b.startSeconds <= a.startSeconds }) add("Chapters must be strictly chronological.")
+        if (keyPoints.any { it.isBlank() }) add("Key points cannot be blank.")
+        if (categoryId.isBlank()) add("YouTube category is required.")
+        if (language.isBlank()) add("Video language is required.")
+    }
+}
+
+data class CreatorYouTubeChapter(val startSeconds: Long, val label: String)
+
+enum class CreatorYouTubeVisibility { PRIVATE, UNLISTED, PUBLIC }
+
+data class CreatorYouTubePublishApproval(
+    val videoSha256: String,
+    val metadataSha256: String,
+    val visibility: CreatorYouTubeVisibility,
+    val approvedAtEpochMillis: Long,
+    val ownerConfirmed: Boolean
+) {
+    fun matches(videoHash: String, metadataHash: String, requestedVisibility: CreatorYouTubeVisibility): Boolean =
+        ownerConfirmed &&
+            videoSha256.equals(videoHash, ignoreCase = true) &&
+            metadataSha256.equals(metadataHash, ignoreCase = true) &&
+            visibility == requestedVisibility
+}
+
+data class CreatorYouTubePublishRequest(
+    val videoPath: String,
+    val videoSha256: String,
+    val metadata: CreatorYouTubeMetadata,
+    val metadataSha256: String,
+    val visibility: CreatorYouTubeVisibility,
+    val approval: CreatorYouTubePublishApproval
+)
+
+data class CreatorYouTubePublishResult(
+    val videoId: String,
+    val watchUrl: String,
+    val uploadedAtEpochMillis: Long,
+    val visibility: CreatorYouTubeVisibility
+)
+
+/** OAuth-backed adapter is intentionally separate from metadata generation and UI approval. */
+interface CreatorYouTubePublisher {
+    suspend fun isAuthorized(): Boolean
+    suspend fun authorize(): Boolean
+    suspend fun publish(request: CreatorYouTubePublishRequest): CreatorYouTubePublishResult
+}
+
+/** The final gate shared by the UI and any future background publisher. */
+object CreatorYouTubePublishGate {
+    fun validate(request: CreatorYouTubePublishRequest): List<String> = buildList {
+        if (request.videoPath.isBlank()) add("Video file path is missing.")
+        if (request.videoSha256.isBlank()) add("Video SHA-256 is missing.")
+        addAll(request.metadata.validate())
+        if (request.metadataSha256.isBlank()) add("Metadata SHA-256 is missing.")
+        if (!request.approval.matches(request.videoSha256, request.metadataSha256, request.visibility)) {
+            add("A fresh owner approval for this exact video, metadata and visibility is required.")
+        }
+    }
+}
