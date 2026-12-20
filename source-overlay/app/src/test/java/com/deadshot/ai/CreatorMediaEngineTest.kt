@@ -244,7 +244,9 @@ class CreatorMediaEngineTest {
         library.import(source, "scene-002", "owner-import:video")
         library.setRights("scene-002", com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE, "License receipt #123")
         assertEquals(com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE, library.record("scene-002").rights)
+        assertTrue("Explicitly cleared and intact assets should enter the trusted set.", "scene-002" in library.commerciallyClearedAssetIds())
         library.resolve("scene-002").writeBytes(byteArrayOf(1, 1, 1, 1))
+        assertFalse("Tampered assets must be removed from the trusted set.", "scene-002" in library.commerciallyClearedAssetIds())
         try {
             library.resolve("scene-002")
             fail("Modified asset must fail checksum verification.")
