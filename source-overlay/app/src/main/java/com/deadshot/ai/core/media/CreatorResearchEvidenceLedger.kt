@@ -129,10 +129,11 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
 
     private fun isSafeHttpsSource(raw: String): Boolean = runCatching {
         val uri = URI(raw)
+        val host = uri.host
         uri.scheme.equals("https", ignoreCase = true) &&
-            !uri.host.isNullOrBlank() &&
+            !host.isNullOrBlank() &&
             uri.userInfo == null &&
-            uri.host.length <= 253 &&
+            host.length <= 253 &&
             raw.length <= 2_048
     }.getOrDefault(false)
 
