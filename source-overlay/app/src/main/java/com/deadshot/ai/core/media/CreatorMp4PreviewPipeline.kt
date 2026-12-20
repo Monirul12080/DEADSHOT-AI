@@ -202,6 +202,13 @@ class CreatorMp4PreviewPipeline(
             require(kotlin.math.abs(facts.durationMillis - durationMs) <= DURATION_TOLERANCE_MS) {
                 "Preview MP4 duration differs from the timeline."
             }
+            val expectedFps = project.canvas.frameRateNumerator.toDouble() / project.canvas.frameRateDenominator
+            require(kotlin.math.abs(facts.frameRate - expectedFps) <= 0.5) {
+                "Preview MP4 frame rate differs from the timeline."
+            }
+            require(facts.audioSampleRate == TARGET_AUDIO_RATE && facts.audioChannelCount == TARGET_AUDIO_CHANNELS) {
+                "Preview MP4 audio track does not match the required 48 kHz stereo profile."
+            }
             require(muxed.isFile && muxed.length() > MIN_PREVIEW_BYTES) {
                 "Preview MP4 is empty or incomplete."
             }
