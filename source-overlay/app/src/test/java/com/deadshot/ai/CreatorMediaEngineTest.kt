@@ -224,7 +224,7 @@ class CreatorMediaEngineTest {
         val source = File(temporary.root, "source.png")
         source.writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6))
         val library = com.deadshot.ai.core.media.CreatorTrustedAssetLibrary(File(temporary.root, "private-assets"))
-        val record = library.import(source, "scene-001", "owner-import:camera-roll")
+        val record = library.importAsset(source, "scene-001", "owner-import:camera-roll")
         assertEquals("image/png", record.mimeType)
         assertEquals(6L, record.byteCount)
         assertTrue(library.resolve("scene-001").isFile)
