@@ -30,7 +30,7 @@ class CreatorTrustedAssetLibrary(
     init { require(maxAssetBytes > 0L) }
 
     @Synchronized
-    fun import(
+    fun importAsset(
         source: File,
         id: String,
         sourceReference: String,
