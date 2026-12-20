@@ -72,6 +72,18 @@ class CreatorResearchEvidenceLedgerTest {
             assertTrue(runCatching {
                 ledger.savePending("claim_bad_url", "Claim", "Source", "javascript:alert(1)", "Excerpt")
             }.isFailure)
+            assertTrue(runCatching {
+                ledger.savePending("claim_http", "Claim", "Source", "http://example.org/source", "Excerpt")
+            }.isFailure)
+            assertTrue(runCatching {
+                ledger.savePending("claim_userinfo", "Claim", "Source", "https://user:pass@example.org/source", "Excerpt")
+            }.isFailure)
+            assertTrue(runCatching {
+                ledger.savePending("claim_no_host", "Claim", "Source", "https:///missing-host", "Excerpt")
+            }.isFailure)
+            assertTrue(runCatching {
+                ledger.savePending("claim_long", "x".repeat(4_001), "Source", "https://example.org/source", "Excerpt")
+            }.isFailure)
         } finally {
             root.deleteRecursively()
         }
