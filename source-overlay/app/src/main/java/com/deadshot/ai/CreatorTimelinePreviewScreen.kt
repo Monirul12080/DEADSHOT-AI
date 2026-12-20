@@ -128,6 +128,7 @@ fun CreatorTimelinePreviewScreen(
     var approval by remember(projectId) { mutableStateOf<CreatorPreviewApproval?>(null) }
     var trust by remember(projectId) { mutableStateOf(CreatorTimelineTrustContext()) }
     var evidenceRecords by remember(projectId) { mutableStateOf<List<CreatorResearchEvidence>>(emptyList()) }
+    var claimMappingDrafts by remember(projectId) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
     var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
@@ -315,6 +316,42 @@ fun CreatorTimelinePreviewScreen(
         }
     }
 
+    fun saveBeatClaimMapping(beatId: String, rawIds: String) {
+        val selected = project ?: return
+        val verifiedIds = evidenceRecords
+            .filter { it.status == CreatorClaimReviewStatus.VERIFIED }
+            .map { it.claimId }
+            .toSet()
+        val requestedIds = rawIds.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val unknown = requestedIds.filter { it !in verifiedIds }
+        if (unknown.isNotEmpty()) {
+            errorMessage = "Only owner-verified claim IDs can be linked: ${unknown.joinToString()}"
+            return
+        }
+        val updated = selected.copy(
+            narrationBeats = selected.narrationBeats.map { beat ->
+                if (beat.id == beatId) beat.copy(claimIds = requestedIds) else beat
+            }
+        )
+        busy = true
+        errorMessage = ""
+        renderJob = scope.launch {
+            try {
+                withContext(Dispatchers.IO) { timelineStore.save(updated) }
+                project = updated
+                artifact = null
+                approval = null
+                finalFile = null
+                reviewed = false
+                stage = "Research mapping saved. The previous preview approval was invalidated; generate and review a new preview."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Could not save research claim mapping."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun approvePreview() {
         val generated = artifact ?: return
         if (!reviewed || busy) return
@@ -460,6 +497,53 @@ fun CreatorTimelinePreviewScreen(
                     OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.REJECTED) }, enabled = !busy) { Text("REJECT") }
                 }
             }
+            val verifiedClaims = evidenceRecords.filter { it.status == CreatorClaimReviewStatus.VERIFIED }
+            if (projectValue != null) {
+                StatusPanel(
+                    title = "MAP VERIFIED CLAIMS TO NARRATION BEATS",
+                    body = if (verifiedClaims.isEmpty()) {
+                        "No verified claims are available. Review source evidence first; unverified claims cannot be mapped."
+                    } else {
+                        "Enter one or more verified claim IDs, separated by commas, for each narration beat. Mapping changes invalidate the old preview and require a new review."
+                    },
+                    warning = verifiedClaims.isEmpty()
+                )
+                if (verifiedClaims.isNotEmpty()) {
+                    Text(
+                        "VERIFIED CLAIM IDS: ${verifiedClaims.joinToString { it.claimId }}",
+                        color = PreviewMuted,
+                        fontSize = 9.sp
+                    )
+                    projectValue.narrationBeats.forEach { beat ->
+                        val draft = claimMappingDrafts[beat.id] ?: beat.claimIds.joinToString(", ")
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = PreviewPanel)
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(beat.id, color = PreviewText, fontSize = 10.sp)
+                                OutlinedTextField(
+                                    value = draft,
+                                    onValueChange = { value ->
+                                        claimMappingDrafts = claimMappingDrafts + (beat.id to value)
+                                    },
+                                    label = { Text("Verified claim IDs, comma separated") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !busy
+                                )
+                                OutlinedButton(
+                                    onClick = { saveBeatClaimMapping(beat.id, draft) },
+                                    enabled = !busy
+                                ) { Text("SAVE CLAIM MAPPING") }
+                            }
+                        }
+                    }
+                }
+            }
+
             StatusPanel(
                 title = "NARRATION INPUT",
                 body = if (narrationTracks.isEmpty()) {
