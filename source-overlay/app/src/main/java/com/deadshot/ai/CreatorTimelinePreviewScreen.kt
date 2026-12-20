@@ -331,6 +331,11 @@ fun CreatorTimelinePreviewScreen(
         val updated = selected.copy(
             narrationBeats = selected.narrationBeats.map { beat ->
                 if (beat.id == beatId) beat.copy(claimIds = requestedIds) else beat
+            },
+            clips = selected.clips.map { clip ->
+                if (clip.track.isVisual && beatId in clip.beatIds) {
+                    clip.copy(claimIds = requestedIds)
+                } else clip
             }
         )
         busy = true
