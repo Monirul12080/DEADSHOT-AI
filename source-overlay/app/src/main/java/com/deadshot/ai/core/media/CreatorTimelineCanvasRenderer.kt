@@ -253,24 +253,76 @@ class CreatorTimelineCanvasRenderer(
         val cx = width * 0.68f
         val cy = height * 0.48f
         val radius = min(width, height) * 0.22f
+        val p = progress.coerceIn(0f, 1f)
+        val scale = min(width, height)
+
+        // Soft luminous core and concentric technical rings.
+        val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(38, 113, 205)
+            alpha = (24 + 46 * p).toInt()
+            setShadowLayer(radius * 0.65f, 0f, 0f, ACCENT)
+        }
+        canvas.drawCircle(cx, cy, radius * (0.62f + 0.08f * p), halo)
+        halo.clearShadowLayer()
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ACCENT
             style = Paint.Style.STROKE
-            strokeWidth = max(2f, min(width, height) * 0.003f)
-            alpha = 170
+            strokeWidth = max(2f, scale * 0.0025f)
+            alpha = 175
         }
         canvas.drawCircle(cx, cy, radius, ring)
-        ring.alpha = 85
+        ring.alpha = 78
         canvas.drawCircle(cx, cy, radius * 1.32f, ring)
+        canvas.drawCircle(cx, cy, radius * 1.52f, ring)
+
+        // Sequential radial ticks create a clear build/reveal rather than a static emblem.
+        val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(125, 198, 255)
+            strokeWidth = max(1.5f, scale * 0.002f)
+            alpha = 185
+        }
+        repeat(36) { index ->
+            if (index / 36f <= p) {
+                val angle = Math.toRadians(index * 10.0 - 90.0)
+                val inner = radius * 1.39f
+                val outer = radius * if (index % 3 == 0) 1.58f else 1.49f
+                val x1 = cx + kotlin.math.cos(angle).toFloat() * inner
+                val y1 = cy + kotlin.math.sin(angle).toFloat() * inner
+                val x2 = cx + kotlin.math.cos(angle).toFloat() * outer
+                val y2 = cy + kotlin.math.sin(angle).toFloat() * outer
+                canvas.drawLine(x1, y1, x2, y2, tick)
+            }
+        }
+
+        // Orbiting tracer and animated sweep communicate motion and progression.
+        val orbit = RectF(cx - radius * 1.22f, cy - radius * 0.58f, cx + radius * 1.22f, cy + radius * 0.58f)
+        val orbitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(91, 173, 244)
+            style = Paint.Style.STROKE
+            strokeWidth = max(2f, scale * 0.002f)
+            alpha = 125
+        }
+        canvas.drawOval(orbit, orbitPaint)
         val arc = RectF(cx - radius * 1.22f, cy - radius * 1.22f, cx + radius * 1.22f, cy + radius * 1.22f)
-        ring.alpha = 230
-        canvas.drawArc(arc, -90f, 300f * progress, false, ring)
+        ring.alpha = 245
+        ring.strokeWidth = max(3f, scale * 0.004f)
+        canvas.drawArc(arc, -90f + 360f * p, 300f * p, false, ring)
+
+        val angle = Math.toRadians(-90.0 + 360.0 * p)
+        val tracerX = cx + kotlin.math.cos(angle).toFloat() * radius * 1.22f
+        val tracerY = cy + kotlin.math.sin(angle).toFloat() * radius * 1.22f
+        val tracer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            setShadowLayer(radius * 0.18f, 0f, 0f, ACCENT)
+        }
+        canvas.drawCircle(tracerX, tracerY, max(3f, scale * 0.008f), tracer)
+        tracer.clearShadowLayer()
 
         val core = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(105, 190, 255)
             setShadowLayer(radius * 0.22f, 0f, 0f, ACCENT)
         }
-        canvas.drawCircle(cx, cy, radius * (0.08f + 0.07f * progress), core)
+        canvas.drawCircle(cx, cy, radius * (0.08f + 0.07f * p), core)
         core.clearShadowLayer()
     }
 
