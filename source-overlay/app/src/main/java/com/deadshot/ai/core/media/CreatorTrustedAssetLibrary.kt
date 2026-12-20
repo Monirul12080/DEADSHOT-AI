@@ -137,7 +137,7 @@ class CreatorTrustedAssetLibrary(
     private fun readManifest(directory: File): CreatorTrustedAssetRecord {
         val manifest = File(directory, "manifest.properties")
         require(manifest.isFile) { "Asset record does not exist." }
-        val props = Properties().apply { FileInputStream(manifest).use(::load) }
+        val props = Properties().apply { FileInputStream(manifest).use { load(it) } }
         return CreatorTrustedAssetRecord(
             props.getProperty("id") ?: error("Asset ID missing."),
             props.getProperty("fileName") ?: error("Asset filename missing."),
