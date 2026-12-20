@@ -776,7 +776,7 @@ private fun SecurityScreen(
                 }
                 if (runtime.youtubeOAuthSession.connectedState.value) {
                     OutlinedButton(onClick = { runtime.youtubeOAuthSession.disconnectLocalSession() }, modifier = Modifier.fillMaxWidth()) {
-                        Text("DISCONNECT THIS DEVICE SESSION")
+                        Text("CLEAR LOCAL SESSION")
                     }
                 }
             }
