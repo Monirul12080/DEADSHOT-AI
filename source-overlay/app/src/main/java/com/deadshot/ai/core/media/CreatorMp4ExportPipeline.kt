@@ -141,6 +141,7 @@ class CreatorMp4ExportPipeline(
         }
 
         val audioWav = File.createTempFile(".deadshot-mix-", ".wav", parent)
+        val masteredWav = File.createTempFile(".deadshot-mastered-", ".wav", parent)
         val audioMp4 = File.createTempFile(".deadshot-aac-", ".mp4", parent)
         val videoMp4 = File.createTempFile(".deadshot-avc-", ".mp4", parent)
         val muxedMp4 = File.createTempFile(".deadshot-final-", ".mp4", parent)
@@ -152,17 +153,26 @@ class CreatorMp4ExportPipeline(
                 tracks = cappedTracks,
                 destination = audioWav,
                 outputSampleRate = TARGET_AUDIO_RATE,
-                outputChannels = TARGET_AUDIO_CHANNELS
-            ) { completed, total ->
-                onProgress?.invoke("AUDIO MIX", completed, total)
-            }
+                outputChannels = TARGET_AUDIO_CHANNELS,
+                onProgress = { completed, total -> onProgress?.invoke("AUDIO MIX", completed, total) },
+                checkActive = { context.ensureActive() }
+            )
             context.ensureActive()
             require(mixResult.frameCount >= targetAudioFrames - TARGET_AUDIO_RATE / 2L) {
                 "Mixed soundtrack is shorter than the documentary timeline."
             }
 
+            onProgress?.invoke("AUDIO MASTER", 0L, mixResult.dataBytes * 2L)
+            val mastered = CreatorPcmPeakMaster().normalizeToWav(
+                source = audioWav, destination = masteredWav, targetPeakDbfs = -1.0f,
+                checkActive = { context.ensureActive() },
+                onProgress = { completed, total -> onProgress?.invoke("AUDIO MASTER", completed, total) }
+            )
+            require(mastered.peakAfter <= 0.90f) { "Final audio peak mastering did not meet the requested ceiling." }
+            context.ensureActive()
+
             onProgress?.invoke("AAC ENCODE", 0L, mixResult.frameCount)
-            val aac = aacEncoder.encodePcmWav(audioWav, audioMp4)
+            val aac = aacEncoder.encodePcmWav(masteredWav, audioMp4)
             context.ensureActive()
             require(aac.sampleRate == TARGET_AUDIO_RATE && aac.channels == TARGET_AUDIO_CHANNELS) {
                 "AAC encoder changed the requested audio format."
@@ -238,6 +248,7 @@ class CreatorMp4ExportPipeline(
             result
         } finally {
             audioWav.delete()
+            masteredWav.delete()
             audioMp4.delete()
             videoMp4.delete()
             muxedMp4.delete()
