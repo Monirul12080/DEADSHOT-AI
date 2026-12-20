@@ -59,5 +59,6 @@ The application ID and signing fingerprint must match the installed APK. A succe
 - Analytics availability and metrics depend on channel authorization, reporting delay and API-supported dimensions/metrics.
 - The adapter's current upload flow uses a resumable upload session, but its session URL and byte offset are not yet persisted across process death. A process restart can therefore require a new upload attempt; duplicate prevention and recovery remain integration work.
 - Video and top-level comment list methods now return a `CreatorYouTubePage` with `nextPageToken` and `totalResults`; the dashboard must request subsequent pages until the token is null.
+- Playlist API coverage includes paginated listing, creation, editing, deletion, adding videos and removing playlist items; all mutations use distinct exact-payload owner approvals.
 - New video uploads are staged as **private**. Public/unlisted visibility is a separate owner-approved operation; scheduling rejects malformed or past UTC timestamps.
 - Upload session recovery across process death is still not persisted.
