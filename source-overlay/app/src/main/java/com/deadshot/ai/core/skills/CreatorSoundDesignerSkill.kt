@@ -3,6 +3,8 @@ package com.deadshot.ai.core.skills
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
+import com.deadshot.ai.core.media.CreatorPcmPeakMaster
+import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.security.MessageDigest
@@ -58,17 +60,20 @@ class CreatorSoundDesignerSkill(
             buildString {
                 appendLine("[REAL LOCAL PCM SOUND MIX GENERATED]")
                 appendLine("Project: $projectId")
-                appendLine("Output: ${result.output.absolutePath}")
+                appendLine("Mix stem: ${result.output.absolutePath}")
+                appendLine("Peak-mastered output: ${masteredOutput.absolutePath}")
                 appendLine("Format: ${result.sampleRate} Hz · ${result.channels}-channel · 16-bit PCM WAV")
                 appendLine("Duration: ${result.durationMillis} ms")
                 appendLine("Frames: ${result.frameCount}")
                 appendLine("Bytes: ${result.output.length()}")
+                appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; applied gain: ${mastering.appliedGain}")
+                appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
                 appendLine("SHA-256: $digest")
                 appendLine("Verified narration chunks mixed: ${manifest.chunks.size}")
                 appendLine("Voice: ${manifest.voiceName}")
                 appendLine("Music / ambience / SFX: not attached; no licensed stems were supplied to this run.")
                 appendLine("Rights status: not self-certified; any external stem requires trusted provenance and licence review.")
-                append("This is a real narration master stem, not a claim that the full cinematic soundtrack is complete.")
+                append("This is a peak-mastered narration stem, not LUFS mastering or a claim that the full cinematic soundtrack is complete.")
             }
         )
     } catch (cancelled: CancellationException) {
