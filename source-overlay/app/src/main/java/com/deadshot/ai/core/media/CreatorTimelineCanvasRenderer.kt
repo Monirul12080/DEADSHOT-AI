@@ -332,6 +332,7 @@ class CreatorTimelineCanvasRenderer(
         val cx = width * 0.69f
         val cy = height * 0.48f
         val orbitRadius = min(width, height) * 0.28f
+        val p = progress.coerceIn(0f, 1f)
         val orbit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(155, 115, 190, 255)
             style = Paint.Style.STROKE
@@ -345,14 +346,38 @@ class CreatorTimelineCanvasRenderer(
             RectF(cx - orbitRadius * 0.78f, cy - orbitRadius * 0.78f, cx + orbitRadius * 0.78f, cy + orbitRadius * 0.78f),
             orbit
         )
-        val angle = progress * 6.2831853f
+
+        // Shaded planetary body with a moving atmospheric limb.
+        val planetRadius = orbitRadius * 0.29f
+        val planet = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(
+                cx - planetRadius * 0.34f, cy - planetRadius * 0.38f, planetRadius * 1.42f,
+                intArrayOf(Color.rgb(255, 220, 166), Color.rgb(196, 111, 62), Color.rgb(64, 42, 68)),
+                floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP
+            )
+            setShadowLayer(planetRadius * 0.22f, 0f, 0f, Color.rgb(205, 111, 66))
+        }
+        canvas.drawCircle(cx, cy, planetRadius, planet)
+        planet.clearShadowLayer()
+        val atmosphere = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(155, 255, 190, 130)
+            style = Paint.Style.STROKE
+            strokeWidth = max(2f, planetRadius * 0.075f)
+        }
+        canvas.drawArc(
+            RectF(cx - planetRadius * 1.12f, cy - planetRadius * 1.12f, cx + planetRadius * 1.12f, cy + planetRadius * 1.12f),
+            -35f + 120f * p, 145f, false, atmosphere
+        )
+
+        val angle = p * 6.2831853f
         val px = cx + kotlin.math.cos(angle) * orbitRadius
         val py = cy + kotlin.math.sin(angle) * orbitRadius * 0.54f
-        val planet = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(77, 161, 239) }
-        canvas.drawCircle(cx, cy, orbitRadius * 0.17f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(234, 171, 99)
-        })
-        canvas.drawCircle(px, py, orbitRadius * 0.055f, planet)
+        val moon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(103, 188, 255)
+            setShadowLayer(orbitRadius * 0.08f, 0f, 0f, Color.rgb(77, 161, 239))
+        }
+        canvas.drawCircle(px, py, orbitRadius * 0.065f, moon)
+        moon.clearShadowLayer()
     }
 
     private fun drawIllustrativeLabel(canvas: Canvas) {
