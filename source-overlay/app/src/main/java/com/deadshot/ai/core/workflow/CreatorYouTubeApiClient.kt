@@ -153,7 +153,7 @@ class CreatorYouTubeApiClient(
     }
 
     /** Resumable MP4 upload; returns only after YouTube confirms a video ID. */
-    suspend fun uploadVideo(file: File, metadata: CreatorYouTubeMetadata, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
+    override suspend fun uploadVideo(file: File, metadata: CreatorYouTubeMetadata, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(SCOPE_UPLOAD)
         require(file.isFile && file.length() > 0 && metadata.validate().isEmpty())
         val fileHash = fileSha(file)
@@ -176,6 +176,7 @@ class CreatorYouTubeApiClient(
         val upload = URL(location).openConnection() as HttpURLConnection
         upload.requestMethod = "PUT"; upload.doOutput = true; upload.connectTimeout = 15000; upload.readTimeout = 120000
         upload.setRequestProperty("Authorization", "Bearer $t"); upload.setRequestProperty("Content-Type", "video/mp4")
+        upload.setFixedLengthStreamingMode(file.length())
         try {
             file.inputStream().use { input -> upload.outputStream.use { output -> input.copyTo(output, 256 * 1024) } }
             check(upload.responseCode in 200..299) { apiError(upload) }
@@ -185,11 +186,12 @@ class CreatorYouTubeApiClient(
         } finally { upload.disconnect() }
     }
 
-    suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
+    override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE); require(file.isFile && file.length() in 1..2_000_000L)
         approve(approval, CreatorYouTubeActionKind.EDIT_METADATA, videoId, sha("thumbnail:$videoId:${fileSha(file)}"))
         val c = URL("$UPLOAD_URL/thumbnails/set?videoId=${enc(videoId)}").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Authorization", "Bearer $t")
+        require(file.extension.lowercase() in setOf("jpg", "jpeg", "png")) { "Thumbnail must be JPG or PNG." }
         c.setRequestProperty("Content-Type", if (file.extension.equals("png", true)) "image/png" else "image/jpeg")
         try {
             file.inputStream().use { i -> c.outputStream.use { o -> i.copyTo(o) } }
@@ -197,7 +199,7 @@ class CreatorYouTubeApiClient(
         } finally { c.disconnect() }
     }
 
-    suspend fun analytics(startDate: String, endDate: String): CreatorYouTubeAnalyticsSnapshot = withContext(Dispatchers.IO) {
+    override suspend fun analytics(startDate: String, endDate: String): CreatorYouTubeAnalyticsSnapshot = withContext(Dispatchers.IO) {
         val t = auth(ANALYTICS)
         require(startDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && endDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}")))
         val j = get(t, "$ANALYTICS_API/reports?ids=channel==MINE&startDate=$startDate&endDate=$endDate&metrics=views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost")
