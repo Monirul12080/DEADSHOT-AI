@@ -23,7 +23,7 @@ This status describes the implementation present in the Creator Media Engine fea
 1. **Asset-library hardening and QA:** the private asset registry, SHA-256/provenance checks, owner-recorded licence status, still-image decoding and on-demand video-frame provider are implemented and wired into preview/export. Validate large-file imports, corrupt media, decoder lifecycle, seek accuracy and sustained performance on the target phone.
 2. **Structured chart/map payloads:** add typed, source-linked datasets and deterministic chart/map rendering; current treatments intentionally show data-required placeholders.
 3. **Research mapping QA:** the owner can inspect and review source-backed claims, then map verified claim IDs to narration beats and their associated visual clips in the preview screen. Add focused mapping regression tests and validate the workflow with real project evidence.
-4. **Full soundtrack:** add trusted licensed music/ambience/SFX acquisition, provenance/licence checks, compressed-audio decode, stem balancing, noise processing and final loudness QA. The current Sound Designer creates the narration master stem only.
+4. **Full soundtrack:** add trusted licensed music/ambience/SFX acquisition, provenance/licence checks, compressed-audio decode, stem balancing, noise processing and final loudness QA. The current Sound Designer mixes verified narration WAV chunks, peak-normalizes the resulting stereo 48 kHz PCM WAV to a configurable dBFS ceiling, then measures peak/RMS/clipped samples and records a SHA-256 digest. This is a narration stem, not LUFS mastering or a complete soundtrack.
 5. **Device acceptance:** verify codec availability, sustained 1080p/2K rendering, playback, thermal/battery behavior, cancellation and storage recovery on the Infinix HOT 11S / Android 11. CI compilation alone cannot establish this.
 6. **Release validation:** run the complete test/build workflow against the latest feature-branch commit and resolve every failure before treating the feature as ready.
 
@@ -32,6 +32,6 @@ This status describes the implementation present in the Creator Media Engine fea
 - Scene timing is proportionally estimated within verified narration chunks; word-level forced alignment is not claimed.
 - Procedural animation is real rendered motion, but it is not generative video footage. External footage/images need the trusted asset provider.
 - Chart/map treatments remain placeholders until structured verified data is attached.
-- Audio inputs currently require 16-bit PCM WAV files. The full cinematic soundtrack and automated SFX/music sourcing are not implemented.
+- Audio inputs currently require 16-bit PCM WAV files. The full cinematic soundtrack and automated SFX/music sourcing are not implemented. Peak mastering is sample-peak normalization only; integrated LUFS measurement and true-peak oversampling are not yet available.
 - The YouTube adapter, Android OAuth, dashboard, resumable upload recovery and WorkManager publishing workflow are documented separately in `YOUTUBE_AUTONOMOUS_PUBLISHING.md`.
 - No claim is made that the latest PR has passed CI or that the target-device APK has been accepted.
