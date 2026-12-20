@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.Properties
+import java.net.URI
 
 enum class CreatorClaimReviewStatus { PENDING, VERIFIED, REJECTED, NEEDS_MORE_SOURCES }
 
@@ -30,10 +31,22 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
     @Synchronized
     fun savePending(claimId: String, claimText: String, sourceTitle: String, sourceUrl: String, excerpt: String, publishedDate: String? = null): CreatorResearchEvidence {
         validateId(claimId)
-        require(claimText.isNotBlank() && sourceTitle.isNotBlank())
-        require(sourceUrl.startsWith("https://") || sourceUrl.startsWith("http://")) { "Evidence source must be an explicit HTTP(S) URL." }
-        require(excerpt.isNotBlank()) { "A supporting source excerpt is required." }
-        val record = CreatorResearchEvidence(claimId, claimText.trim(), sourceTitle.trim(), sourceUrl.trim(), excerpt.trim(), publishedDate?.trim(), null, null, CreatorClaimReviewStatus.PENDING)
+        val normalizedClaim = claimText.trim()
+        val normalizedTitle = sourceTitle.trim()
+        val normalizedUrl = sourceUrl.trim()
+        val normalizedExcerpt = excerpt.trim()
+        val normalizedDate = publishedDate?.trim()?.takeIf { it.isNotBlank() }
+        require(normalizedClaim.length in 1..4_000) { "Claim text must contain 1–4,000 characters." }
+        require(normalizedTitle.length in 1..500) { "Source title must contain 1–500 characters." }
+        require(isSafeHttpsSource(normalizedUrl)) {
+            "Evidence source must be a valid HTTPS URL with a hostname and no embedded credentials."
+        }
+        require(normalizedExcerpt.length in 1..10_000) { "A supporting excerpt of at most 10,000 characters is required." }
+        require(normalizedDate == null || normalizedDate.length <= 32) { "Published date is too long." }
+        val record = CreatorResearchEvidence(
+            claimId, normalizedClaim, normalizedTitle, normalizedUrl, normalizedExcerpt,
+            normalizedDate, null, null, CreatorClaimReviewStatus.PENDING
+        )
         write(record)
         return record
     }
@@ -89,8 +102,11 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
             try {
                 val claimId = file.name.removeSuffix(".properties")
                 val record = load(claimId)
-                if (record.status == CreatorClaimReviewStatus.VERIFIED && !record.reviewedBy.isNullOrBlank() &&
-                    !record.sourceUrl.isBlank() && !record.supportingExcerpt.isBlank()
+                if (record.status == CreatorClaimReviewStatus.VERIFIED &&
+                    !record.reviewedBy.isNullOrBlank() &&
+                    record.reviewedAtEpochMillis != null && record.reviewedAtEpochMillis > 0L &&
+                    isSafeHttpsSource(record.sourceUrl) &&
+                    record.supportingExcerpt.isNotBlank()
                 ) claimId else null
             } catch (_: Exception) { null }
         }.toSet()
@@ -110,6 +126,15 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         val target = File(root, "${record.claimId}.properties")
         if (!temp.renameTo(target)) { temp.delete(); throw IllegalStateException("Could not commit research evidence record.") }
     }
+
+    private fun isSafeHttpsSource(raw: String): Boolean = runCatching {
+        val uri = URI(raw)
+        uri.scheme.equals("https", ignoreCase = true) &&
+            !uri.host.isNullOrBlank() &&
+            uri.userInfo == null &&
+            uri.host.length <= 253 &&
+            raw.length <= 2_048
+    }.getOrDefault(false)
 
     private fun validateId(id: String) { require(ID.matches(id)) { "Claim ID must be a safe 1-64 character identifier." } }
     private fun Properties.required(key: String): String = getProperty(key)?.takeIf { it.isNotBlank() } ?: error("Evidence field '$key' is missing.")
