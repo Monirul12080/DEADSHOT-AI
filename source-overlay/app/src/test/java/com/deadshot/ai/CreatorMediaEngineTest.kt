@@ -292,6 +292,26 @@ class CreatorMediaEngineTest {
     }
 
     @Test
+    fun independentMediaQaReopensMp4AndChecksActualTrackMetadata() {
+        val file = File(temporary.root, "qa-final.mp4").apply { writeBytes(ByteArray(2_048) { it.toByte() }) }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        val export = com.deadshot.ai.core.media.CreatorMp4ExportResult(
+            file = file, sizeBytes = file.length(), sha256 = digest, width = 1920, height = 1080,
+            frameRate = 30, durationMillis = 3_000, videoCodec = "video/avc", audioCodec = "audio/mp4a-latm",
+            videoEncoder = "test", audioEncoder = "test", audioSampleRate = 48_000, audioChannels = 2,
+            audioPeakDbfs = -1.0f, audioRmsDbfs = -18.0f, audioClippedSamples = 0L, audioSilentFrames = 0L
+        )
+        val probe = com.deadshot.ai.core.media.CreatorVideoMediaProbe {
+            com.deadshot.ai.core.media.CreatorVideoFacts(1920, 1080, 3_000, "video/avc", "audio/mp4a-latm", 48_000, 2, 30)
+        }
+        val trust = com.deadshot.ai.core.media.CreatorTimelineTrustContext(verifiedClaimIds = setOf("claim-1"))
+        val report = com.deadshot.ai.core.media.CreatorIndependentMediaQa(probe).inspect(project(), trust, export)
+        assertTrue(report.passed)
+        assertTrue(report.issues.isEmpty())
+        assertTrue(report.checks.any { it.contains("independently confirmed") })
+    }
+
+    @Test
     fun mixerCancellationStopsBetweenChunksAndDoesNotCommitPartialOutput() {
         val source = File(temporary.root, "long-narration.wav")
         writePcm16Wav(source, 8_000, 1, ShortArray(12_000) { 6_000 })
