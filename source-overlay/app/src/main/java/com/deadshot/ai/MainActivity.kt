@@ -393,7 +393,7 @@ private fun CreatorStudioScreen(
             Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("MOTION STUDIO · INTEGRATED / DEVICE QA PENDING", color = Color(0xFF76D6FF), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    "The local engine can build editable timelines, render procedural motion graphics, create a proxy MP4 preview and export an approval-gated H.264/AAC MP4. Trusted footage/image decoding, structured chart/map rendering and sustained 2K testing on this phone are still pending.",
+                    "The local engine can build editable timelines, render procedural motion graphics, import hash-checked still/video assets with owner-recorded licence status, create a proxy MP4 preview and export an approval-gated H.264/AAC MP4. Structured chart/map rendering and sustained 2K testing on this phone are still pending.",
                     color = Silver, fontSize = 10.sp, lineHeight = 15.sp
                 )
                 Text("A real output is reported only after the media probe verifies the rendered file.", color = Muted, fontSize = 9.sp)
