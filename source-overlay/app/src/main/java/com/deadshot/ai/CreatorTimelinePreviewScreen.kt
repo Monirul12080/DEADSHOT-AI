@@ -49,6 +49,7 @@ import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
 import com.deadshot.ai.core.media.CreatorTrustedAssetRecord
 import com.deadshot.ai.core.media.CreatorAssetRights
 import com.deadshot.ai.core.media.CreatorVerifiedExportCoordinator
+import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPreviewApproval
@@ -383,11 +384,35 @@ fun CreatorTimelinePreviewScreen(
                 ". No files were fabricated."
             return
         }
+        val approvedProject = project
+        val approvedPreview = approval
+        if (approvedProject == null || approvedPreview?.ownerConfirmed != true) {
+            deliveryStatus = "Packaging blocked. Owner-approved preview and saved project are required."
+            return
+        }
         busy = true
-        deliveryStatus = "Validating media, signatures, 2K limits and exact ZIP entries…"
+        deliveryStatus = "Running independent MP4 QA on the documentary and all three Shorts…"
         renderJob?.cancel()
         renderJob = scope.launch {
             try {
+                val currentTrust = withContext(Dispatchers.IO) {
+                    evidenceLedger.timelineTrustContext(assetLibrary)
+                }
+                val timelineGate = com.deadshot.ai.core.media.CreatorTimelineValidator.validate(approvedProject, currentTrust)
+                require(timelineGate.mayRenderFinal) {
+                    "Timeline trust gate failed: " +
+                        (timelineGate.blockers + timelineGate.warnings).joinToString { "${it.code} (${it.subjectId})" }
+                }
+                val qa = CreatorIndependentMediaQa()
+                val mediaReceipts = (listOf(documentary) + shorts).map { mediaFile ->
+                    withContext(Dispatchers.IO) { qa.inspectStandalone(mediaFile) }
+                }
+                val rejected = mediaReceipts.filterNot { it.passed }
+                require(rejected.isEmpty()) {
+                    "Independent QA rejected delivery media: " +
+                        rejected.flatMap { receipt -> receipt.issues.map { "${receipt.file.name}: ${it.code}" } }.joinToString()
+                }
+                deliveryStatus = "All four MP4s passed independent QA. Validating signatures, 2K limits and exact ZIP entries…"
                 val destination = File(outputDirectory, "DEADSHOT-$safeId-Delivery.zip")
                 val result = CreatorDeliveryPackager().packageDelivery(
                     CreatorDeliveryInput(
