@@ -72,6 +72,17 @@ class CreatorYouTubePublishJobStoreTest {
         catch (_: IllegalArgumentException) { }
     }
 
+
+    @Test fun expiredPublishApprovalCannotBeStored() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job())
+        val expired = approval().copy(expiresAtEpochMillis = System.currentTimeMillis() - 1L)
+        try {
+            store.approve("youtube-job-001", expired)
+            fail("Expired approval must be rejected.")
+        } catch (_: IllegalArgumentException) { }
+    }
+
     @Test fun metadataSnapshotMustMatchItsDigest() {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         val changed = job().copy(metadata = metadata().copy(title = "Edited title"))
