@@ -14,7 +14,7 @@ This status describes the implementation present in the Creator Media Engine fea
 - `CreatorTimelinePreviewScreen`: persisted project preview, playback/review, approval and final export surface. Preview approval is tied to the rendered preview and timeline hashes.
 - `CreatorPcmWavReader` and `CreatorPcmAudioMixer`: streaming PCM WAV decode, sample-rate conversion, mono/stereo mapping, gain, offsets, fades and narration-aware music ducking.
 - `CreatorSoundDesignerSkill`: real local 48 kHz stereo narration-master WAV generation from the verified narration manifest. It does not claim a complete soundtrack when no licensed music, ambience or SFX stems are supplied.
-- `CreatorResearchEvidenceLedger`: durable per-project claim/source records with explicit owner review. New records require bounded, credential-free HTTPS source URLs and supporting excerpts; only reviewed records with valid source metadata enter the trusted claim set.
+- `CreatorResearchEvidenceLedger` and `CreatorResearchEvidenceScreen`: durable per-project claim/source records with an owner-facing review screen. New records require bounded, credential-free HTTPS source URLs and supporting excerpts; only reviewed records with valid source metadata enter the trusted claim set.
 - `OpenScholarlyResearchRepository`: key-free Crossref and Europe PMC metadata search with bounded responses and provider errors. This is bibliographic discovery, not general-web verification or automatic proof that a claim is true.
 - Unit tests cover the above contracts, timeline materialisation, preview/export behavior, sound-design output and evidence review gates. Latest CI coverage must still be checked against the current PR head.
 
@@ -22,7 +22,7 @@ This status describes the implementation present in the Creator Media Engine fea
 
 1. **Trusted media asset provider:** connect the renderer to a private asset library that verifies SHA-256, provenance, rights and media decode, and returns the exact requested frame for video footage. Model-supplied paths must never be opened directly.
 2. **Structured chart/map payloads:** add typed, source-linked datasets and deterministic chart/map rendering; current treatments intentionally show data-required placeholders.
-3. **Research-to-timeline mapping UI:** let the owner inspect pending evidence, compare claim wording with source excerpts, review/reject claims and map verified claim IDs to narration beats and visual clips. The ledger exists, but the complete owner-facing workflow is not yet wired.
+3. **Research-to-timeline mapping:** the owner can inspect evidence, compare claim wording with source excerpts, and verify/reject claims in the app. Mapping verified claim IDs to narration beats and visual clips remains to be wired.
 4. **Full soundtrack:** add trusted licensed music/ambience/SFX acquisition, provenance/licence checks, compressed-audio decode, stem balancing, noise processing and final loudness QA. The current Sound Designer creates the narration master stem only.
 5. **Device acceptance:** verify codec availability, sustained 1080p/2K rendering, playback, thermal/battery behavior, cancellation and storage recovery on the Infinix HOT 11S / Android 11. CI compilation alone cannot establish this.
 6. **Release validation:** run the complete test/build workflow against the latest feature-branch commit and resolve every failure before treating the feature as ready.
