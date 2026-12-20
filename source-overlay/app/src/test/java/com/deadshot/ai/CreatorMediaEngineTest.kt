@@ -19,6 +19,12 @@ import com.deadshot.ai.core.media.CreatorTimelineTrack
 import com.deadshot.ai.core.media.CreatorVisualTreatment
 import com.deadshot.ai.core.media.CreatorYuv420Converter
 import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
+import com.deadshot.ai.core.workflow.CreatorYouTubeMetadata
+import com.deadshot.ai.core.workflow.CreatorYouTubeChapter
+import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishRequest
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -606,6 +612,61 @@ class CreatorMediaEngineTest {
         } catch (_: IllegalArgumentException) {
             // expected
         }
+    }
+
+    @Test
+    fun youtubePublishRequiresApprovalBoundToExactVideoMetadataAndVisibility() {
+        val metadata = CreatorYouTubeMetadata(
+            title = "Venus: Earth's Evil Twin",
+            description = "A science documentary with verified references.",
+            hashtags = listOf("#Venus", "#SpaceScience"),
+            tags = listOf("Venus", "planet documentary"),
+            chapters = listOf(CreatorYouTubeChapter(0, "The mystery"), CreatorYouTubeChapter(45, "A hostile world")),
+            keyPoints = listOf("Venus has an extreme greenhouse atmosphere."),
+            categoryId = "27",
+            language = "en",
+            madeForKids = false,
+            thumbnailPath = null
+        )
+        val approval = CreatorYouTubePublishApproval(
+            videoSha256 = "a".repeat(64),
+            metadataSha256 = "b".repeat(64),
+            visibility = CreatorYouTubeVisibility.PRIVATE,
+            approvedAtEpochMillis = 1234L,
+            ownerConfirmed = true
+        )
+        val request = CreatorYouTubePublishRequest(
+            videoPath = "/private/final.mp4",
+            videoSha256 = "a".repeat(64),
+            metadata = metadata,
+            metadataSha256 = "b".repeat(64),
+            visibility = CreatorYouTubeVisibility.PRIVATE,
+            approval = approval
+        )
+        assertTrue(CreatorYouTubePublishGate.validate(request).isEmpty())
+        val changedMetadata = request.copy(metadataSha256 = "c".repeat(64))
+        assertTrue(CreatorYouTubePublishGate.validate(changedMetadata).any { it.contains("approval") })
+        val changedVisibility = request.copy(visibility = CreatorYouTubeVisibility.PUBLIC)
+        assertTrue(CreatorYouTubePublishGate.validate(changedVisibility).any { it.contains("approval") })
+    }
+
+    @Test
+    fun youtubeMetadataRejectsInvalidTitleAndNonChronologicalChapters() {
+        val metadata = CreatorYouTubeMetadata(
+            title = "x".repeat(101),
+            description = "Description",
+            hashtags = listOf("#valid"),
+            tags = emptyList(),
+            chapters = listOf(CreatorYouTubeChapter(60, "Later"), CreatorYouTubeChapter(30, "Earlier")),
+            keyPoints = emptyList(),
+            categoryId = "27",
+            language = "en",
+            madeForKids = false,
+            thumbnailPath = null
+        )
+        val errors = metadata.validate()
+        assertTrue(errors.any { it.contains("100 characters") })
+        assertTrue(errors.any { it.contains("chronological") })
     }
 
     private fun sha256ForTest(file: File): String =
