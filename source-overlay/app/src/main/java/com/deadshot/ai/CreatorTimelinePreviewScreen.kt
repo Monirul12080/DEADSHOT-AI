@@ -60,8 +60,6 @@ import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
-import com.deadshot.ai.core.workflow.CreatorDeliveryInput
-import com.deadshot.ai.core.workflow.CreatorDeliveryPackager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -133,8 +131,6 @@ fun CreatorTimelinePreviewScreen(
     var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
     var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
-    var deliveryArchive by remember(projectId) { mutableStateOf<File?>(null) }
-    var deliveryStatus by remember(projectId) { mutableStateOf("Final package requires one documentary, exactly three Shorts, one metadata TXT and three or five thumbnail images.") }
     var busy by remember(projectId) { mutableStateOf(false) }
     var reviewed by remember(projectId) { mutableStateOf(false) }
     var stage by remember(projectId) { mutableStateOf("Loading saved timeline…") }
@@ -332,107 +328,6 @@ fun CreatorTimelinePreviewScreen(
                 stage = "Owner approval saved. Final 2K render is unlocked."
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Could not save preview approval."
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    fun packageDelivery() {
-        if (busy) return
-        errorMessage = ""
-        deliveryArchive = null
-        val safeId = projectId.takeIf { it.matches(Regex("[A-Za-z0-9._-]{4,64}")) }
-        if (safeId == null) {
-            errorMessage = "Invalid project ID; delivery packaging was blocked."
-            return
-        }
-        val projectRoot = File(context.filesDir, "creator-projects/$safeId").canonicalFile
-        val outputDirectory = File(projectRoot, "delivery").canonicalFile
-        if (!outputDirectory.toPath().startsWith(projectRoot.toPath())) {
-            errorMessage = "Delivery directory escaped the app-private project folder."
-            return
-        }
-        val documentary = File(projectRoot, "render/final-documentary.mp4").canonicalFile
-        val shorts = (1..3).map { index ->
-            File(projectRoot, "deliverables/short-%02d.mp4".format(Locale.ROOT, index)).canonicalFile
-        }
-        val metadata = File(projectRoot, "deliverables/Creator-Metadata.txt").canonicalFile
-        val deliverablesDirectory = File(projectRoot, "deliverables").canonicalFile
-        val thumbnailsByIndex = (1..5).map { index ->
-            listOf("png", "jpg", "jpeg", "webp")
-                .map { extension -> File(deliverablesDirectory, "thumbnail-%02d.%s".format(Locale.ROOT, index, extension)).canonicalFile }
-                .firstOrNull { file ->
-                    file.toPath().startsWith(projectRoot.toPath()) && file.isFile && file.length() > 0L
-                }
-        }
-        val thumbnails = when {
-            thumbnailsByIndex.all { it != null } -> thumbnailsByIndex.filterNotNull()
-            thumbnailsByIndex.take(3).all { it != null } -> thumbnailsByIndex.take(3).filterNotNull()
-            else -> emptyList()
-        }
-        val missing = buildList {
-            if (!documentary.isFile || !documentary.toPath().startsWith(projectRoot.toPath())) add("final documentary MP4")
-            shorts.forEachIndexed { index, file ->
-                if (!file.isFile || !file.toPath().startsWith(projectRoot.toPath())) add("Short ${index + 1} MP4")
-            }
-            if (!metadata.isFile || !metadata.toPath().startsWith(projectRoot.toPath())) add("Creator-Metadata.txt")
-            if (thumbnails.size != 3 && thumbnails.size != 5) add("three or five PNG/JPEG/WebP thumbnails")
-        }
-        if (missing.isNotEmpty()) {
-            deliveryStatus = "Packaging blocked. Missing app-private deliverables: " + missing.joinToString(", ") +
-                ". No files were fabricated."
-            return
-        }
-        val approvedProject = project
-        val approvedPreview = approval
-        if (approvedProject == null || approvedPreview?.ownerConfirmed != true) {
-            deliveryStatus = "Packaging blocked. Owner-approved preview and saved project are required."
-            return
-        }
-        busy = true
-        deliveryStatus = "Running independent MP4 QA on the documentary and all three Shorts…"
-        renderJob?.cancel()
-        renderJob = scope.launch {
-            try {
-                val currentTrust = withContext(Dispatchers.IO) {
-                    evidenceLedger.timelineTrustContext(assetLibrary)
-                }
-                val timelineGate = com.deadshot.ai.core.media.CreatorTimelineValidator.validate(approvedProject, currentTrust)
-                require(timelineGate.mayRenderFinal) {
-                    "Timeline trust gate failed: " +
-                        (timelineGate.blockers + timelineGate.warnings).joinToString { "${it.code} (${it.subjectId})" }
-                }
-                val qa = CreatorIndependentMediaQa()
-                val mediaReceipts = (listOf(documentary) + shorts).map { mediaFile ->
-                    withContext(Dispatchers.IO) { qa.inspectStandalone(mediaFile) }
-                }
-                val rejected = mediaReceipts.filterNot { it.passed }
-                require(rejected.isEmpty()) {
-                    "Independent QA rejected delivery media: " +
-                        rejected.flatMap { receipt -> receipt.issues.map { "${receipt.file.name}: ${it.code}" } }.joinToString()
-                }
-                deliveryStatus = "All four MP4s passed independent QA. Validating signatures, 2K limits and exact ZIP entries…"
-                val destination = File(outputDirectory, "DEADSHOT-$safeId-Delivery.zip")
-                val result = CreatorDeliveryPackager().packageDelivery(
-                    CreatorDeliveryInput(
-                        finalDocumentary = documentary,
-                        shorts = shorts,
-                        metadataText = metadata,
-                        thumbnails = thumbnails
-                    ),
-                    destination
-                )
-                deliveryArchive = result.archive
-                deliveryStatus = "Verified delivery ZIP created · ${result.entryNames.size} entries · " +
-                    "${result.archiveSizeBytes / (1024L * 1024L)} MiB · SHA-256 ${result.archiveSha256}"
-                stage = "Final delivery package verified."
-            } catch (cancelled: CancellationException) {
-                deliveryStatus = "Delivery packaging cancelled."
-                throw cancelled
-            } catch (failure: Exception) {
-                deliveryStatus = "Delivery package blocked or failed: " +
-                    (failure.message ?: failure.javaClass.simpleName)
             } finally {
                 busy = false
             }
@@ -663,25 +558,14 @@ fun CreatorTimelinePreviewScreen(
             )
         }
         StatusPanel(
-            title = "FINAL DELIVERY PACKAGE",
-            body = deliveryStatus,
-            warning = deliveryArchive == null
+            title = "YOUTUBE PUBLISHING · APPROVAL REQUIRED",
+            body = if (finalFile?.isFile == true) {
+                "Final documentary is ready locally and passed independent media QA. Next: prepare title, description, hashtags, tags, verified chapters, key points and thumbnail; review every field; connect Google OAuth; then approve upload and visibility. No ZIP is required."
+            } else {
+                "After final render and independent QA, DEADSHOT will prepare YouTube metadata for this video. Upload and publication must wait for your explicit approval."
+            },
+            warning = true
         )
-        Button(
-            onClick = ::packageDelivery,
-            enabled = !busy && finalFile?.isFile == true,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
-        ) {
-            Text("VALIDATE & CREATE FINAL DELIVERY ZIP")
-        }
-        deliveryArchive?.let { file ->
-            StatusPanel(
-                title = "DELIVERY ZIP VERIFIED",
-                body = "${file.name} · ${file.length() / (1024L * 1024L)} MiB · app-private storage.",
-                warning = false
-            )
-        }
         Text(
             "Preview/export currently use verified narration WAV only. Visual footage needs a trusted asset decoder and cleared source IDs; material claims need host-verified evidence. This screen never invents those inputs.",
             color = PreviewMuted,
