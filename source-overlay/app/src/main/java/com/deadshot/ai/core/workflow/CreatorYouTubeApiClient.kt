@@ -129,7 +129,9 @@ class CreatorYouTubeApiClient(
 
     override suspend fun scheduleVideo(videoId: String, publishAtIso8601: String, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE)
-        require(publishAtIso8601.matches(Regex("^\\d{4}-\\d{2}-\\d{2}T.*Z$"))) { "Use a UTC ISO-8601 timestamp ending in Z." }
+        val publishAt = runCatching { java.time.Instant.parse(publishAtIso8601) }
+            .getOrElse { throw IllegalArgumentException("Use a valid UTC ISO-8601 timestamp ending in Z.", it) }
+        require(publishAt.toEpochMilli() > now()) { "Scheduled publish time must be in the future." }
         approve(approval, CreatorYouTubeActionKind.SCHEDULE, videoId, sha("schedule:$publishAtIso8601"))
         val v = get(t, "$DATA/videos?part=status&id=${enc(videoId)}").arr("items").optJSONObject(0) ?: error("Video not found.")
         val status = v.optJSONObject("status") ?: JSONObject()
@@ -159,6 +161,9 @@ class CreatorYouTubeApiClient(
     override suspend fun uploadVideo(file: File, metadata: CreatorYouTubeMetadata, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(SCOPE_UPLOAD)
         require(file.isFile && file.length() > 0 && metadata.validate().isEmpty())
+        require(visibility == CreatorYouTubeVisibility.PRIVATE) {
+            "New uploads must be staged as private. Use a separate fresh owner approval to publish or schedule the uploaded video."
+        }
         val fileHash = fileSha(file)
         val payload = sha("upload:$fileHash:${metadata.sha256()}:$visibility")
         approve(approval, CreatorYouTubeActionKind.UPLOAD, fileHash, payload)
