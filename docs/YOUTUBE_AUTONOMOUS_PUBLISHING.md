@@ -58,4 +58,6 @@ The application ID and signing fingerprint must match the installed APK. A succe
 - Comment moderation and reply capabilities depend on the authenticated channel owner's permissions and YouTube API behavior. Unsupported or restricted operations must be surfaced as unavailable, not silently simulated.
 - Analytics availability and metrics depend on channel authorization, reporting delay and API-supported dimensions/metrics.
 - The adapter's current upload flow uses a resumable upload session, but its session URL and byte offset are not yet persisted across process death. A process restart can therefore require a new upload attempt; duplicate prevention and recovery remain integration work.
-- Pagination must be driven by returned page tokens. The UI should retain and pass page tokens rather than treating one response as the complete channel history.
+- Video and top-level comment list methods now return a `CreatorYouTubePage` with `nextPageToken` and `totalResults`; the dashboard must request subsequent pages until the token is null.
+- New video uploads are staged as **private**. Public/unlisted visibility is a separate owner-approved operation; scheduling rejects malformed or past UTC timestamps.
+- Upload session recovery across process death is still not persisted.
