@@ -45,10 +45,18 @@ data class CreatorYouTubePublishApproval(
     val metadataSha256: String,
     val visibility: CreatorYouTubeVisibility,
     val approvedAtEpochMillis: Long,
-    val ownerConfirmed: Boolean
+    val ownerConfirmed: Boolean,
+    val expiresAtEpochMillis: Long = approvedAtEpochMillis + 10L * 60L * 1000L
 ) {
-    fun matches(videoHash: String, metadataHash: String, requestedVisibility: CreatorYouTubeVisibility): Boolean =
-        ownerConfirmed &&
+    fun matches(
+        videoHash: String,
+        metadataHash: String,
+        requestedVisibility: CreatorYouTubeVisibility,
+        nowEpochMillis: Long = System.currentTimeMillis()
+    ): Boolean = ownerConfirmed &&
+            approvedAtEpochMillis <= nowEpochMillis &&
+            expiresAtEpochMillis >= nowEpochMillis &&
+            expiresAtEpochMillis > approvedAtEpochMillis &&
             videoSha256.equals(videoHash, ignoreCase = true) &&
             metadataSha256.equals(metadataHash, ignoreCase = true) &&
             visibility == requestedVisibility
