@@ -97,6 +97,19 @@ class CreatorTrustedAssetLibrary(
         return readManifest(directory)
     }
 
+    /** Only integrity-valid assets with explicit license evidence enter the final-export trust set. */
+    @Synchronized
+    fun commerciallyClearedAssetIds(): Set<String> {
+        if (!root.isDirectory) return emptySet()
+        return root.listFiles().orEmpty().filter { it.isDirectory && ID.matches(it.name) }.mapNotNull { directory ->
+            try {
+                val record = readManifest(directory)
+                if (record.rights == CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE &&
+                    !record.licenseEvidence.isNullOrBlank() && resolve(record.id).isFile
+                ) record.id else null
+            } catch (_: Exception) { null }
+        }.toSet()
+    }
     @Synchronized
     fun setRights(id: String, rights: CreatorAssetRights, licenseEvidence: String? = null): CreatorTrustedAssetRecord {
         val current = record(id)
