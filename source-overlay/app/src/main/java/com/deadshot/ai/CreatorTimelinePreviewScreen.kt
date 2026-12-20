@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
+import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
+import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
+import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
 import com.deadshot.ai.core.media.CreatorVerifiedExportCoordinator
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
@@ -72,7 +75,8 @@ private data class LoadedCreatorPreviewState(
     val project: CreatorTimelineProject?,
     val narration: com.deadshot.ai.core.media.CreatorNarrationManifest?,
     val artifact: CreatorPreviewArtifact?,
-    val approval: CreatorPreviewApproval?
+    val approval: CreatorPreviewApproval?,
+    val trust: CreatorTimelineTrustContext
 )
 
 private fun creatorTimelineSha256(project: CreatorTimelineProject): String =
@@ -103,6 +107,8 @@ fun CreatorTimelinePreviewScreen(
         CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), protector)
     }
     val previewPipeline = remember { CreatorMp4PreviewPipeline() }
+    val assetLibrary = remember(projectId) { CreatorTrustedAssetLibrary(File(context.filesDir, "creator-projects/$projectId/assets")) }
+    val evidenceLedger = remember(projectId) { CreatorResearchEvidenceLedger(File(context.filesDir, "creator-projects/$projectId")) }
     val verifiedExportCoordinator = remember { CreatorVerifiedExportCoordinator() }
     val scope = rememberCoroutineScope()
     val videoView = remember(context) { VideoView(context) }
@@ -112,6 +118,7 @@ fun CreatorTimelinePreviewScreen(
     var narrationVoice by remember(projectId) { mutableStateOf("") }
     var artifact by remember(projectId) { mutableStateOf<CreatorPreviewArtifact?>(null) }
     var approval by remember(projectId) { mutableStateOf<CreatorPreviewApproval?>(null) }
+    var trust by remember(projectId) { mutableStateOf(CreatorTimelineTrustContext()) }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
     var deliveryArchive by remember(projectId) { mutableStateOf<File?>(null) }
     var deliveryStatus by remember(projectId) { mutableStateOf("Final package requires one documentary, exactly three Shorts, one metadata TXT and three or five thumbnail images.") }
@@ -122,7 +129,6 @@ fun CreatorTimelinePreviewScreen(
     var errorMessage by remember(projectId) { mutableStateOf("") }
     var renderJob by remember(projectId) { mutableStateOf<Job?>(null) }
 
-    val trust = remember(projectId) { CreatorTimelineTrustContext() }
 
     LaunchedEffect(projectId) {
         val loaded = withContext(Dispatchers.IO) {
@@ -137,7 +143,8 @@ fun CreatorTimelinePreviewScreen(
                     it.previewSha256.equals(savedArtifact.sha256, ignoreCase = true) &&
                     it.timelineSha256.equals(savedArtifact.timelineSha256, ignoreCase = true)
             }
-            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedApproval)
+            val trustSnapshot = evidenceLedger.timelineTrustContext(assetLibrary)
+            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedApproval, trustSnapshot)
         }
         val narrationManifest = loaded.narration
         project = loaded.project
@@ -145,6 +152,7 @@ fun CreatorTimelinePreviewScreen(
         narrationVoice = narrationManifest?.voiceName.orEmpty()
         artifact = loaded.artifact
         approval = loaded.approval
+        trust = loaded.trust
         stage = when {
             loaded.project == null -> "No structured timeline has been saved for this project."
             narrationManifest == null -> "Timeline loaded, but no verified offline narration WAV manifest exists yet."
@@ -192,6 +200,7 @@ fun CreatorTimelinePreviewScreen(
                     trust = trust,
                     audioTracks = narrationTracks,
                     destination = destination,
+                    assetFrameProvider = CreatorAndroidAssetFrameProvider(assetLibrary),
                     onProgress = { label, completed, total ->
                         scope.launch(Dispatchers.Main.immediate) {
                             stage = label
@@ -332,6 +341,7 @@ fun CreatorTimelinePreviewScreen(
                     audioTracks = narrationTracks,
                     approval = receipt,
                     destination = destination,
+                    assetFrameProvider = CreatorAndroidAssetFrameProvider(assetLibrary),
                     onProgress = { label, completed, total ->
                         scope.launch(Dispatchers.Main.immediate) {
                             stage = label
