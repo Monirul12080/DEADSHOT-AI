@@ -149,8 +149,10 @@ class CreatorMp4PreviewPipeline(
             context.ensureActive()
             onProgress?.invoke("PREVIEW AUDIO MIX", 0L, 1L)
             val mixed = pcmMixer.mixToWav(
-                cappedTracks, wav, TARGET_AUDIO_RATE, TARGET_AUDIO_CHANNELS
-            ) { done, total -> onProgress?.invoke("PREVIEW AUDIO MIX", done, total) }
+                cappedTracks, wav, TARGET_AUDIO_RATE, TARGET_AUDIO_CHANNELS,
+                onProgress = { done, total -> onProgress?.invoke("PREVIEW AUDIO MIX", done, total) },
+                checkActive = { context.ensureActive() }
+            )
             context.ensureActive()
             require(mixed.frameCount >= targetAudioFrames - TARGET_AUDIO_RATE / 2L) {
                 "Narration/audio mix is too short for the preview."
