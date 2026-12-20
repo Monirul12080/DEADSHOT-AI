@@ -1,12 +1,7 @@
 name: DEADSHOT AI - Universal Android CI
 
 on:
-  # Feature branches are validated by pull_request. Run push CI only for main
-  # to avoid building the same feature branch twice and wasting CI minutes.
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main, 'ui/**', 'ai/**', 'integration/**', 'upgrade/**', 'feature/**', 'fix/**']
+  # Automatic CI is paused until the included Actions minutes reset.
   workflow_dispatch:
 
 permissions:
@@ -229,25 +224,6 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" validate \
             --project-root "$PWD"
 
-      # Audit snapshots are best-effort: a full Actions storage quota must not
-      # prevent unit tests or the Android APK build from running.
-      - name: Upload source snapshot for Brain integration audit
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: DEADSHOT-AI-source-audit-${{ github.run_number }}
-          path: |
-            ${{ steps.prepare.outputs.project_root }}/app/src/
-            !${{ steps.prepare.outputs.project_root }}/app/src/main/assets/models/**
-            ${{ steps.prepare.outputs.project_root }}/app/build.gradle.kts
-            ${{ steps.prepare.outputs.project_root }}/build.gradle.kts
-            ${{ steps.prepare.outputs.project_root }}/settings.gradle.kts
-            ${{ steps.prepare.outputs.project_root }}/gradle.properties
-            ${{ steps.prepare.outputs.project_root }}/gradle/wrapper/gradle-wrapper.properties
-            ${{ steps.prepare.outputs.project_root }}/README.md
-          if-no-files-found: warn
-          retention-days: 1
-
       - name: Run unit tests and assemble debug APK
         shell: bash
         working-directory: ${{ steps.prepare.outputs.project_root }}
@@ -306,18 +282,4 @@ jobs:
           set -euo pipefail
           python3 tools/ci/verify_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
 
-      # Artifact storage can be full; build/test success remains independently reportable.
-      - name: Upload debug APK artifact
-        id: upload_debug_apk
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: DEADSHOT-AI-debug-${{ github.run_number }}
-          path: ${{ steps.apk.outputs.apk_path }}
-          if-no-files-found: error
-          retention-days: 7
 
-      - name: Report APK artifact upload limitation
-        if: steps.upload_debug_apk.outcome == 'failure'
-        shell: bash
-        run: echo "::warning::Debug APK was built and verified, but GitHub Actions storage quota prevented publishing the artifact."
