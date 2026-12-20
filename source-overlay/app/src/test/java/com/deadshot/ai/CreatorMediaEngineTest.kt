@@ -238,10 +238,10 @@ class CreatorMediaEngineTest {
         source.writeBytes(byteArrayOf(9, 8, 7, 6))
         val library = com.deadshot.ai.core.media.CreatorTrustedAssetLibrary(File(temporary.root, "private-assets"))
         try {
-            library.import(source, "scene-002", "owner-import:video", com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE)
+            library.importAsset(source, "scene-002", "owner-import:video", com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE)
             fail("Commercial clearance without license evidence must be rejected.")
         } catch (_: IllegalArgumentException) { }
-        library.import(source, "scene-002", "owner-import:video")
+        library.importAsset(source, "scene-002", "owner-import:video")
         library.setRights("scene-002", com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE, "License receipt #123")
         assertEquals(com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE, library.record("scene-002").rights)
         assertTrue("Explicitly cleared and intact assets should enter the trusted set.", "scene-002" in library.commerciallyClearedAssetIds())
