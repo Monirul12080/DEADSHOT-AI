@@ -173,6 +173,37 @@ class CreatorMediaEngineTest {
         assertTrue(result.appliedGain > 1f)
     }
     @Test
+    fun peakMasterCancellationDoesNotCommitPartialWav() {
+        val source = File(temporary.root, "master-source.wav")
+        writePcm16Wav(source, 8_000, 1, ShortArray(40_000) { 2_000 })
+        val output = File(temporary.root, "cancelled-master.wav")
+        var checks = 0
+        try {
+            com.deadshot.ai.core.media.CreatorPcmPeakMaster().normalizeToWav(
+                source = source, destination = output,
+                checkActive = { checks += 1; if (checks == 3) throw java.util.concurrent.CancellationException("cancel master") }
+            )
+            fail("Peak mastering must stop when cancelled.")
+        } catch (_: java.util.concurrent.CancellationException) {
+            // expected
+        }
+        assertFalse(output.exists())
+        assertTrue(checks >= 3)
+        assertTrue(temporary.root.listFiles().orEmpty().none { it.name.endsWith(".part") })
+    }
+
+    @Test
+    fun peakMasterLeavesDigitalSilenceSilent() {
+        val source = File(temporary.root, "silence.wav")
+        writePcm16Wav(source, 8_000, 1, ShortArray(800))
+        val output = File(temporary.root, "silence-mastered.wav")
+        val result = com.deadshot.ai.core.media.CreatorPcmPeakMaster().normalizeToWav(source, output)
+        assertEquals(0f, result.peakBefore)
+        assertEquals(0f, result.peakAfter)
+        assertEquals(1f, result.appliedGain)
+        assertTrue(readPcm16(output, 1).all { it.toInt() == 0 })
+    }
+    @Test
     fun mixerCancellationStopsBetweenChunksAndDoesNotCommitPartialOutput() {
         val source = File(temporary.root, "long-narration.wav")
         writePcm16Wav(source, 8_000, 1, ShortArray(12_000) { 6_000 })
