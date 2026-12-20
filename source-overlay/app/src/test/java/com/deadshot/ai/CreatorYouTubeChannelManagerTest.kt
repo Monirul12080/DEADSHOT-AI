@@ -59,6 +59,28 @@ class CreatorYouTubeChannelManagerTest {
         ).isNotEmpty())
     }
 
+    @Test fun resumableUploadSessionAcceptsOnlyTheExpectedGoogleEndpoint() {
+        val valid = validateYouTubeUploadSessionUrl(
+            "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=opaque-session"
+        )
+        assertEquals("www.googleapis.com", valid.host)
+        assertTrue(runCatching {
+            validateYouTubeUploadSessionUrl("http://www.googleapis.com/upload/youtube/v3/videos?upload_id=x")
+        }.isFailure)
+        assertTrue(runCatching {
+            validateYouTubeUploadSessionUrl("https://attacker.example/upload/youtube/v3/videos?upload_id=x")
+        }.isFailure)
+        assertTrue(runCatching {
+            validateYouTubeUploadSessionUrl("https://user:token@www.googleapis.com/upload/youtube/v3/videos?upload_id=x")
+        }.isFailure)
+        assertTrue(runCatching {
+            validateYouTubeUploadSessionUrl("https://www.googleapis.com/other?upload_id=x")
+        }.isFailure)
+        assertTrue(runCatching {
+            validateYouTubeUploadSessionUrl("https://www.googleapis.com/upload/youtube/v3/videos")
+        }.isFailure)
+    }
+
     @Test fun everyMutationRequiresOwnerApprovalByDefault() {
         CreatorYouTubeActionKind.entries.forEach {
             assertEquals(CreatorYouTubeApprovalMode.OWNER_APPROVAL, CreatorYouTubeAutomationPolicy.approvalMode(it))
