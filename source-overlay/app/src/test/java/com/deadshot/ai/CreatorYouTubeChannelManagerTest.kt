@@ -81,6 +81,47 @@ class CreatorYouTubeChannelManagerTest {
         }.isFailure)
     }
 
+
+    @Test fun metadataDescriptionIncludesOnlyValidChaptersAndHashtags() {
+        val metadata = CreatorYouTubeMetadata(
+            title = "A science documentary",
+            description = "A researched documentary.",
+            hashtags = listOf("#Science", "#Documentary"),
+            tags = listOf("science", "documentary"),
+            chapters = listOf(
+                CreatorYouTubeChapter(0L, "Introduction"),
+                CreatorYouTubeChapter(20L, "The discovery"),
+                CreatorYouTubeChapter(45L, "What it means")
+            ),
+            keyPoints = listOf("Evidence-led explanation"),
+            categoryId = "27",
+            language = "en-US",
+            madeForKids = false,
+            thumbnailPath = null
+        )
+        val description = metadata.youtubeDescription()
+        assertTrue(description.contains("0:00 Introduction"))
+        assertTrue(description.contains("0:20 The discovery"))
+        assertTrue(description.contains("#Science #Documentary"))
+        assertTrue(metadata.validate().isEmpty())
+    }
+
+    @Test fun metadataDoesNotInventChaptersWhenThereAreTooFew() {
+        val metadata = CreatorYouTubeMetadata(
+            title = "A science documentary",
+            description = "Description",
+            hashtags = emptyList(),
+            tags = emptyList(),
+            chapters = listOf(CreatorYouTubeChapter(0L, "Introduction")),
+            keyPoints = emptyList(),
+            categoryId = "27",
+            language = "en",
+            madeForKids = false,
+            thumbnailPath = null
+        )
+        assertTrue(!metadata.youtubeDescription().contains("Chapters"))
+    }
+
     @Test fun everyMutationRequiresOwnerApprovalByDefault() {
         CreatorYouTubeActionKind.entries.forEach {
             assertEquals(CreatorYouTubeApprovalMode.OWNER_APPROVAL, CreatorYouTubeAutomationPolicy.approvalMode(it))
