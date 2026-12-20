@@ -50,6 +50,40 @@ class CreatorIndependentMediaQa(
         return CreatorIndependentMediaQaReceipt(file, actualHash, issues.isEmpty(), checks, issues)
     }
 
+    /**
+     * Independently probes an already-rendered MP4 (for example a Short) before packaging.
+     * Unlike documentary inspection, this path has no timeline/export receipt to compare against;
+     * it still verifies the actual committed bytes and container tracks, not filename metadata.
+     */
+    fun inspectStandalone(file: File): CreatorIndependentMediaQaReceipt {
+        val checks = mutableListOf<String>()
+        val issues = mutableListOf<CreatorMediaQaIssue>()
+        fun check(condition: Boolean, code: String, message: String, passed: String) {
+            if (condition) checks += passed else issues += CreatorMediaQaIssue(code, message)
+        }
+        check(file.isFile && file.canRead() && file.length() > 1_024L,
+            "FILE_MISSING", "MP4 is missing, unreadable or too small.", "MP4 exists and is readable")
+        if (!file.isFile || !file.canRead()) return CreatorIndependentMediaQaReceipt(file, "", false, checks, issues)
+        val hash = sha256(file)
+        check(hash.isNotBlank(), "HASH_FAILED", "Could not calculate MP4 SHA-256.", "MP4 SHA-256 calculated")
+        val facts = try { mediaProbe.inspect(file) } catch (error: Exception) {
+            issues += CreatorMediaQaIssue("MP4_PROBE_FAILED", error.message ?: "Independent MP4 probe failed.")
+            return CreatorIndependentMediaQaReceipt(file, hash, false, checks, issues)
+        }
+        check(facts.videoMime == "video/avc" || facts.videoMime == "video/h264",
+            "VIDEO_CODEC", "MP4 must contain H.264/AVC video.", "H.264/AVC video track confirmed")
+        check(facts.audioMime == "audio/mp4a-latm",
+            "AUDIO_CODEC", "MP4 must contain AAC audio.", "AAC audio track confirmed")
+        check(facts.width > 0 && facts.height > 0 &&
+            maxOf(facts.width, facts.height) <= 2_560 && minOf(facts.width, facts.height) <= 1_440,
+            "DIMENSIONS", "MP4 exceeds the 2K long-edge/short-edge ceiling.", "Dimensions stay within 2K ceiling")
+        check(facts.durationMillis > 0L, "DURATION", "MP4 duration is invalid.", "Positive duration confirmed")
+        check(facts.frameRate in 24..60, "FRAME_RATE", "MP4 frame rate must be between 24 and 60 fps.", "Frame rate is 24–60 fps")
+        check(facts.audioSampleRate == 48_000 && facts.audioChannelCount == 2,
+            "AUDIO_FORMAT", "MP4 audio must be 48 kHz stereo AAC.", "Audio is 48 kHz stereo")
+        return CreatorIndependentMediaQaReceipt(file, hash, issues.isEmpty(), checks, issues)
+    }
+
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).use { input ->
