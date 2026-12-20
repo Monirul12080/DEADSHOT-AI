@@ -138,7 +138,10 @@ interface CreatorYouTubeChannelManager {
     suspend fun updateVideoMetadata(videoId: String, metadata: CreatorYouTubeMetadata, approval: CreatorYouTubeChannelActionApproval)
     suspend fun changeVideoVisibility(videoId: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval)
     suspend fun scheduleVideo(videoId: String, publishAtIso8601: String, approval: CreatorYouTubeChannelActionApproval)
-    suspend fun listPlaylists(pageToken: String? = null, pageSize: Int = 25): CreatorYouTubePage<CreatorYouTubePlaylistSummary>\n    suspend fun createPlaylist(title: String, description: String, approval: CreatorYouTubeChannelActionApproval): String\n    suspend fun updatePlaylist(playlistId: String, title: String, description: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval)\n    suspend fun deletePlaylist(playlistId: String, approval: CreatorYouTubeChannelActionApproval)
+    suspend fun listPlaylists(pageToken: String? = null, pageSize: Int = 25): CreatorYouTubePage<CreatorYouTubePlaylistSummary>
+    suspend fun createPlaylist(title: String, description: String, approval: CreatorYouTubeChannelActionApproval): String
+    suspend fun updatePlaylist(playlistId: String, title: String, description: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval)
+    suspend fun deletePlaylist(playlistId: String, approval: CreatorYouTubeChannelActionApproval)
     suspend fun addVideoToPlaylist(playlistId: String, videoId: String, approval: CreatorYouTubeChannelActionApproval)
     suspend fun removeVideoFromPlaylist(playlistItemId: String, approval: CreatorYouTubeChannelActionApproval)
 }
