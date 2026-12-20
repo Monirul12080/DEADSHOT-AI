@@ -216,6 +216,12 @@ class CreatorMp4ExportPipeline(
             require(kotlin.math.abs(facts.durationMillis - expectedDurationMs) <= DURATION_TOLERANCE_MS) {
                 "Final MP4 duration differs from the timeline by more than the accepted frame tolerance."
             }
+            require(kotlin.math.abs(facts.frameRate - fps) <= 0.5) {
+                "Final MP4 frame rate differs from the approved timeline."
+            }
+            require(facts.audioSampleRate == TARGET_AUDIO_RATE && facts.audioChannelCount == TARGET_AUDIO_CHANNELS) {
+                "Final MP4 audio track does not match the required 48 kHz stereo export profile."
+            }
             require(muxedMp4.isFile && muxedMp4.length() > MIN_FINAL_MP4_BYTES) {
                 "Final MP4 failed the minimum media-file integrity check."
             }
