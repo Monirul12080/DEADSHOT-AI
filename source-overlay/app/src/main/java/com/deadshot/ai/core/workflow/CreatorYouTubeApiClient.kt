@@ -39,7 +39,7 @@ class CreatorYouTubeApiClient(
         return buildSet {
             if (READ in scopes) addAll(setOf(CreatorYouTubeCapability.READ_CHANNEL, CreatorYouTubeCapability.READ_VIDEOS, CreatorYouTubeCapability.READ_COMMENTS))
             if (ANALYTICS in scopes) add(CreatorYouTubeCapability.READ_ANALYTICS)
-            if (UPLOAD in scopes) add(CreatorYouTubeCapability.UPLOAD_VIDEO)
+            if (SCOPE_UPLOAD in scopes) add(CreatorYouTubeCapability.UPLOAD_VIDEO)
             if (MANAGE in scopes) addAll(setOf(CreatorYouTubeCapability.EDIT_VIDEO, CreatorYouTubeCapability.CHANGE_VISIBILITY, CreatorYouTubeCapability.SCHEDULE_VIDEO, CreatorYouTubeCapability.REPLY_COMMENT, CreatorYouTubeCapability.MODERATE_COMMENT, CreatorYouTubeCapability.MANAGE_PLAYLIST))
         }
     }
@@ -100,12 +100,12 @@ class CreatorYouTubeApiClient(
 
     override suspend fun holdComment(commentId: String, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE); approve(approval, CreatorYouTubeActionKind.HOLD_COMMENT, commentId, sha("hold:$commentId"))
-        post(t, "$DATA/comments/setModerationStatus?id=${enc(commentId)}&moderationStatus=heldForReview")
+        post(t, "$DATA/comments/setModerationStatus?id=${enc(commentId)}&moderationStatus=heldForReview"); Unit
     }
 
     override suspend fun markCommentAsSpam(commentId: String, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE); approve(approval, CreatorYouTubeActionKind.MARK_COMMENT_SPAM, commentId, sha("spam:$commentId"))
-        post(t, "$DATA/comments/setModerationStatus?id=${enc(commentId)}&moderationStatus=rejected")
+        post(t, "$DATA/comments/setModerationStatus?id=${enc(commentId)}&moderationStatus=rejected"); Unit
     }
 
     override suspend fun updateVideoMetadata(videoId: String, metadata: CreatorYouTubeMetadata, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
@@ -113,7 +113,7 @@ class CreatorYouTubeApiClient(
         approve(approval, CreatorYouTubeActionKind.EDIT_METADATA, videoId, metadata.sha256())
         put(t, "$DATA/videos?part=snippet", JSONObject().put("id", videoId).put("snippet", JSONObject()
             .put("title", metadata.title).put("description", metadata.description).put("tags", JSONArray(metadata.tags))
-            .put("categoryId", metadata.categoryId).put("defaultLanguage", metadata.language)))
+            .put("categoryId", metadata.categoryId).put("defaultLanguage", metadata.language))); Unit
     }
 
     override suspend fun changeVideoVisibility(videoId: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
@@ -121,7 +121,7 @@ class CreatorYouTubeApiClient(
         val v = get(t, "$DATA/videos?part=status&id=${enc(videoId)}").arr("items").optJSONObject(0) ?: error("Video not found.")
         val status = v.optJSONObject("status") ?: JSONObject()
         status.put("privacyStatus", visibility.api()).remove("publishAt")
-        put(t, "$DATA/videos?part=status", JSONObject().put("id", videoId).put("status", status))
+        put(t, "$DATA/videos?part=status", JSONObject().put("id", videoId).put("status", status)); Unit
     }
 
     override suspend fun scheduleVideo(videoId: String, publishAtIso8601: String, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
@@ -144,7 +144,7 @@ class CreatorYouTubeApiClient(
     override suspend fun addVideoToPlaylist(playlistId: String, videoId: String, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE); approve(approval, CreatorYouTubeActionKind.ADD_TO_PLAYLIST, playlistId, sha("playlist-add:$playlistId:$videoId"))
         post(t, "$DATA/playlistItems?part=snippet", JSONObject().put("snippet", JSONObject().put("playlistId", playlistId)
-            .put("resourceId", JSONObject().put("kind", "youtube#video").put("videoId", videoId))))
+            .put("resourceId", JSONObject().put("kind", "youtube#video").put("videoId", videoId)))); Unit
     }
 
     override suspend fun removeVideoFromPlaylist(playlistItemId: String, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
@@ -154,7 +154,7 @@ class CreatorYouTubeApiClient(
 
     /** Resumable MP4 upload; returns only after YouTube confirms a video ID. */
     suspend fun uploadVideo(file: File, metadata: CreatorYouTubeMetadata, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
-        val t = auth(UPLOAD)
+        val t = auth(SCOPE_UPLOAD)
         require(file.isFile && file.length() > 0 && metadata.validate().isEmpty())
         val fileHash = fileSha(file)
         val payload = sha("upload:$fileHash:${metadata.sha256()}:$visibility")
@@ -162,7 +162,7 @@ class CreatorYouTubeApiClient(
         val body = JSONObject().put("snippet", JSONObject().put("title", metadata.title).put("description", metadata.description)
             .put("tags", JSONArray(metadata.tags)).put("categoryId", metadata.categoryId))
             .put("status", JSONObject().put("privacyStatus", visibility.api()).put("selfDeclaredMadeForKids", metadata.madeForKids))
-        val init = URL("$UPLOAD/videos?uploadType=resumable&part=snippet,status").openConnection() as HttpURLConnection
+        val init = URL("$UPLOAD_URL/videos?uploadType=resumable&part=snippet,status").openConnection() as HttpURLConnection
         init.requestMethod = "POST"; init.doOutput = true; init.connectTimeout = 15000; init.readTimeout = 60000
         init.setRequestProperty("Authorization", "Bearer $t")
         init.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -188,7 +188,7 @@ class CreatorYouTubeApiClient(
     suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE); require(file.isFile && file.length() in 1..2_000_000L)
         approve(approval, CreatorYouTubeActionKind.EDIT_METADATA, videoId, sha("thumbnail:$videoId:${fileSha(file)}"))
-        val c = URL("$UPLOAD/thumbnails/set?videoId=${enc(videoId)}").openConnection() as HttpURLConnection
+        val c = URL("$UPLOAD_URL/thumbnails/set?videoId=${enc(videoId)}").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Authorization", "Bearer $t")
         c.setRequestProperty("Content-Type", if (file.extension.equals("png", true)) "image/png" else "image/jpeg")
         try {
@@ -250,10 +250,10 @@ class CreatorYouTubeApiClient(
 
     private companion object {
         const val DATA = "https://www.googleapis.com/youtube/v3"
-        const val UPLOAD = "https://www.googleapis.com/upload/youtube/v3"
+        const val UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3"
         const val ANALYTICS_API = "https://youtubeanalytics.googleapis.com/v2"
         const val READ = "https://www.googleapis.com/auth/youtube.readonly"
-        const val UPLOAD = "https://www.googleapis.com/auth/youtube.upload"
+        const val SCOPE_UPLOAD = "https://www.googleapis.com/auth/youtube.upload"
         const val MANAGE = "https://www.googleapis.com/auth/youtube"
         const val ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"
     }
