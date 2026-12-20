@@ -21,8 +21,17 @@ ZIP delivery is not the user-facing delivery workflow. A finished documentary or
 - Show quota/auth/network errors and keep the local final MP4. Do not claim an upload succeeded until YouTube returns a verified video ID.
 - User can choose to upload as Private first and then approve a separate publish action. This is the safest default.
 
-## Implementation boundary
-CreatorYouTubePublishingContract.kt defines metadata validation, chapter data, visibility, approval binding and an OAuth-backed publisher interface. The actual Google OAuth + YouTube Data API adapter, resumable upload implementation, metadata drafting from structured timeline, approval UI and Creator History persistence remain implementation tasks. The contract intentionally does not fake network publication.
+## Implementation status (repository)
+
+The current feature branch contains the following implementation pieces:
+
+- `CreatorYouTubePublishingContract.kt`: metadata validation, chapter data, visibility, approval binding and publisher boundary.
+- `CreatorYouTubeApiClient.kt`: direct YouTube Data API v3 / YouTube Analytics API v2 HTTP adapter, including channel/video/comment reads, comment reply/moderation, metadata and visibility changes, scheduling, playlist operations, resumable MP4 upload, thumbnail upload and analytics queries.
+- `CreatorYouTubeChannelManager.kt`: full-channel operation contract, capability model and exact-action approval gate.
+- `CreatorYouTubePublishJobStore.kt`: encrypted publishing job journal and retry state.
+- `CreatorYouTubeMetadataDraftFactory.kt`: metadata draft generation from available timeline and verified evidence.
+
+**Not yet complete / not verified:** the repository still needs a concrete Android Google OAuth authorization + refresh-token session implementation, an owner-facing Compose channel dashboard, durable resumable-session recovery, WorkManager orchestration, and end-to-end/device validation. The API adapter is not usable against a real account until a valid OAuth session with the required scopes is supplied. No live channel action is claimed by this document.
 
 ## YouTube metadata requirements
 - Main documentary and each Short receive separate metadata drafts.
@@ -30,3 +39,23 @@ CreatorYouTubePublishingContract.kt defines metadata validation, chapter data, v
 - Hashtags and tags are distinct fields; avoid keyword stuffing.
 - Key points are included in description when useful, not as fabricated chapter timestamps.
 - Thumbnail is attached through the supported thumbnail API after upload and is part of the review state.
+
+
+## Google Cloud and OAuth setup (owner prerequisite)
+
+1. Create or select a Google Cloud project owned by the channel operator.
+2. Enable **YouTube Data API v3** and **YouTube Analytics API**.
+3. Configure the OAuth consent screen and publish/test it according to Google's current requirements.
+4. Register an Android OAuth client for application ID `com.deadshot.ai` using the exact signing-certificate SHA-1 fingerprint of the build being installed. Debug and release signing certificates are different; register the one actually used.
+5. Request only the scopes required by the selected feature. The adapter checks scopes before calls. Typical scope families include YouTube read/manage/upload and YouTube Analytics read-only. The app must explain consent and allow the owner to disconnect.
+6. Do not place a client secret, access token, refresh token, or service-account private key in source control, APK resources, logs, or ordinary preferences. Use the supported Android authorization flow and Android Keystore-backed secure storage for any persisted credentials.
+
+The application ID and signing fingerprint must match the installed APK. A successful Google Cloud setup alone does not mean the Android app has completed OAuth integration.
+
+## Capability and API limits
+
+- Uploads of long-form videos and Shorts use the same YouTube video upload API; format, duration, title and metadata are still validated as separate content jobs.
+- Comment moderation and reply capabilities depend on the authenticated channel owner's permissions and YouTube API behavior. Unsupported or restricted operations must be surfaced as unavailable, not silently simulated.
+- Analytics availability and metrics depend on channel authorization, reporting delay and API-supported dimensions/metrics.
+- The adapter's current upload flow uses a resumable upload session, but its session URL and byte offset are not yet persisted across process death. A process restart can therefore require a new upload attempt; duplicate prevention and recovery remain integration work.
+- Pagination must be driven by returned page tokens. The UI should retain and pass page tokens rather than treating one response as the complete channel history.
