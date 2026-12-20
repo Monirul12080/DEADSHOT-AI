@@ -220,6 +220,38 @@ class CreatorMediaEngineTest {
     }
 
     @Test
+    fun trustedAssetLibraryImportsHashesAndResolvesPrivateCopy() {
+        val source = File(temporary.root, "source.png")
+        source.writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6))
+        val library = com.deadshot.ai.core.media.CreatorTrustedAssetLibrary(File(temporary.root, "private-assets"))
+        val record = library.import(source, "scene-001", "owner-import:camera-roll")
+        assertEquals("image/png", record.mimeType)
+        assertEquals(6L, record.byteCount)
+        assertTrue(library.resolve("scene-001").isFile)
+        assertEquals(record.sha256, library.record("scene-001").sha256)
+        assertEquals(com.deadshot.ai.core.media.CreatorAssetRights.UNREVIEWED, library.record("scene-001").rights)
+    }
+
+    @Test
+    fun trustedAssetLibraryRejectsTamperedAssetAndUnprovenRightsClearance() {
+        val source = File(temporary.root, "source.mp4")
+        source.writeBytes(byteArrayOf(9, 8, 7, 6))
+        val library = com.deadshot.ai.core.media.CreatorTrustedAssetLibrary(File(temporary.root, "private-assets"))
+        try {
+            library.import(source, "scene-002", "owner-import:video", com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE)
+            fail("Commercial clearance without license evidence must be rejected.")
+        } catch (_: IllegalArgumentException) { }
+        library.import(source, "scene-002", "owner-import:video")
+        library.setRights("scene-002", com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE, "License receipt #123")
+        assertEquals(com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE, library.record("scene-002").rights)
+        library.resolve("scene-002").writeBytes(byteArrayOf(1, 1, 1, 1))
+        try {
+            library.resolve("scene-002")
+            fail("Modified asset must fail checksum verification.")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test
     fun mixerCancellationStopsBetweenChunksAndDoesNotCommitPartialOutput() {
         val source = File(temporary.root, "long-narration.wav")
         writePcm16Wav(source, 8_000, 1, ShortArray(12_000) { 6_000 })
