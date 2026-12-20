@@ -141,6 +141,7 @@ class CreatorMp4PreviewPipeline(
         }
 
         val wav = File.createTempFile(".deadshot-preview-mix-", ".wav", parent)
+        val masteredWav = File.createTempFile(".deadshot-preview-mastered-", ".wav", parent)
         val aacMp4 = File.createTempFile(".deadshot-preview-aac-", ".mp4", parent)
         val videoMp4 = File.createTempFile(".deadshot-preview-avc-", ".mp4", parent)
         val muxed = File.createTempFile(".deadshot-preview-final-", ".mp4", parent)
@@ -158,8 +159,19 @@ class CreatorMp4PreviewPipeline(
                 "Narration/audio mix is too short for the preview."
             }
 
+            onProgress?.invoke("PREVIEW MASTER", 0L, mixed.dataBytes * 2L)
+            val mastered = CreatorPcmPeakMaster().normalizeToWav(
+                source = wav,
+                destination = masteredWav,
+                targetPeakDbfs = -1.0f,
+                checkActive = { context.ensureActive() },
+                onProgress = { done, total -> onProgress?.invoke("PREVIEW MASTER", done, total) }
+            )
+            require(mastered.peakAfter <= 0.90f) { "Peak mastering failed to keep the preview mix below the requested ceiling." }
+            context.ensureActive()
+
             onProgress?.invoke("PREVIEW AAC", 0L, mixed.frameCount)
-            val aac = aacEncoder.encodePcmWav(wav, aacMp4)
+            val aac = aacEncoder.encodePcmWav(masteredWav, aacMp4)
             onProgress?.invoke("PREVIEW AAC", aac.inputFrames, aac.inputFrames)
             context.ensureActive()
 
@@ -215,6 +227,7 @@ class CreatorMp4PreviewPipeline(
             )
         } finally {
             wav.delete()
+            masteredWav.delete()
             aacMp4.delete()
             videoMp4.delete()
             muxed.delete()
