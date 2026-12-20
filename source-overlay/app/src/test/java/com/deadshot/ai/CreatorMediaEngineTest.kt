@@ -263,6 +263,8 @@ class CreatorMediaEngineTest {
         ledger.review("claim-venus-01", com.deadshot.ai.core.media.CreatorClaimReviewStatus.VERIFIED, "owner-review", 1_800_000_000_000L)
         assertTrue("Explicitly reviewed claims with evidence should enter the trust context.", "claim-venus-01" in ledger.timelineTrustContext(assets).verifiedClaimIds)
         assertEquals("owner-review", ledger.load("claim-venus-01").reviewedBy)
+        assertEquals(1, ledger.listRecords().size)
+        assertEquals("claim-venus-01", ledger.listRecords().single().claimId)
     }
 
     @Test
