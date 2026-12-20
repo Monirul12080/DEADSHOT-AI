@@ -70,6 +70,18 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
             commerciallyClearedAssetIds = assetLibrary.commerciallyClearedAssetIds(),
             verifiedClaimIds = verifiedClaimIds()
         )
+    /** Returns durable claim records in deterministic ID order for the owner review UI. */
+    @Synchronized
+    fun listRecords(): List<CreatorResearchEvidence> {
+        if (!root.isDirectory) return emptyList()
+        return root.listFiles().orEmpty()
+            .filter { it.isFile && it.name.endsWith(".properties") }
+            .sortedBy { it.name }
+            .mapNotNull { file ->
+                runCatching { load(file.name.removeSuffix(".properties")) }.getOrNull()
+            }
+    }
+
     @Synchronized
     fun verifiedClaimIds(): Set<String> {
         if (!root.isDirectory) return emptySet()
