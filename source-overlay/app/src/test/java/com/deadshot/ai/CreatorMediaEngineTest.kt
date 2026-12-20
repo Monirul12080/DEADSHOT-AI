@@ -155,6 +155,37 @@ class CreatorMediaEngineTest {
     }
 
     @Test
+    fun mixerCancellationStopsBetweenChunksAndDoesNotCommitPartialOutput() {
+        val source = File(temporary.root, "long-narration.wav")
+        writePcm16Wav(source, 8_000, 1, ShortArray(12_000) { 6_000 })
+        val output = File(temporary.root, "cancelled-mix.wav")
+        var checks = 0
+
+        try {
+            CreatorPcmAudioMixer().mixToWav(
+                tracks = listOf(CreatorAudioMixTrack(source, CreatorAudioRole.NARRATION)),
+                destination = output,
+                outputSampleRate = 8_000,
+                outputChannels = 1,
+                checkActive = {
+                    checks += 1
+                    if (checks == 2) throw java.util.concurrent.CancellationException("Test cancellation")
+                }
+            )
+            fail("Mixer must stop when its caller is cancelled.")
+        } catch (_: java.util.concurrent.CancellationException) {
+            // expected
+        }
+
+        assertFalse("Cancelled mix must not replace/create the destination.", output.exists())
+        assertTrue("Cancellation must be checked at least once per chunk.", checks >= 2)
+        assertTrue(
+            "Temporary partial WAV files must be cleaned up.",
+            temporary.root.listFiles().orEmpty().none { it.name.endsWith(".part") }
+        )
+    }
+
+    @Test
     fun musicIsDuckedOnlyWhileNarrationIsActive() {
         val narration = File(temporary.root, "narration.wav")
         val music = File(temporary.root, "music.wav")
