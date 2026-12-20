@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
-import com.deadshot.ai.core.media.CreatorMp4ExportPipeline
+import com.deadshot.ai.core.media.CreatorVerifiedExportCoordinator
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPreviewApproval
@@ -103,7 +103,7 @@ fun CreatorTimelinePreviewScreen(
         CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), protector)
     }
     val previewPipeline = remember { CreatorMp4PreviewPipeline() }
-    val exportPipeline = remember { CreatorMp4ExportPipeline() }
+    val verifiedExportCoordinator = remember { CreatorVerifiedExportCoordinator() }
     val scope = rememberCoroutineScope()
     val videoView = remember(context) { VideoView(context) }
 
@@ -326,7 +326,7 @@ fun CreatorTimelinePreviewScreen(
                     throw IllegalStateException("Could not create the final-render directory.")
                 }
                 val destination = File(outputDirectory, "final-documentary.mp4")
-                val result = exportPipeline.exportFinal(
+                val verified = verifiedExportCoordinator.exportAndInspect(
                     project = selected,
                     trust = trust,
                     audioTracks = narrationTracks,
@@ -339,8 +339,8 @@ fun CreatorTimelinePreviewScreen(
                         }
                     }
                 )
-                finalFile = result.file
-                stage = "Final MP4 exported and metadata QC passed."
+                finalFile = verified.export.file
+                stage = "Final MP4 passed independent media QA · ${verified.qa.checks.size} checks · SHA-256 ${verified.qa.sha256.take(16)}…"
                 progress = 1f
             } catch (cancelled: CancellationException) {
                 stage = "Final render cancelled."
