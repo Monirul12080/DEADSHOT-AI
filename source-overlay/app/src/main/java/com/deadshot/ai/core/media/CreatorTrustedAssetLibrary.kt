@@ -89,6 +89,16 @@ class CreatorTrustedAssetLibrary(
         return file
     }
 
+    /** Lists only manifests that can be parsed; callers still resolve/hash-check before use. */
+    @Synchronized
+    fun listRecords(): List<CreatorTrustedAssetRecord> {
+        if (!root.isDirectory) return emptyList()
+        return root.listFiles().orEmpty()
+            .filter { it.isDirectory && ID.matches(it.name) }
+            .sortedBy { it.name }
+            .mapNotNull { directory -> runCatching { readManifest(directory) }.getOrNull() }
+    }
+
     @Synchronized
     fun record(id: String): CreatorTrustedAssetRecord {
         require(ID.matches(id))
