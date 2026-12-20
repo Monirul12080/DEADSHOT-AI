@@ -17,6 +17,7 @@ This status describes the implementation present in the Creator Media Engine fea
 - `CreatorResearchEvidenceLedger` and `CreatorResearchEvidenceScreen`: durable per-project claim/source records with an owner-facing review screen. New records require bounded, credential-free HTTPS source URLs and supporting excerpts; only reviewed records with valid source metadata enter the trusted claim set.
 - `OpenScholarlyResearchRepository`: key-free Crossref and Europe PMC metadata search with bounded responses and provider errors. This is bibliographic discovery, not general-web verification or automatic proof that a claim is true.
 - Unit tests cover the above contracts, timeline materialisation, preview/export behavior, sound-design output and evidence review gates. Latest CI coverage must still be checked against the current PR head.
+- Added a PCM mixer cancellation regression test on 2026-12-20: cancellation during chunked WAV mixing must not publish a partial destination and must remove temporary `.part` output. The test is committed but has not been executed because GitHub Actions minutes are exhausted.
 
 ## Remaining integration work
 
