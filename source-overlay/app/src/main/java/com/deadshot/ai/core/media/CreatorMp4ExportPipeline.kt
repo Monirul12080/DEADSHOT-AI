@@ -33,7 +33,11 @@ data class CreatorMp4ExportResult(
     val videoEncoder: String,
     val audioEncoder: String,
     val audioSampleRate: Int,
-    val audioChannels: Int
+    val audioChannels: Int,
+    val audioPeakDbfs: Float = Float.NEGATIVE_INFINITY,
+    val audioRmsDbfs: Float = Float.NEGATIVE_INFINITY,
+    val audioClippedSamples: Long = 0L,
+    val audioSilentFrames: Long = 0L
 )
 
 /**
@@ -141,6 +145,7 @@ class CreatorMp4ExportPipeline(
         }
 
         val audioWav = File.createTempFile(".deadshot-mix-", ".wav", parent)
+        val masteredWav = File.createTempFile(".deadshot-mastered-", ".wav", parent)
         val audioMp4 = File.createTempFile(".deadshot-aac-", ".mp4", parent)
         val videoMp4 = File.createTempFile(".deadshot-avc-", ".mp4", parent)
         val muxedMp4 = File.createTempFile(".deadshot-final-", ".mp4", parent)
@@ -152,17 +157,30 @@ class CreatorMp4ExportPipeline(
                 tracks = cappedTracks,
                 destination = audioWav,
                 outputSampleRate = TARGET_AUDIO_RATE,
-                outputChannels = TARGET_AUDIO_CHANNELS
-            ) { completed, total ->
-                onProgress?.invoke("AUDIO MIX", completed, total)
-            }
+                outputChannels = TARGET_AUDIO_CHANNELS,
+                onProgress = { completed, total -> onProgress?.invoke("AUDIO MIX", completed, total) },
+                checkActive = { context.ensureActive() }
+            )
             context.ensureActive()
             require(mixResult.frameCount >= targetAudioFrames - TARGET_AUDIO_RATE / 2L) {
                 "Mixed soundtrack is shorter than the documentary timeline."
             }
 
+            onProgress?.invoke("AUDIO MASTER", 0L, mixResult.dataBytes * 2L)
+            val mastered = CreatorPcmPeakMaster().normalizeToWav(
+                source = audioWav, destination = masteredWav, targetPeakDbfs = -1.0f,
+                checkActive = { context.ensureActive() },
+                onProgress = { completed, total -> onProgress?.invoke("AUDIO MASTER", completed, total) }
+            )
+            require(mastered.peakAfter <= 0.90f) { "Final audio peak mastering did not meet the requested ceiling." }
+            val audioQc = CreatorPcmAudioAnalyzer().analyze(masteredWav) { context.ensureActive() }
+            require(audioQc.clippedSampleCount == 0L && audioQc.samplePeak <= 0.90f) {
+                "Final audio QC failed: clipped=${audioQc.clippedSampleCount}, peak=${audioQc.peakDbfs} dBFS."
+            }
+            context.ensureActive()
+
             onProgress?.invoke("AAC ENCODE", 0L, mixResult.frameCount)
-            val aac = aacEncoder.encodePcmWav(audioWav, audioMp4)
+            val aac = aacEncoder.encodePcmWav(masteredWav, audioMp4)
             context.ensureActive()
             require(aac.sampleRate == TARGET_AUDIO_RATE && aac.channels == TARGET_AUDIO_CHANNELS) {
                 "AAC encoder changed the requested audio format."
@@ -202,6 +220,12 @@ class CreatorMp4ExportPipeline(
             require(kotlin.math.abs(facts.durationMillis - expectedDurationMs) <= DURATION_TOLERANCE_MS) {
                 "Final MP4 duration differs from the timeline by more than the accepted frame tolerance."
             }
+            require(kotlin.math.abs(facts.frameRate - fps) <= 0.5) {
+                "Final MP4 frame rate differs from the approved timeline."
+            }
+            require(facts.audioSampleRate == TARGET_AUDIO_RATE && facts.audioChannelCount == TARGET_AUDIO_CHANNELS) {
+                "Final MP4 audio track does not match the required 48 kHz stereo export profile."
+            }
             require(muxedMp4.isFile && muxedMp4.length() > MIN_FINAL_MP4_BYTES) {
                 "Final MP4 failed the minimum media-file integrity check."
             }
@@ -232,12 +256,17 @@ class CreatorMp4ExportPipeline(
                 videoEncoder = video.codecName,
                 audioEncoder = aac.codecName,
                 audioSampleRate = facts.audioSampleRate,
-                audioChannels = facts.audioChannelCount
+                audioChannels = facts.audioChannelCount,
+                audioPeakDbfs = audioQc.peakDbfs,
+                audioRmsDbfs = audioQc.rmsDbfs,
+                audioClippedSamples = audioQc.clippedSampleCount,
+                audioSilentFrames = audioQc.silentFrameCount
             )
             onProgress?.invoke("COMPLETE", 1L, 1L)
             result
         } finally {
             audioWav.delete()
+            masteredWav.delete()
             audioMp4.delete()
             videoMp4.delete()
             muxedMp4.delete()

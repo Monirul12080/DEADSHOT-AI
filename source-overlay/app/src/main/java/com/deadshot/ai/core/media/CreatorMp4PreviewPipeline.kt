@@ -141,6 +141,7 @@ class CreatorMp4PreviewPipeline(
         }
 
         val wav = File.createTempFile(".deadshot-preview-mix-", ".wav", parent)
+        val masteredWav = File.createTempFile(".deadshot-preview-mastered-", ".wav", parent)
         val aacMp4 = File.createTempFile(".deadshot-preview-aac-", ".mp4", parent)
         val videoMp4 = File.createTempFile(".deadshot-preview-avc-", ".mp4", parent)
         val muxed = File.createTempFile(".deadshot-preview-final-", ".mp4", parent)
@@ -149,15 +150,32 @@ class CreatorMp4PreviewPipeline(
             context.ensureActive()
             onProgress?.invoke("PREVIEW AUDIO MIX", 0L, 1L)
             val mixed = pcmMixer.mixToWav(
-                cappedTracks, wav, TARGET_AUDIO_RATE, TARGET_AUDIO_CHANNELS
-            ) { done, total -> onProgress?.invoke("PREVIEW AUDIO MIX", done, total) }
+                cappedTracks, wav, TARGET_AUDIO_RATE, TARGET_AUDIO_CHANNELS,
+                onProgress = { done, total -> onProgress?.invoke("PREVIEW AUDIO MIX", done, total) },
+                checkActive = { context.ensureActive() }
+            )
             context.ensureActive()
             require(mixed.frameCount >= targetAudioFrames - TARGET_AUDIO_RATE / 2L) {
                 "Narration/audio mix is too short for the preview."
             }
 
+            onProgress?.invoke("PREVIEW MASTER", 0L, mixed.dataBytes * 2L)
+            val mastered = CreatorPcmPeakMaster().normalizeToWav(
+                source = wav,
+                destination = masteredWav,
+                targetPeakDbfs = -1.0f,
+                checkActive = { context.ensureActive() },
+                onProgress = { done, total -> onProgress?.invoke("PREVIEW MASTER", done, total) }
+            )
+            require(mastered.peakAfter <= 0.90f) { "Peak mastering failed to keep the preview mix below the requested ceiling." }
+            val audioQc = CreatorPcmAudioAnalyzer().analyze(masteredWav) { context.ensureActive() }
+            require(audioQc.clippedSampleCount == 0L && audioQc.samplePeak <= 0.90f) {
+                "Preview audio QC failed: clipped=${audioQc.clippedSampleCount}, peak=${audioQc.peakDbfs} dBFS."
+            }
+            context.ensureActive()
+
             onProgress?.invoke("PREVIEW AAC", 0L, mixed.frameCount)
-            val aac = aacEncoder.encodePcmWav(wav, aacMp4)
+            val aac = aacEncoder.encodePcmWav(masteredWav, aacMp4)
             onProgress?.invoke("PREVIEW AAC", aac.inputFrames, aac.inputFrames)
             context.ensureActive()
 
@@ -183,6 +201,13 @@ class CreatorMp4PreviewPipeline(
             }
             require(kotlin.math.abs(facts.durationMillis - durationMs) <= DURATION_TOLERANCE_MS) {
                 "Preview MP4 duration differs from the timeline."
+            }
+            val expectedFps = project.canvas.frameRateNumerator.toDouble() / project.canvas.frameRateDenominator
+            require(kotlin.math.abs(facts.frameRate - expectedFps) <= 0.5) {
+                "Preview MP4 frame rate differs from the timeline."
+            }
+            require(facts.audioSampleRate == TARGET_AUDIO_RATE && facts.audioChannelCount == TARGET_AUDIO_CHANNELS) {
+                "Preview MP4 audio track does not match the required 48 kHz stereo profile."
             }
             require(muxed.isFile && muxed.length() > MIN_PREVIEW_BYTES) {
                 "Preview MP4 is empty or incomplete."
@@ -213,6 +238,7 @@ class CreatorMp4PreviewPipeline(
             )
         } finally {
             wav.delete()
+            masteredWav.delete()
             aacMp4.delete()
             videoMp4.delete()
             muxed.delete()

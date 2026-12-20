@@ -2,6 +2,8 @@ package com.deadshot.ai
 
 import android.content.Context
 import android.media.MediaPlayer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.foundation.background
@@ -22,6 +24,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +41,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
-import com.deadshot.ai.core.media.CreatorMp4ExportPipeline
+import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
+import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
+import com.deadshot.ai.core.media.CreatorResearchEvidence
+import com.deadshot.ai.core.media.CreatorClaimReviewStatus
+import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
+import com.deadshot.ai.core.media.CreatorTrustedAssetRecord
+import com.deadshot.ai.core.media.CreatorAssetRights
+import com.deadshot.ai.core.media.CreatorVerifiedExportCoordinator
+import com.deadshot.ai.core.media.CreatorIndependentMediaQa
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPreviewApproval
@@ -49,14 +60,13 @@ import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
-import com.deadshot.ai.core.workflow.CreatorDeliveryInput
-import com.deadshot.ai.core.workflow.CreatorDeliveryPackager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,7 +82,9 @@ private data class LoadedCreatorPreviewState(
     val project: CreatorTimelineProject?,
     val narration: com.deadshot.ai.core.media.CreatorNarrationManifest?,
     val artifact: CreatorPreviewArtifact?,
-    val approval: CreatorPreviewApproval?
+    val approval: CreatorPreviewApproval?,
+    val trust: CreatorTimelineTrustContext,
+    val evidence: List<CreatorResearchEvidence>
 )
 
 private fun creatorTimelineSha256(project: CreatorTimelineProject): String =
@@ -103,7 +115,9 @@ fun CreatorTimelinePreviewScreen(
         CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), protector)
     }
     val previewPipeline = remember { CreatorMp4PreviewPipeline() }
-    val exportPipeline = remember { CreatorMp4ExportPipeline() }
+    val assetLibrary = remember(projectId) { CreatorTrustedAssetLibrary(File(context.filesDir, "creator-projects/$projectId/assets")) }
+    val evidenceLedger = remember(projectId) { CreatorResearchEvidenceLedger(File(context.filesDir, "creator-projects/$projectId")) }
+    val verifiedExportCoordinator = remember { CreatorVerifiedExportCoordinator() }
     val scope = rememberCoroutineScope()
     val videoView = remember(context) { VideoView(context) }
 
@@ -112,9 +126,11 @@ fun CreatorTimelinePreviewScreen(
     var narrationVoice by remember(projectId) { mutableStateOf("") }
     var artifact by remember(projectId) { mutableStateOf<CreatorPreviewArtifact?>(null) }
     var approval by remember(projectId) { mutableStateOf<CreatorPreviewApproval?>(null) }
+    var trust by remember(projectId) { mutableStateOf(CreatorTimelineTrustContext()) }
+    var evidenceRecords by remember(projectId) { mutableStateOf<List<CreatorResearchEvidence>>(emptyList()) }
+    var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
+    var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
-    var deliveryArchive by remember(projectId) { mutableStateOf<File?>(null) }
-    var deliveryStatus by remember(projectId) { mutableStateOf("Final package requires one documentary, exactly three Shorts, one metadata TXT and three or five thumbnail images.") }
     var busy by remember(projectId) { mutableStateOf(false) }
     var reviewed by remember(projectId) { mutableStateOf(false) }
     var stage by remember(projectId) { mutableStateOf("Loading saved timeline…") }
@@ -122,7 +138,6 @@ fun CreatorTimelinePreviewScreen(
     var errorMessage by remember(projectId) { mutableStateOf("") }
     var renderJob by remember(projectId) { mutableStateOf<Job?>(null) }
 
-    val trust = remember(projectId) { CreatorTimelineTrustContext() }
 
     LaunchedEffect(projectId) {
         val loaded = withContext(Dispatchers.IO) {
@@ -137,7 +152,10 @@ fun CreatorTimelinePreviewScreen(
                     it.previewSha256.equals(savedArtifact.sha256, ignoreCase = true) &&
                     it.timelineSha256.equals(savedArtifact.timelineSha256, ignoreCase = true)
             }
-            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedApproval)
+            val trustSnapshot = evidenceLedger.timelineTrustContext(assetLibrary)
+            val evidence = evidenceLedger.listRecords()
+            assetRecords = assetLibrary.listRecords()
+            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedApproval, trustSnapshot, evidence)
         }
         val narrationManifest = loaded.narration
         project = loaded.project
@@ -145,6 +163,8 @@ fun CreatorTimelinePreviewScreen(
         narrationVoice = narrationManifest?.voiceName.orEmpty()
         artifact = loaded.artifact
         approval = loaded.approval
+        trust = loaded.trust
+        evidenceRecords = loaded.evidence
         stage = when {
             loaded.project == null -> "No structured timeline has been saved for this project."
             narrationManifest == null -> "Timeline loaded, but no verified offline narration WAV manifest exists yet."
@@ -187,18 +207,24 @@ fun CreatorTimelinePreviewScreen(
                     throw IllegalStateException("Could not create the private preview directory.")
                 }
                 val destination = File(previewDirectory, "review-preview.mp4")
-                val generated = previewPipeline.renderPreview(
-                    project = selected,
-                    trust = trust,
-                    audioTracks = narrationTracks,
-                    destination = destination,
-                    onProgress = { label, completed, total ->
-                        scope.launch(Dispatchers.Main.immediate) {
-                            stage = label
-                            progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+                val generated = try {
+                    previewPipeline.renderPreview(
+                        project = selected,
+                        trust = trust,
+                        audioTracks = narrationTracks,
+                        destination = destination,
+                        assetFrameProvider = frameProvider,
+                        onProgress = { label, completed, total ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                stage = label
+                                progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                            }
                         }
-                    }
-                )
+                    )
+                } finally {
+                    frameProvider.close()
+                }
                 withContext(Dispatchers.IO) { previewArtifactStore.save(generated) }
                 artifact = generated
                 stage = "Preview ready. Watch it before approving."
@@ -209,6 +235,80 @@ fun CreatorTimelinePreviewScreen(
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Preview generation failed."
                 stage = "Preview blocked or failed."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            renderJob = scope.launch {
+                busy = true
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        val mime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT)
+                        val extension = when (mime) {
+                            "image/jpeg" -> "jpg"
+                            "image/png" -> "png"
+                            "image/webp" -> "webp"
+                            "video/mp4" -> "mp4"
+                            "video/webm" -> "webm"
+                            else -> throw IllegalArgumentException("Unsupported media type: ${mime ?: "unknown"}")
+                        }
+                        val temporary = File.createTempFile("deadshot-import-", ".$extension", context.cacheDir)
+                        try {
+                            val input = context.contentResolver.openInputStream(uri)
+                                ?: throw IllegalStateException("Selected media could not be opened.")
+                            input.use { source -> FileOutputStream(temporary).use { target -> source.copyTo(target); target.fd.sync() } }
+                            assetLibrary.importAsset(
+                                source = temporary,
+                                id = "asset-${System.currentTimeMillis()}",
+                                sourceReference = uri.toString()
+                            )
+                        } finally { temporary.delete() }
+                    }
+                    assetRecords = withContext(Dispatchers.IO) { assetLibrary.listRecords() }
+                    stage = "Imported ${imported.id}. Rights remain UNREVIEWED until you provide license evidence."
+                } catch (failure: Exception) {
+                    errorMessage = failure.message ?: "Asset import failed."
+                } finally { busy = false }
+            }
+        }
+    }
+
+    fun clearAssetRights(assetId: String) {
+        val evidence = licenseEvidenceText.trim()
+        if (evidence.isBlank() || busy) return
+        renderJob = scope.launch {
+            busy = true
+            try {
+                withContext(Dispatchers.IO) {
+                    assetLibrary.setRights(assetId, CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE, evidence)
+                }
+                assetRecords = withContext(Dispatchers.IO) { assetLibrary.listRecords() }
+                trust = withContext(Dispatchers.IO) { evidenceLedger.timelineTrustContext(assetLibrary) }
+                licenseEvidenceText = ""
+                stage = "Commercial rights evidence saved for $assetId; timeline trust recalculated."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Asset rights review failed."
+            } finally { busy = false }
+        }
+    }
+
+    fun reviewEvidence(claimId: String, status: CreatorClaimReviewStatus) {
+        if (busy) return
+        busy = true
+        renderJob = scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    evidenceLedger.review(claimId, status, "Project owner", System.currentTimeMillis())
+                }
+                evidenceRecords = withContext(Dispatchers.IO) { evidenceLedger.listRecords() }
+                trust = withContext(Dispatchers.IO) { evidenceLedger.timelineTrustContext(assetLibrary) }
+                stage = "Evidence review saved. Timeline trust has been recalculated."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Evidence review failed."
             } finally {
                 busy = false
             }
@@ -234,83 +334,6 @@ fun CreatorTimelinePreviewScreen(
         }
     }
 
-    fun packageDelivery() {
-        if (busy) return
-        errorMessage = ""
-        deliveryArchive = null
-        val safeId = projectId.takeIf { it.matches(Regex("[A-Za-z0-9._-]{4,64}")) }
-        if (safeId == null) {
-            errorMessage = "Invalid project ID; delivery packaging was blocked."
-            return
-        }
-        val projectRoot = File(context.filesDir, "creator-projects/$safeId").canonicalFile
-        val outputDirectory = File(projectRoot, "delivery").canonicalFile
-        if (!outputDirectory.toPath().startsWith(projectRoot.toPath())) {
-            errorMessage = "Delivery directory escaped the app-private project folder."
-            return
-        }
-        val documentary = File(projectRoot, "render/final-documentary.mp4").canonicalFile
-        val shorts = (1..3).map { index ->
-            File(projectRoot, "deliverables/short-%02d.mp4".format(Locale.ROOT, index)).canonicalFile
-        }
-        val metadata = File(projectRoot, "deliverables/Creator-Metadata.txt").canonicalFile
-        val deliverablesDirectory = File(projectRoot, "deliverables").canonicalFile
-        val thumbnailsByIndex = (1..5).map { index ->
-            listOf("png", "jpg", "jpeg", "webp")
-                .map { extension -> File(deliverablesDirectory, "thumbnail-%02d.%s".format(Locale.ROOT, index, extension)).canonicalFile }
-                .firstOrNull { file ->
-                    file.toPath().startsWith(projectRoot.toPath()) && file.isFile && file.length() > 0L
-                }
-        }
-        val thumbnails = when {
-            thumbnailsByIndex.all { it != null } -> thumbnailsByIndex.filterNotNull()
-            thumbnailsByIndex.take(3).all { it != null } -> thumbnailsByIndex.take(3).filterNotNull()
-            else -> emptyList()
-        }
-        val missing = buildList {
-            if (!documentary.isFile || !documentary.toPath().startsWith(projectRoot.toPath())) add("final documentary MP4")
-            shorts.forEachIndexed { index, file ->
-                if (!file.isFile || !file.toPath().startsWith(projectRoot.toPath())) add("Short ${index + 1} MP4")
-            }
-            if (!metadata.isFile || !metadata.toPath().startsWith(projectRoot.toPath())) add("Creator-Metadata.txt")
-            if (thumbnails.size != 3 && thumbnails.size != 5) add("three or five PNG/JPEG/WebP thumbnails")
-        }
-        if (missing.isNotEmpty()) {
-            deliveryStatus = "Packaging blocked. Missing app-private deliverables: " + missing.joinToString(", ") +
-                ". No files were fabricated."
-            return
-        }
-        busy = true
-        deliveryStatus = "Validating media, signatures, 2K limits and exact ZIP entries…"
-        renderJob?.cancel()
-        renderJob = scope.launch {
-            try {
-                val destination = File(outputDirectory, "DEADSHOT-$safeId-Delivery.zip")
-                val result = CreatorDeliveryPackager().packageDelivery(
-                    CreatorDeliveryInput(
-                        finalDocumentary = documentary,
-                        shorts = shorts,
-                        metadataText = metadata,
-                        thumbnails = thumbnails
-                    ),
-                    destination
-                )
-                deliveryArchive = result.archive
-                deliveryStatus = "Verified delivery ZIP created · ${result.entryNames.size} entries · " +
-                    "${result.archiveSizeBytes / (1024L * 1024L)} MiB · SHA-256 ${result.archiveSha256}"
-                stage = "Final delivery package verified."
-            } catch (cancelled: CancellationException) {
-                deliveryStatus = "Delivery packaging cancelled."
-                throw cancelled
-            } catch (failure: Exception) {
-                deliveryStatus = "Delivery package blocked or failed: " +
-                    (failure.message ?: failure.javaClass.simpleName)
-            } finally {
-                busy = false
-            }
-        }
-    }
-
     fun renderFinal() {
         val selected = project ?: return
         val receipt = approval ?: return
@@ -326,21 +349,27 @@ fun CreatorTimelinePreviewScreen(
                     throw IllegalStateException("Could not create the final-render directory.")
                 }
                 val destination = File(outputDirectory, "final-documentary.mp4")
-                val result = exportPipeline.exportFinal(
-                    project = selected,
-                    trust = trust,
-                    audioTracks = narrationTracks,
-                    approval = receipt,
-                    destination = destination,
-                    onProgress = { label, completed, total ->
-                        scope.launch(Dispatchers.Main.immediate) {
-                            stage = label
-                            progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+                val verified = try {
+                    verifiedExportCoordinator.exportAndInspect(
+                        project = selected,
+                        trust = trust,
+                        audioTracks = narrationTracks,
+                        approval = receipt,
+                        destination = destination,
+                        assetFrameProvider = frameProvider,
+                        onProgress = { label, completed, total ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                stage = label
+                                progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                            }
                         }
-                    }
-                )
-                finalFile = result.file
-                stage = "Final MP4 exported and metadata QC passed."
+                    )
+                } finally {
+                    frameProvider.close()
+                }
+                finalFile = verified.export.file
+                stage = "Final MP4 passed independent media QA · ${verified.qa.checks.size} checks · SHA-256 ${verified.qa.sha256.take(16)}…"
                 progress = 1f
             } catch (cancelled: CancellationException) {
                 stage = "Final render cancelled."
@@ -392,6 +421,45 @@ fun CreatorTimelinePreviewScreen(
                 body = "${projectValue.canvas.width}×${projectValue.canvas.height} · ${projectValue.canvas.frameRateNumerator}/${projectValue.canvas.frameRateDenominator} fps · ${projectValue.durationFrames} frames",
                 warning = false
             )
+            StatusPanel(
+                title = "TRUSTED VISUAL ASSETS · ${assetRecords.size}",
+                body = if (assetRecords.isEmpty()) "No images or video have been imported into this project's private asset library." else assetRecords.joinToString("\\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB" },
+                warning = assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }
+            )
+            OutlinedButton(onClick = { assetPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("IMPORT IMAGE / VIDEO ASSET")
+            }
+            if (assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }) {
+                OutlinedTextField(
+                    value = licenseEvidenceText,
+                    onValueChange = { licenseEvidenceText = it },
+                    label = { Text("License / commercial-use evidence") },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                )
+                assetRecords.filter { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }.forEach { asset ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(asset.id, color = PreviewText, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { clearAssetRights(asset.id) }, enabled = !busy && licenseEvidenceText.isNotBlank()) { Text("CLEAR RIGHTS") }
+                    }
+                }
+            }
+            StatusPanel(
+                title = "RESEARCH EVIDENCE REVIEW · ${evidenceRecords.size} CLAIMS",
+                body = if (evidenceRecords.isEmpty()) "No source-backed claims have been saved to this project's evidence ledger yet." else evidenceRecords.joinToString("\n\n") { "${it.claimId} · ${it.status}\n${it.claimText}\nSource: ${it.sourceTitle} · ${it.sourceUrl}\nEvidence: ${it.supportingExcerpt}" },
+                warning = evidenceRecords.any { it.status != CreatorClaimReviewStatus.VERIFIED }
+            )
+            evidenceRecords.filter { it.status == CreatorClaimReviewStatus.PENDING || it.status == CreatorClaimReviewStatus.NEEDS_MORE_SOURCES }.forEach { claim ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.VERIFIED) }, enabled = !busy) { Text("VERIFY") }
+                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.NEEDS_MORE_SOURCES) }, enabled = !busy) { Text("MORE SOURCES") }
+                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.REJECTED) }, enabled = !busy) { Text("REJECT") }
+                }
+            }
             StatusPanel(
                 title = "NARRATION INPUT",
                 body = if (narrationTracks.isEmpty()) {
@@ -490,25 +558,14 @@ fun CreatorTimelinePreviewScreen(
             )
         }
         StatusPanel(
-            title = "FINAL DELIVERY PACKAGE",
-            body = deliveryStatus,
-            warning = deliveryArchive == null
+            title = "YOUTUBE PUBLISHING · APPROVAL REQUIRED",
+            body = if (finalFile?.isFile == true) {
+                "Final documentary is ready locally and passed independent media QA. Next: prepare title, description, hashtags, tags, verified chapters, key points and thumbnail; review every field; connect Google OAuth; then approve upload and visibility. No ZIP is required."
+            } else {
+                "After final render and independent QA, DEADSHOT will prepare YouTube metadata for this video. Upload and publication must wait for your explicit approval."
+            },
+            warning = true
         )
-        Button(
-            onClick = ::packageDelivery,
-            enabled = !busy && finalFile?.isFile == true,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
-        ) {
-            Text("VALIDATE & CREATE FINAL DELIVERY ZIP")
-        }
-        deliveryArchive?.let { file ->
-            StatusPanel(
-                title = "DELIVERY ZIP VERIFIED",
-                body = "${file.name} · ${file.length() / (1024L * 1024L)} MiB · app-private storage.",
-                warning = false
-            )
-        }
         Text(
             "Preview/export currently use verified narration WAV only. Visual footage needs a trusted asset decoder and cleared source IDs; material claims need host-verified evidence. This screen never invents those inputs.",
             color = PreviewMuted,

@@ -19,6 +19,12 @@ import com.deadshot.ai.core.media.CreatorTimelineTrack
 import com.deadshot.ai.core.media.CreatorVisualTreatment
 import com.deadshot.ai.core.media.CreatorYuv420Converter
 import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
+import com.deadshot.ai.core.workflow.CreatorYouTubeMetadata
+import com.deadshot.ai.core.workflow.CreatorYouTubeChapter
+import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishRequest
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -152,6 +158,205 @@ class CreatorMediaEngineTest {
         assertEquals(480L, result.frameCount)
         assertEquals(10L, result.durationMillis)
         assertEquals(480L * 2L * 2L, format.dataBytes)
+    }
+
+    @Test
+    fun peakMasterNormalizesQuietPcmWithoutChangingDurationOrFormat() {
+        val source = File(temporary.root, "quiet.wav")
+        writePcm16Wav(source, 8_000, 1, ShortArray(8_000) { 4_000 })
+        val output = File(temporary.root, "mastered.wav")
+        val result = com.deadshot.ai.core.media.CreatorPcmPeakMaster().normalizeToWav(
+            source = source, destination = output, targetPeakDbfs = -6.0f
+        )
+        val format = CreatorPcmWavReader.inspect(output)
+        val samples = readPcm16(output, 1)
+        assertEquals(8_000L, result.sampleFrames)
+        assertEquals(8_000L, format.frameCount)
+        assertEquals(8_000, format.sampleRate)
+        assertEquals(1, format.channels)
+        assertTrue("Quiet input should be raised toward the target peak.", samples[100] in 15_900..16_800)
+        assertTrue(result.peakAfter <= 0.51f)
+        assertTrue(result.appliedGain > 1f)
+    }
+    @Test
+    fun peakMasterCancellationDoesNotCommitPartialWav() {
+        val source = File(temporary.root, "master-source.wav")
+        writePcm16Wav(source, 8_000, 1, ShortArray(40_000) { 2_000 })
+        val output = File(temporary.root, "cancelled-master.wav")
+        var checks = 0
+        try {
+            com.deadshot.ai.core.media.CreatorPcmPeakMaster().normalizeToWav(
+                source = source, destination = output,
+                checkActive = { checks += 1; if (checks == 3) throw java.util.concurrent.CancellationException("cancel master") }
+            )
+            fail("Peak mastering must stop when cancelled.")
+        } catch (_: java.util.concurrent.CancellationException) {
+            // expected
+        }
+        assertFalse(output.exists())
+        assertTrue(checks >= 3)
+        assertTrue(temporary.root.listFiles().orEmpty().none { it.name.endsWith(".part") })
+    }
+
+    @Test
+    fun peakMasterLeavesDigitalSilenceSilent() {
+        val source = File(temporary.root, "silence.wav")
+        writePcm16Wav(source, 8_000, 1, ShortArray(800))
+        val output = File(temporary.root, "silence-mastered.wav")
+        val result = com.deadshot.ai.core.media.CreatorPcmPeakMaster().normalizeToWav(source, output)
+        assertEquals(0f, result.peakBefore)
+        assertEquals(0f, result.peakAfter)
+        assertEquals(1f, result.appliedGain)
+        assertTrue(readPcm16(output, 1).all { it.toInt() == 0 })
+    }
+    @Test
+    fun pcmAnalyzerReportsPeakRmsClippingAndSilenceFrames() {
+        val source = File(temporary.root, "analysis.wav")
+        writePcm16Wav(source, 8_000, 2, shortArrayOf(
+            0, 0, 16_384, -16_384, Short.MAX_VALUE, Short.MIN_VALUE, 0, 0
+        ))
+        val report = com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer().analyze(source)
+        assertEquals(8_000, report.sampleRate)
+        assertEquals(2, report.channels)
+        assertEquals(4L, report.frameCount)
+        assertEquals(2L, report.clippedSampleCount)
+        assertEquals(2L, report.silentFrameCount)
+        assertTrue(report.samplePeak >= 0.999f)
+        assertTrue(report.rms > 0f)
+    }
+
+    @Test
+    fun trustedAssetLibraryImportsHashesAndResolvesPrivateCopy() {
+        val source = File(temporary.root, "source.png")
+        source.writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6))
+        val library = com.deadshot.ai.core.media.CreatorTrustedAssetLibrary(File(temporary.root, "private-assets"))
+        val record = library.importAsset(source, "scene-001", "owner-import:camera-roll")
+        assertEquals("image/png", record.mimeType)
+        assertEquals(6L, record.byteCount)
+        assertTrue(library.resolve("scene-001").isFile)
+        assertEquals(record.sha256, library.record("scene-001").sha256)
+        assertEquals(com.deadshot.ai.core.media.CreatorAssetRights.UNREVIEWED, library.record("scene-001").rights)
+        assertEquals("scene-001", library.listRecords().single().id)
+    }
+
+    @Test
+    fun trustedAssetLibraryRejectsTamperedAssetAndUnprovenRightsClearance() {
+        val source = File(temporary.root, "source.mp4")
+        source.writeBytes(byteArrayOf(9, 8, 7, 6))
+        val library = com.deadshot.ai.core.media.CreatorTrustedAssetLibrary(File(temporary.root, "private-assets"))
+        try {
+            library.importAsset(source, "scene-002", "owner-import:video", com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE)
+            fail("Commercial clearance without license evidence must be rejected.")
+        } catch (_: IllegalArgumentException) { }
+        library.importAsset(source, "scene-002", "owner-import:video")
+        library.setRights("scene-002", com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE, "License receipt #123")
+        assertEquals(com.deadshot.ai.core.media.CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE, library.record("scene-002").rights)
+        assertTrue("Explicitly cleared and intact assets should enter the trusted set.", "scene-002" in library.commerciallyClearedAssetIds())
+        library.resolve("scene-002").writeBytes(byteArrayOf(1, 1, 1, 1))
+        assertFalse("Tampered assets must be removed from the trusted set.", "scene-002" in library.commerciallyClearedAssetIds())
+        try {
+            library.resolve("scene-002")
+            fail("Modified asset must fail checksum verification.")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test
+    fun researchLedgerRequiresReviewerBeforeClaimEntersTrustedTimelineContext() {
+        val root = File(temporary.root, "project-evidence")
+        val ledger = com.deadshot.ai.core.media.CreatorResearchEvidenceLedger(root)
+        val assets = com.deadshot.ai.core.media.CreatorTrustedAssetLibrary(File(temporary.root, "assets"))
+        ledger.savePending("claim-venus-01", "Venus has a dense CO2 atmosphere.", "NASA Venus overview", "https://science.nasa.gov/venus/", "Venus has an extremely dense atmosphere composed mostly of carbon dioxide.")
+        assertFalse("Pending claims must not be trusted.", "claim-venus-01" in ledger.timelineTrustContext(assets).verifiedClaimIds)
+        ledger.review("claim-venus-01", com.deadshot.ai.core.media.CreatorClaimReviewStatus.VERIFIED, "owner-review", 1_800_000_000_000L)
+        assertTrue("Explicitly reviewed claims with evidence should enter the trust context.", "claim-venus-01" in ledger.timelineTrustContext(assets).verifiedClaimIds)
+        assertEquals("owner-review", ledger.load("claim-venus-01").reviewedBy)
+        assertEquals(1, ledger.listRecords().size)
+        assertEquals("claim-venus-01", ledger.listRecords().single().claimId)
+    }
+
+    @Test
+    fun deliveryPackagerWritesOnlyRequestedFinalArtifacts() {
+        fun file(name: String): File = File(temporary.root, name).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val documentary = file("documentary.mp4")
+        val shorts = listOf(file("short1.mp4"), file("short2.mp4"), file("short3.mp4"))
+        val videos = listOf(documentary) + shorts
+        val qaReceipts = videos.map { video ->
+            val hash = java.security.MessageDigest.getInstance("SHA-256").digest(video.readBytes()).joinToString("") { "%02x".format(it) }
+            com.deadshot.ai.core.media.CreatorIndependentMediaQaReceipt(video, hash, true, listOf("test"), emptyList())
+        }
+        val request = com.deadshot.ai.core.media.CreatorDeliveryPackageRequest(
+            finalDocumentary = documentary,
+            shorts = shorts,
+            metadataText = "MAIN DOCUMENTARY\nTitle: Venus\nDescription: ...\nHashtags: ...\nSHORT 1\nSHORT 2\nSHORT 3\nREFERENCES\nNASA",
+            thumbnailOptions = listOf(file("thumb1.png"), file("thumb2.png"), file("thumb3.png")),
+            videoQaReceipts = qaReceipts
+        )
+        val output = File(temporary.root, "delivery.zip")
+        val receipt = com.deadshot.ai.core.media.CreatorDeliveryPackager().packageFinal(request, output)
+        assertTrue(output.isFile)
+        assertEquals(8, receipt.entryNames.size)
+        java.util.zip.ZipFile(output).use { zip ->
+            val names = zip.entries().asSequence().map { it.name }.toSet()
+            assertEquals(8, names.size)
+            assertTrue("documentary/final-documentary.mp4" in names)
+            assertTrue("shorts/short-3.mp4" in names)
+            assertTrue("metadata-and-references.txt" in names)
+            assertTrue("thumbnails/thumbnail-3.png" in names)
+            assertFalse(names.any { it.contains("project") || it.endsWith(".part") })
+        }
+        assertEquals(output.length(), receipt.byteCount)
+        assertEquals(64, receipt.sha256.length)
+    }
+
+    @Test
+    fun independentMediaQaReopensMp4AndChecksActualTrackMetadata() {
+        val file = File(temporary.root, "qa-final.mp4").apply { writeBytes(ByteArray(2_048) { it.toByte() }) }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        val export = com.deadshot.ai.core.media.CreatorMp4ExportResult(
+            file = file, sizeBytes = file.length(), sha256 = digest, width = 1920, height = 1080,
+            frameRate = 30, durationMillis = 3_000, videoCodec = "video/avc", audioCodec = "audio/mp4a-latm",
+            videoEncoder = "test", audioEncoder = "test", audioSampleRate = 48_000, audioChannels = 2,
+            audioPeakDbfs = -1.0f, audioRmsDbfs = -18.0f, audioClippedSamples = 0L, audioSilentFrames = 0L
+        )
+        val probe = com.deadshot.ai.core.media.CreatorVideoMediaProbe {
+            com.deadshot.ai.core.media.CreatorVideoFacts(1920, 1080, 3_000, "video/avc", "audio/mp4a-latm", 48_000, 2, 30)
+        }
+        val trust = com.deadshot.ai.core.media.CreatorTimelineTrustContext(verifiedClaimIds = setOf("claim-1"))
+        val report = com.deadshot.ai.core.media.CreatorIndependentMediaQa(probe).inspect(project(), trust, export)
+        assertTrue(report.passed)
+        assertTrue(report.issues.isEmpty())
+        assertTrue(report.checks.any { it.contains("independently confirmed") })
+    }
+
+    @Test
+    fun mixerCancellationStopsBetweenChunksAndDoesNotCommitPartialOutput() {
+        val source = File(temporary.root, "long-narration.wav")
+        writePcm16Wav(source, 8_000, 1, ShortArray(12_000) { 6_000 })
+        val output = File(temporary.root, "cancelled-mix.wav")
+        var checks = 0
+
+        try {
+            CreatorPcmAudioMixer().mixToWav(
+                tracks = listOf(CreatorAudioMixTrack(source, CreatorAudioRole.NARRATION)),
+                destination = output,
+                outputSampleRate = 8_000,
+                outputChannels = 1,
+                checkActive = {
+                    checks += 1
+                    if (checks == 2) throw java.util.concurrent.CancellationException("Test cancellation")
+                }
+            )
+            fail("Mixer must stop when its caller is cancelled.")
+        } catch (_: java.util.concurrent.CancellationException) {
+            // expected
+        }
+
+        assertFalse("Cancelled mix must not replace/create the destination.", output.exists())
+        assertTrue("Cancellation must be checked at least once per chunk.", checks >= 2)
+        assertTrue(
+            "Temporary partial WAV files must be cleaned up.",
+            temporary.root.listFiles().orEmpty().none { it.name.endsWith(".part") }
+        )
     }
 
     @Test
@@ -407,6 +612,61 @@ class CreatorMediaEngineTest {
         } catch (_: IllegalArgumentException) {
             // expected
         }
+    }
+
+    @Test
+    fun youtubePublishRequiresApprovalBoundToExactVideoMetadataAndVisibility() {
+        val metadata = CreatorYouTubeMetadata(
+            title = "Venus: Earth's Evil Twin",
+            description = "A science documentary with verified references.",
+            hashtags = listOf("#Venus", "#SpaceScience"),
+            tags = listOf("Venus", "planet documentary"),
+            chapters = listOf(CreatorYouTubeChapter(0, "The mystery"), CreatorYouTubeChapter(45, "A hostile world")),
+            keyPoints = listOf("Venus has an extreme greenhouse atmosphere."),
+            categoryId = "27",
+            language = "en",
+            madeForKids = false,
+            thumbnailPath = null
+        )
+        val approval = CreatorYouTubePublishApproval(
+            videoSha256 = "a".repeat(64),
+            metadataSha256 = "b".repeat(64),
+            visibility = CreatorYouTubeVisibility.PRIVATE,
+            approvedAtEpochMillis = 1234L,
+            ownerConfirmed = true
+        )
+        val request = CreatorYouTubePublishRequest(
+            videoPath = "/private/final.mp4",
+            videoSha256 = "a".repeat(64),
+            metadata = metadata,
+            metadataSha256 = "b".repeat(64),
+            visibility = CreatorYouTubeVisibility.PRIVATE,
+            approval = approval
+        )
+        assertTrue(CreatorYouTubePublishGate.validate(request).isEmpty())
+        val changedMetadata = request.copy(metadataSha256 = "c".repeat(64))
+        assertTrue(CreatorYouTubePublishGate.validate(changedMetadata).any { it.contains("approval") })
+        val changedVisibility = request.copy(visibility = CreatorYouTubeVisibility.PUBLIC)
+        assertTrue(CreatorYouTubePublishGate.validate(changedVisibility).any { it.contains("approval") })
+    }
+
+    @Test
+    fun youtubeMetadataRejectsInvalidTitleAndNonChronologicalChapters() {
+        val metadata = CreatorYouTubeMetadata(
+            title = "x".repeat(101),
+            description = "Description",
+            hashtags = listOf("#valid"),
+            tags = emptyList(),
+            chapters = listOf(CreatorYouTubeChapter(60, "Later"), CreatorYouTubeChapter(30, "Earlier")),
+            keyPoints = emptyList(),
+            categoryId = "27",
+            language = "en",
+            madeForKids = false,
+            thumbnailPath = null
+        )
+        val errors = metadata.validate()
+        assertTrue(errors.any { it.contains("100 characters") })
+        assertTrue(errors.any { it.contains("chronological") })
     }
 
     private fun sha256ForTest(file: File): String =
