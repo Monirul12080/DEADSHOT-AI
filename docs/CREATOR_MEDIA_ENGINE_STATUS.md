@@ -20,7 +20,7 @@ This status describes the implementation present in the Creator Media Engine fea
 
 ## Remaining integration work
 
-1. **Trusted media asset provider:** connect the renderer to a private asset library that verifies SHA-256, provenance, rights and media decode, and returns the exact requested frame for video footage. Model-supplied paths must never be opened directly.
+1. **Asset-library hardening and QA:** the private asset registry, SHA-256/provenance checks, owner-recorded licence status, still-image decoding and on-demand video-frame provider are implemented and wired into preview/export. Validate large-file imports, corrupt media, decoder lifecycle, seek accuracy and sustained performance on the target phone.
 2. **Structured chart/map payloads:** add typed, source-linked datasets and deterministic chart/map rendering; current treatments intentionally show data-required placeholders.
 3. **Research-to-timeline mapping:** the owner can inspect evidence, compare claim wording with source excerpts, and verify/reject claims in the app. Mapping verified claim IDs to narration beats and visual clips remains to be wired.
 4. **Full soundtrack:** add trusted licensed music/ambience/SFX acquisition, provenance/licence checks, compressed-audio decode, stem balancing, noise processing and final loudness QA. The current Sound Designer creates the narration master stem only.
