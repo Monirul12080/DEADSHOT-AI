@@ -323,6 +323,7 @@ class CreatorPcmAudioMixer {
                         framePosition += framesThisChunk
                         onProgress?.invoke(framePosition, outputFrames)
                     }
+                    checkActive()
                     stream.flush()
                 }
 
@@ -331,6 +332,7 @@ class CreatorPcmAudioMixer {
                     file.write(wavHeader(outputSampleRate, outputChannels, dataBytes))
                     file.fd.sync()
                 }
+                checkActive()
                 try {
                     java.nio.file.Files.move(
                         temporary.toPath(), output.toPath(),
