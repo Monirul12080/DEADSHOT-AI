@@ -179,7 +179,7 @@ object CreatorWorkflowPlanFactory {
         step("channel", "youtube_channel_analyst", topic,
             "Prepare a competitor and audience research plan and measurable packaging hypotheses. Do not invent analytics or trend validation.", listOf("research", "packaging")),
         step("qa", "documentary_quality_controller", topic,
-            "Perform independent QA against actual artifacts, not production-agent self-reports: evidence ledger review status, asset hashes and license evidence, narration continuity, timeline beat/visual coverage, rendered MP4 metadata, audio metrics, file integrity and Shorts/thumbnail/package completeness. Separate passed, failed and not-run checks; never issue a final pass when required artifacts or evidence are absent.", listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")),
+            "Run CreatorIndependentMediaQa against the actual documentary and all three Short MP4 files to re-open and re-probe tracks, compare checksums and export receipts, and check evidence ledger review status, asset hashes/license evidence, narration continuity, timeline beat/visual coverage, codec/dimensions/duration/frame rate, audio metrics and file integrity. Issue a QA receipt only on pass; delivery packaging must reject any video without a matching unchanged receipt. Separate passed, failed and not-run checks; never issue a final pass when required artifacts or evidence are absent.", listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")),
         step("archive", "project_memory_archivist", topic,
             "Prepare a project manifest and version/archive checklist for the final package; do not claim files were saved or archived.", listOf("qa", "channel"))
     )
@@ -195,7 +195,7 @@ object CreatorWorkflowPlanFactory {
         step("edit", "professional_video_editor", topic, "Render an actual 1080x1920 H.264/AAC owner-review preview from the saved timeline; require explicit approval before final render and run duration, frame-rate, codec and 48 kHz stereo audio QC.", listOf("timeline", "visuals", "motion", "sound")),
         step("rights", "copyright_licensing_auditor", topic, "List asset rights and mark unverified licences.", listOf("visuals", "sound")),
         step("metadata", "thumbnail_metadata_strategist", topic, "Prepare accurate Short title, description, hashtags and thumbnail concepts.", listOf("script", "edit")),
-        step("qa", "documentary_quality_controller", topic, "Independently inspect actual Short files, source evidence, asset hashes/rights, narration continuity, timeline coverage, MP4 metadata, audio metrics and delivery integrity. Report pass/fail/not-run separately; never mark absent artifacts as passed.", listOf("research", "script", "edit", "rights", "metadata")),
+        step("qa", "documentary_quality_controller", topic, "Run CreatorIndependentMediaQa against each actual documentary/Short MP4 to re-open and re-probe its tracks, compare checksum and export receipt, and check source evidence, asset hashes/rights, narration continuity, timeline coverage and audio metrics. Issue a QA receipt only on pass; delivery packaging must reject any video without a matching unchanged QA receipt. Report pass/fail/not-run separately.", listOf("research", "script", "edit", "rights", "metadata")),
         step("archive", "project_memory_archivist", topic, "Prepare a version and delivery manifest; do not claim files were written.", listOf("qa"))
     )
 
