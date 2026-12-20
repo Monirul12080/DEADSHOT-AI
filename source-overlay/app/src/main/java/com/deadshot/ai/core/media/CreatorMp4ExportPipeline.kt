@@ -169,6 +169,10 @@ class CreatorMp4ExportPipeline(
                 onProgress = { completed, total -> onProgress?.invoke("AUDIO MASTER", completed, total) }
             )
             require(mastered.peakAfter <= 0.90f) { "Final audio peak mastering did not meet the requested ceiling." }
+            val audioQc = CreatorPcmAudioAnalyzer().analyze(masteredWav) { context.ensureActive() }
+            require(audioQc.clippedSampleCount == 0L && audioQc.samplePeak <= 0.90f) {
+                "Final audio QC failed: clipped=${audioQc.clippedSampleCount}, peak=${audioQc.peakDbfs} dBFS."
+            }
             context.ensureActive()
 
             onProgress?.invoke("AAC ENCODE", 0L, mixResult.frameCount)
