@@ -27,6 +27,7 @@ import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
+import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
@@ -42,14 +43,14 @@ class DeadshotRuntime(context: Context) {
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
 
-    // Fourteen specialists use bounded text/planning adapters; the research role is replaced by a dedicated open-scholarly search adapter.
+    // Specialist roles use bounded text/planning adapters unless a real media/research adapter is registered below.
     // Real external engines remain separately gated and are never implied by this registration.
     /**
      * All specialist roles are always available to the Master Brain as backend
      * text/planning adapters. A text adapter is not a substitute for its named
      * production engine: live research, media rendering, licence verification,
      * analytics, persistent project operations and device control remain blocked
-     * until their real integrations are installed and independently validated.
+     * until their real integrations are installed and independently validated. The sound designer currently produces a verified narration-only PCM master; full licensed music/ambience/SFX sourcing and mastering remain in progress.
      */
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
     private val modelAssistedTextSkillIds = professionalSkillProfiles
@@ -98,6 +99,13 @@ class DeadshotRuntime(context: Context) {
             CreatorVoiceoverSkill(
                 profile = voiceProfile,
                 engine = AndroidPlatformNarrationEngine(context.applicationContext)
+            )
+        )
+        val soundProfile = professionalSkillProfiles.first { it.id == "sound_designer" }
+        skillRegistry.register(
+            CreatorSoundDesignerSkill(
+                profile = soundProfile,
+                projectsRootDirectory = File(context.filesDir, "creator-projects")
             )
         )
         val timelineProfile = professionalSkillProfiles.first { it.id == "creator_timeline_materializer" }
