@@ -33,7 +33,11 @@ data class CreatorMp4ExportResult(
     val videoEncoder: String,
     val audioEncoder: String,
     val audioSampleRate: Int,
-    val audioChannels: Int
+    val audioChannels: Int,
+    val audioPeakDbfs: Float = Float.NEGATIVE_INFINITY,
+    val audioRmsDbfs: Float = Float.NEGATIVE_INFINITY,
+    val audioClippedSamples: Long = 0L,
+    val audioSilentFrames: Long = 0L
 )
 
 /**
@@ -252,7 +256,11 @@ class CreatorMp4ExportPipeline(
                 videoEncoder = video.codecName,
                 audioEncoder = aac.codecName,
                 audioSampleRate = facts.audioSampleRate,
-                audioChannels = facts.audioChannelCount
+                audioChannels = facts.audioChannelCount,
+                audioPeakDbfs = audioQc.peakDbfs,
+                audioRmsDbfs = audioQc.rmsDbfs,
+                audioClippedSamples = audioQc.clippedSampleCount,
+                audioSilentFrames = audioQc.silentFrameCount
             )
             onProgress?.invoke("COMPLETE", 1L, 1L)
             result
