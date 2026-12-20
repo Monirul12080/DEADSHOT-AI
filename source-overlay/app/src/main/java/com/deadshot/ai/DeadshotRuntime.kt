@@ -32,6 +32,9 @@ import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
+import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
+import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
@@ -39,6 +42,11 @@ import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
+    val youtubeChannelManager: CreatorYouTubeChannelManager = CreatorYouTubeApiClient(youtubeOAuthSession)
+    val youtubePublishJobStore = CreatorYouTubePublishJobStore(
+        File(context.filesDir, "creator-projects"),
+        AndroidKeystoreCreatorProjectDataProtector()
+    )
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
     val modelAssets = BundledModelAssets(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)
