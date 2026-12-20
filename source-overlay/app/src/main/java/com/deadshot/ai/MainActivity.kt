@@ -391,12 +391,17 @@ private fun CreatorStudioScreen(
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB77B35))
         ) {
             Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("RENDER ENGINE · BLOCKED", color = Color(0xFFFFC66D), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                Text("MOTION STUDIO · INTEGRATED / DEVICE QA PENDING", color = Color(0xFF76D6FF), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    "This build can prepare topic ideas, scripts and workflow plans. It cannot yet render a real documentary or Shorts video. The local timeline renderer, preview and MP4 export engine must pass QA before video production is marked available.",
+                    "The local engine can build editable timelines, render procedural motion graphics, create a proxy MP4 preview and export an approval-gated H.264/AAC MP4. Trusted footage/image decoding, structured chart/map rendering and sustained 2K testing on this phone are still pending.",
                     color = Silver, fontSize = 10.sp, lineHeight = 15.sp
                 )
-                Text("No video file will be claimed or packaged until a real render exists.", color = Muted, fontSize = 9.sp)
+                Text("A real output is reported only after the media probe verifies the rendered file.", color = Muted, fontSize = 9.sp)
+                OutlinedButton(
+                    onClick = onOpenEvidenceReview,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("OPEN RESEARCH EVIDENCE REVIEW") }
             }
         }
 
