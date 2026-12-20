@@ -1,32 +1,37 @@
 # Creator Media Engine — implementation status
 
-Reviewed: 2026-12-19
+Reviewed: 2026-12-20
 
-This document describes the current code in the stacked Creator Media Engine PR. It is not a claim of physical-device validation.
+This status describes the implementation present in the Creator Media Engine feature branch. It does not imply that the latest branch has passed CI or that hardware behavior has been verified on the target handset.
 
-## Implemented in this change set
+## Implemented
 
-- `CreatorTimelineProjectCodec`: version-1 JSON encode/decode for the timeline contract, with schema and payload bounds.
-- `CreatorTimelineProjectStore`: encrypted current timeline plus up to eight encrypted snapshots; atomic writes and fail-closed updates when a prior record cannot be decrypted.
-- `CreatorPcmWavReader` and `CreatorPcmAudioMixer`: streaming 16-bit PCM WAV decode, sample-rate conversion, mono/stereo mapping, gain, offsets, fades, and narration-aware music ducking.
-- `AndroidCreatorAacEncoder`: device AAC-LC encoding from a mixed PCM WAV stem.
-- `AndroidCreatorVideoEncoder`: device AVC/H.264 encoding from one rendered timeline frame at a time using bounded reusable YUV420 buffers.
-- `AndroidCreatorMp4Muxer`: copies the video and audio streams into one MP4 container.
-- `CreatorMp4ExportPipeline`: preview/timeline hash gate, preflight storage check, narration-duration check, progress stages, cancellation checks, codec/dimension/duration QC, and atomic final commit.
-- Regression tests for timeline encode/decode and encrypted version history, WAV parsing/resampling/ducking/fades, and YUV420 conversion.
+- `CreatorTimelineProjectCodec`: bounded version-1 timeline JSON encode/decode.
+- `CreatorTimelineProjectStore`: encrypted current timeline and version snapshots, with atomic writes and fail-closed recovery.
+- `CreatorTimelineMaterializerSkill`: compiles approved storyboard and motion notes plus SHA-256-verified narration WAV manifests into sentence/phrase-level editable timelines. It requires one generated motion scene per narration unit and does not invent media assets or research claim IDs.
+- `CreatorTimelineCanvasRenderer`: deterministic Canvas rendering for animated graphics, scientific-orbit illustrations, kinetic typography and split-screen comparisons. Still footage requires an owner-backed decoded asset provider; chart/map treatments remain explicit data-required placeholders.
+- `CreatorMp4PreviewPipeline` and `CreatorMp4ExportPipeline`: real AVC/AAC MP4 pipelines, proxy preview, preview/timeline hash binding, explicit owner approval, storage preflight, cancellation, media-probe QC and atomic output commit.
+- `CreatorTimelinePreviewScreen`: persisted project preview, playback/review, approval and final export surface. Preview approval is tied to the rendered preview and timeline hashes.
+- `CreatorPcmWavReader` and `CreatorPcmAudioMixer`: streaming PCM WAV decode, sample-rate conversion, mono/stereo mapping, gain, offsets, fades and narration-aware music ducking.
+- `CreatorSoundDesignerSkill`: real local 48 kHz stereo narration-master WAV generation from the verified narration manifest. It does not claim a complete soundtrack when no licensed music, ambience or SFX stems are supplied.
+- `CreatorResearchEvidenceLedger`: durable per-project claim/source records with explicit owner review. New records require bounded, credential-free HTTPS source URLs and supporting excerpts; only reviewed records with valid source metadata enter the trusted claim set.
+- `OpenScholarlyResearchRepository`: key-free Crossref and Europe PMC metadata search with bounded responses and provider errors. This is bibliographic discovery, not general-web verification or automatic proof that a claim is true.
+- Unit tests cover the above contracts, timeline materialisation, preview/export behavior, sound-design output and evidence review gates. Latest CI coverage must still be checked against the current PR head.
 
-## Still required before this is a usable Creator Studio feature
+## Remaining integration work
 
-1. **Scene materialisation:** turn the approved script/storyboard output into a complete typed `CreatorTimelineProject` and trusted claim/asset clearance records.
-2. **Asset provider:** implement a private-store resolver that verifies asset hashes/rights and returns still images or the exact decoded source-video frame for each requested timeline frame. No arbitrary model-supplied paths.
-3. **Preview UI:** add a scrubber/preview surface over a persisted timeline, create a real preview artifact, and issue the `CreatorPreviewApproval` receipt only after an explicit owner approval.
-4. **UI/controller integration:** load/save timelines alongside existing Creator History, show render progress and errors, support cancellation/resume, and expose final export from the approved project.
-5. **Physical device QA:** test supported AVC/AAC encoder discovery, playback, real track duration, sustained 1080p and 2K speed, heat, battery, free-space recovery, and cancellation on the Infinix HOT 11S / Android 11.
+1. **Trusted media asset provider:** connect the renderer to a private asset library that verifies SHA-256, provenance, rights and media decode, and returns the exact requested frame for video footage. Model-supplied paths must never be opened directly.
+2. **Structured chart/map payloads:** add typed, source-linked datasets and deterministic chart/map rendering; current treatments intentionally show data-required placeholders.
+3. **Research-to-timeline mapping UI:** let the owner inspect pending evidence, compare claim wording with source excerpts, review/reject claims and map verified claim IDs to narration beats and visual clips. The ledger exists, but the complete owner-facing workflow is not yet wired.
+4. **Full soundtrack:** add trusted licensed music/ambience/SFX acquisition, provenance/licence checks, compressed-audio decode, stem balancing, noise processing and final loudness QA. The current Sound Designer creates the narration master stem only.
+5. **Device acceptance:** verify codec availability, sustained 1080p/2K rendering, playback, thermal/battery behavior, cancellation and storage recovery on the Infinix HOT 11S / Android 11. CI compilation alone cannot establish this.
+6. **Release validation:** run the complete test/build workflow against the latest feature-branch commit and resolve every failure before treating the feature as ready.
 
 ## Honest limitations
 
-- Chart/map treatments still display a data-required placeholder until typed verified datasets are added.
-- Audio inputs currently need real 16-bit PCM WAV files. No compressed music decoder, source separation, automatic sound-effect search, or smart loudness analysis has been implemented.
-- Audio stems are resampled to 48 kHz stereo for final export. The mixer is bounded-memory, but long mixes still require enough free disk space for temporary WAV/AAC streams.
-- The current MP4 pipeline is a real codec/muxer implementation, but CI compilation does not prove hardware encoder availability or stable sustained 2K performance on the target handset.
-- No local text-to-video diffusion, cloud renderer, root access, paid service, 4K export, automatic upload or publishing is included.
+- Scene timing is proportionally estimated within verified narration chunks; word-level forced alignment is not claimed.
+- Procedural animation is real rendered motion, but it is not generative video footage. External footage/images need the trusted asset provider.
+- Chart/map treatments remain placeholders until structured verified data is attached.
+- Audio inputs currently require 16-bit PCM WAV files. The full cinematic soundtrack and automated SFX/music sourcing are not implemented.
+- The YouTube adapter, Android OAuth, dashboard, resumable upload recovery and WorkManager publishing workflow are documented separately in `YOUTUBE_AUTONOMOUS_PUBLISHING.md`.
+- No claim is made that the latest PR has passed CI or that the target-device APK has been accepted.
