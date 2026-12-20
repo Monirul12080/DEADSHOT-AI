@@ -14,7 +14,7 @@ enum class CreatorYouTubeCapability {
 }
 
 enum class CreatorYouTubeActionKind {
-    UPLOAD, EDIT_METADATA, CHANGE_VISIBILITY, SCHEDULE,
+    UPLOAD, UPLOAD_THUMBNAIL, EDIT_METADATA, CHANGE_VISIBILITY, SCHEDULE,
     REPLY_COMMENT, DELETE_COMMENT, HOLD_COMMENT, MARK_COMMENT_SPAM,
     CREATE_PLAYLIST, EDIT_PLAYLIST, ADD_TO_PLAYLIST, REMOVE_FROM_PLAYLIST
 }
@@ -137,6 +137,7 @@ interface CreatorYouTubeChannelManager {
 object CreatorYouTubeAutomationPolicy {
     fun approvalMode(action: CreatorYouTubeActionKind): CreatorYouTubeApprovalMode = when (action) {
         CreatorYouTubeActionKind.UPLOAD,
+        CreatorYouTubeActionKind.UPLOAD_THUMBNAIL,
         CreatorYouTubeActionKind.EDIT_METADATA,
         CreatorYouTubeActionKind.CHANGE_VISIBILITY,
         CreatorYouTubeActionKind.SCHEDULE,
