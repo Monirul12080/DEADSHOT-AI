@@ -205,7 +205,7 @@ object ProfessionalSkillCatalog {
         ProfessionalSkillProfile(
             "sound_designer", "Professional Sound Designer",
             "Build a cinematic, balanced and technically clean soundscape around narration.",
-            listOf("ffmpeg_audio_graph", "audio_loudness_meter", "noise_reduction", "licensed_audio_library"),
+            listOf("pcm_wav_mixer", "ffmpeg_audio_graph", "audio_loudness_meter", "noise_reduction", "licensed_audio_library"),
             listOf("dialogue stem", "music and ambience stems", "SFX stem", "final mix"),
             listOf(
                 g("dialogue_clarity", "Narration remains intelligible over all other audio."),
@@ -355,6 +355,8 @@ object ProfessionalSkillCatalog {
      *   scene timeline, but does not verify external claims or clear asset rights.
      * - professional_video_editor renders a hash-verified 960p H.264/AAC review MP4;
      *   final export still needs explicit owner approval and trusted claim/rights records.
+     * - sound_designer creates a hash-verified stereo PCM narration master with the
+     *   local mixer; licensed music/ambience/SFX sourcing and mastering remain incomplete.
      * - the remaining specialist roles have bounded model-assisted text/planning
      *   adapters only; their full production engines are not integrated.
      */
