@@ -188,7 +188,7 @@ class CreatorYouTubeApiClient(
 
     override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE); require(file.isFile && file.length() in 1..2_000_000L)
-        approve(approval, CreatorYouTubeActionKind.EDIT_METADATA, videoId, sha("thumbnail:$videoId:${fileSha(file)}"))
+        approve(approval, CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, videoId, sha("thumbnail:$videoId:${fileSha(file)}"))
         val c = URL("$UPLOAD_URL/thumbnails/set?videoId=${enc(videoId)}").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Authorization", "Bearer $t")
         require(file.extension.lowercase() in setOf("jpg", "jpeg", "png")) { "Thumbnail must be JPG or PNG." }
