@@ -57,6 +57,7 @@ import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifact
 import com.deadshot.ai.core.media.CreatorTimelineProject
+import com.deadshot.ai.core.media.CreatorTimelineClaimMapper
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
@@ -328,16 +329,17 @@ fun CreatorTimelinePreviewScreen(
             errorMessage = "Only owner-verified claim IDs can be linked: ${unknown.joinToString()}"
             return
         }
-        val updated = selected.copy(
-            narrationBeats = selected.narrationBeats.map { beat ->
-                if (beat.id == beatId) beat.copy(claimIds = requestedIds) else beat
-            },
-            clips = selected.clips.map { clip ->
-                if (clip.track.isVisual && beatId in clip.beatIds) {
-                    clip.copy(claimIds = requestedIds)
-                } else clip
-            }
-        )
+        val updated = try {
+            CreatorTimelineClaimMapper.mapVerifiedClaims(
+                project = selected,
+                beatId = beatId,
+                claimIds = requestedIds,
+                verifiedClaimIds = verifiedIds
+            )
+        } catch (failure: IllegalArgumentException) {
+            errorMessage = failure.message ?: "Research mapping is invalid."
+            return
+        }
         busy = true
         errorMessage = ""
         renderJob = scope.launch {
