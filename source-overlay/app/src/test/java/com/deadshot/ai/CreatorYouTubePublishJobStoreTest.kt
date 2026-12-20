@@ -53,10 +53,13 @@ class CreatorYouTubePublishJobStoreTest {
         assertEquals(1, store.get("youtube-job-001")!!.attempts)
     }
 
-    @Test fun failedUploadCanRetryWithSameUnchangedApproval() {
+    @Test fun failedUploadRequiresFreshApprovalBeforeRetry() {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         store.saveDraft(job()); store.approve("youtube-job-001", approval())
         store.beginUpload("youtube-job-001"); store.markFailed("youtube-job-001", "Network interrupted")
+        try { store.beginUpload("youtube-job-001"); fail("Failure must invalidate the old approval.") }
+        catch (_: IllegalStateException) { }
+        store.approve("youtube-job-001", approval())
         assertEquals(CreatorYouTubeJobState.UPLOAD_PENDING, store.beginUpload("youtube-job-001").state)
         assertEquals(2, store.get("youtube-job-001")!!.attempts)
     }
@@ -80,6 +83,25 @@ class CreatorYouTubePublishJobStoreTest {
         try {
             store.approve("youtube-job-001", expired)
             fail("Expired approval must be rejected.")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+
+    @Test fun publishedJobCannotBeResetAndUploadedAgain() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job())
+        store.approve("youtube-job-001", approval())
+        store.beginUpload("youtube-job-001")
+        store.markUploadedPrivate("youtube-job-001", "youtube-video-123")
+        store.approveVisibilityChange("youtube-job-001", approval(CreatorYouTubeVisibility.PUBLIC))
+        store.markPublished("youtube-job-001")
+        try {
+            store.saveDraft(job())
+            fail("A published job must never be reset to DRAFT.")
+        } catch (_: IllegalStateException) { }
+        try {
+            store.approve("youtube-job-001", approval())
+            fail("A published job must not receive a new upload approval.")
         } catch (_: IllegalArgumentException) { }
     }
 
