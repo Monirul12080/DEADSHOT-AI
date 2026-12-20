@@ -545,7 +545,7 @@ class CreatorTimelineCanvasRenderer(
     }
 
     companion object {
-        const val VERSION = "0.1.0-canvas"
+        const val VERSION = "0.2.0-orbital-motion"
         private const val MAX_LONG_EDGE = 2_560
         private const val MAX_SHORT_EDGE = 1_440
         private const val MAX_PREVIEW_PIXELS = 3_686_400L
