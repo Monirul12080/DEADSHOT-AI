@@ -91,9 +91,14 @@ class CreatorPcmPeakMaster {
                 }
                 RandomAccessFile(temp, "rw").use { file -> file.fd.sync() }
                 checkActive()
-                java.nio.file.Files.move(temp.toPath(), output.toPath(),
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                try {
+                    java.nio.file.Files.move(temp.toPath(), output.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: Exception) {
+                    java.nio.file.Files.move(temp.toPath(), output.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
                 val after = min(1f, peak * gain)
                 return CreatorPcmMasteringResult(output, peak, after, gain, format.frameCount)
             } catch (error: Exception) {
