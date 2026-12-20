@@ -230,6 +230,7 @@ class CreatorMediaEngineTest {
         assertTrue(library.resolve("scene-001").isFile)
         assertEquals(record.sha256, library.record("scene-001").sha256)
         assertEquals(com.deadshot.ai.core.media.CreatorAssetRights.UNREVIEWED, library.record("scene-001").rights)
+        assertEquals("scene-001", library.listRecords().single().id)
     }
 
     @Test
