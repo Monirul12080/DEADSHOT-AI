@@ -16,6 +16,7 @@ class CreatorAndroidAssetFrameProvider(
 ) : CreatorTimelineAssetFrameProvider, AutoCloseable {
     private var cachedVideoId: String? = null
     private var cachedVideoFrame: Bitmap? = null
+    private var cachedFrameIndex: Long? = null
 
     init { require(frameRate > 0.0 && frameRate <= 60.0) }
 
@@ -28,32 +29,49 @@ class CreatorAndroidAssetFrameProvider(
         }
         val file = library.resolve(asset.id)
         return when (record.mimeType) {
-            "image/jpeg", "image/png", "image/webp" -> BitmapFactory.decodeFile(file.absolutePath)
+            "image/jpeg", "image/png", "image/webp" -> {
+                if (cachedVideoId == asset.id && cachedVideoFrame != null && !cachedVideoFrame!!.isRecycled) {
+                    cachedVideoFrame
+                } else {
+                    clearCachedFrame()
+                    BitmapFactory.decodeFile(file.absolutePath)?.also {
+                        cachedVideoId = asset.id
+                        cachedFrameIndex = -1L
+                        cachedVideoFrame = it
+                    }
+                }
+            }
             "video/mp4", "video/webm" -> decodeVideoFrame(asset.id, file, timelineFrame)
             else -> throw IllegalArgumentException("Asset ${asset.id} is not a supported visual image/video.")
         }
     }
 
     private fun decodeVideoFrame(id: String, file: File, timelineFrame: Long): Bitmap? {
-        if (cachedVideoId == id && cachedVideoFrame != null && !cachedVideoFrame!!.isRecycled) {
-            cachedVideoFrame!!.recycle()
-            cachedVideoFrame = null
-        }
+        if (cachedVideoId == id && cachedFrameIndex == timelineFrame &&
+            cachedVideoFrame != null && !cachedVideoFrame!!.isRecycled
+        ) return cachedVideoFrame
+        clearCachedFrame()
         val timeUs = (timelineFrame.toDouble() * 1_000_000.0 / frameRate).toLong()
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(file.absolutePath)
             retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)?.also {
                 cachedVideoId = id
+                cachedFrameIndex = timelineFrame
                 cachedVideoFrame = it
             }
         } finally { retriever.release() }
     }
 
-    @Synchronized
-    override fun close() {
+    private fun clearCachedFrame() {
         cachedVideoFrame?.takeUnless { it.isRecycled }?.recycle()
         cachedVideoFrame = null
         cachedVideoId = null
+        cachedFrameIndex = null
+    }
+
+    @Synchronized
+    override fun close() {
+        clearCachedFrame()
     }
 }
