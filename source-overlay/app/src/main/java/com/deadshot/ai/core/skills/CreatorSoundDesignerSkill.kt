@@ -55,7 +55,18 @@ class CreatorSoundDesignerSkill(
         require(result.output.isFile && result.output.length() >= 44L + result.dataBytes) {
             "PCM mixer did not produce a complete WAV file."
         }
-        val digest = sha256(result.output)
+        val masteredOutput = File(outputDirectory, "narration-master.wav")
+        val mastering = CreatorPcmPeakMaster().normalizeToWav(
+            source = result.output,
+            destination = masteredOutput,
+            targetPeakDbfs = -1.0f,
+            maxGain = 4.0f
+        )
+        val analysis = CreatorPcmAudioAnalyzer().analyze(masteredOutput)
+        require(analysis.clippedSampleCount == 0L) {
+            "Peak-mastered narration contains clipped PCM samples."
+        }
+        val digest = sha256(masteredOutput)
         Result.success(
             buildString {
                 appendLine("[REAL LOCAL PCM SOUND MIX GENERATED]")
@@ -65,7 +76,7 @@ class CreatorSoundDesignerSkill(
                 appendLine("Format: ${result.sampleRate} Hz · ${result.channels}-channel · 16-bit PCM WAV")
                 appendLine("Duration: ${result.durationMillis} ms")
                 appendLine("Frames: ${result.frameCount}")
-                appendLine("Bytes: ${result.output.length()}")
+                appendLine("Bytes: ${masteredOutput.length()}")
                 appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; applied gain: ${mastering.appliedGain}")
                 appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
                 appendLine("SHA-256: $digest")
