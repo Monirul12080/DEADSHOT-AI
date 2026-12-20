@@ -20,7 +20,7 @@ class CreatorPcmWaveMixerTest {
             val first = File(dir, "narration.wav")
             val second = File(dir, "music.wav")
             val output = File(dir, "mix.wav")
-            writeWave(first, ShortArray(480) { 8_000 })
+            writeWave(first, ShortArray(2_080) { 8_000 })
             writeWave(second, ShortArray(480) { 4_000 })
 
             val result = CreatorPcmWaveMixer.mix(
