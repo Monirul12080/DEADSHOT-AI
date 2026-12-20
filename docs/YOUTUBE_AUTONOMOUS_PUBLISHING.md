@@ -31,7 +31,7 @@ The current feature branch contains the following implementation pieces:
 - `CreatorYouTubePublishJobStore.kt`: encrypted publishing job journal and retry state.
 - `CreatorYouTubeMetadataDraftFactory.kt`: metadata draft generation from available timeline and verified evidence.
 
-**Not yet complete / not verified:** the repository still needs a concrete Android Google OAuth authorization + refresh-token session implementation, an owner-facing Compose channel dashboard, durable resumable-session recovery, WorkManager orchestration, and end-to-end/device validation. The API adapter is not usable against a real account until a valid OAuth session with the required scopes is supplied. No live channel action is claimed by this document.
+**Integrated in this branch:** Google Identity Services Android OAuth authorization is now wired to the Security screen. It requests YouTube read, upload, account-management and Analytics scopes; the owner completes consent in Google. The app keeps the short-lived access token in memory and calls Google Identity authorize() again to obtain a fresh token after expiry. It does not store a refresh token or client secret on-device. The API adapter is still not usable until the owner configures the Android OAuth client for package com.deadshot.ai and the exact signing certificate, installs the resulting APK, and completes consent. The account/channel identity must then be verified by loading the channel profile. No live channel action is claimed.
 
 ## YouTube metadata requirements
 - Main documentary and each Short receive separate metadata drafts.
@@ -48,7 +48,7 @@ The current feature branch contains the following implementation pieces:
 3. Configure the OAuth consent screen and publish/test it according to Google's current requirements.
 4. Register an Android OAuth client for application ID `com.deadshot.ai` using the exact signing-certificate SHA-1 fingerprint of the build being installed. Debug and release signing certificates are different; register the one actually used.
 5. Request only the scopes required by the selected feature. The adapter checks scopes before calls. Typical scope families include YouTube read/manage/upload and YouTube Analytics read-only. The app must explain consent and allow the owner to disconnect.
-6. Do not place a client secret, access token, refresh token, or service-account private key in source control, APK resources, logs, or ordinary preferences. Use the supported Android authorization flow and Android Keystore-backed secure storage for any persisted credentials.
+6. Do not place a client secret, access token, refresh token, or service-account private key in source control, APK resources, logs, or ordinary preferences. Use the supported Google Identity Android authorization flow. The current on-device implementation stores no long-lived refresh token or client secret; short-lived access tokens remain in memory and are reacquired through Google Identity after expiry.
 
 The application ID and signing fingerprint must match the installed APK. A successful Google Cloud setup alone does not mean the Android app has completed OAuth integration.
 
@@ -67,3 +67,7 @@ The application ID and signing fingerprint must match the installed APK. A succe
 ## Studio audio integration status
 
 The Master Brain now registers a real local Sound Designer stage. It loads the latest SHA-256-verified offline narration manifest and uses the bounded-memory PCM mixer to create a stereo 48 kHz narration master WAV in app-private project storage. A unit test covers this execution path. This is a genuine audio render, but it is not the finished cinematic soundtrack: licensed music, ambience, SFX acquisition, provenance verification, noise processing and final loudness/mastering still need their dedicated engines and QA.
+
+
+## Metadata materialization
+The upload/update adapter now writes verified scene chapters into the description only when the timeline contains at least three chronologically spaced chapters beginning at 0:00. It appends the approved hashtags to the description (hashtags are not a separate YouTube API field) and enforces the 5,000-character description, 15-hashtag and 500-character combined-tag limits before mutation.
