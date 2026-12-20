@@ -161,6 +161,37 @@ class CreatorMediaEngineTest {
     }
 
     @Test
+    fun pcmMixerCancellationDoesNotCommitPartialWavOrLeaveTemporaryFiles() {
+        val source = File(temporary.root, "mixer-cancel-source.wav")
+        writePcm16Wav(source, 8_000, 1, ShortArray(12_000) { 3_000 })
+        val output = File(temporary.root, "mixer-cancelled.wav")
+        var checks = 0
+
+        try {
+            CreatorPcmAudioMixer().mixToWav(
+                tracks = listOf(CreatorAudioMixTrack(source, CreatorAudioRole.NARRATION)),
+                destination = output,
+                outputSampleRate = 8_000,
+                outputChannels = 2,
+                checkActive = {
+                    checks += 1
+                    if (checks == 2) throw java.util.concurrent.CancellationException("cancel PCM mix")
+                }
+            )
+            fail("PCM mixing must stop when the job is cancelled.")
+        } catch (_: java.util.concurrent.CancellationException) {
+            // expected
+        }
+
+        assertFalse("A cancelled mix must not publish a partial WAV.", output.exists())
+        assertTrue("The mixer must check cancellation between bounded chunks.", checks >= 2)
+        assertTrue(
+            "Temporary PCM output must be removed after cancellation.",
+            temporary.root.listFiles().orEmpty().none { it.name.endsWith(".part") }
+        )
+    }
+
+    @Test
     fun peakMasterNormalizesQuietPcmWithoutChangingDurationOrFormat() {
         val source = File(temporary.root, "quiet.wav")
         writePcm16Wav(source, 8_000, 1, ShortArray(8_000) { 4_000 })
