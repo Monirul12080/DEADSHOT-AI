@@ -212,7 +212,10 @@ class CreatorYouTubeApiClient(
     /** Resumable MP4 upload; returns only after YouTube confirms a video ID. */
     override suspend fun uploadVideo(file: File, metadata: CreatorYouTubeMetadata, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(SCOPE_UPLOAD)
-        require(file.isFile && file.length() > 0 && metadata.validate().isEmpty())
+        require(file.isFile && file.length() > 0 && file.extension.equals("mp4", ignoreCase = true)) {
+            "YouTube upload requires a verified MP4 file."
+        }
+        require(metadata.validate().isEmpty())
         require(visibility == CreatorYouTubeVisibility.PRIVATE) {
             "New uploads must be staged as private. Use a separate fresh owner approval to publish or schedule the uploaded video."
         }
@@ -249,8 +252,10 @@ class CreatorYouTubeApiClient(
     override suspend fun uploadThumbnail(videoId: String, file: File, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE); require(file.isFile && file.length() in 1..2_000_000L)
         approve(approval, CreatorYouTubeActionKind.UPLOAD_THUMBNAIL, videoId, sha("thumbnail:$videoId:${fileSha(file)}"))
+        require(videoId.isNotBlank())
         val c = URL("$UPLOAD_URL/thumbnails/set?videoId=${enc(videoId)}").openConnection() as HttpURLConnection
-        c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Authorization", "Bearer $t")
+        c.requestMethod = "POST"; c.doOutput = true; c.instanceFollowRedirects = false
+        c.setRequestProperty("Authorization", "Bearer $t")
         require(file.extension.lowercase() in setOf("jpg", "jpeg", "png")) { "Thumbnail must be JPG or PNG." }
         c.setRequestProperty("Content-Type", if (file.extension.equals("png", true)) "image/png" else "image/jpeg")
         try {
@@ -282,7 +287,7 @@ class CreatorYouTubeApiClient(
     private fun delete(t: String, u: String) { request(t, u, "DELETE") }
     private fun request(t: String, u: String, method: String, body: JSONObject? = null): JSONObject {
         val c = URL(u).openConnection() as HttpURLConnection
-        c.requestMethod = method; c.connectTimeout = 15000; c.readTimeout = 60000
+        c.requestMethod = method; c.instanceFollowRedirects = false; c.connectTimeout = 15000; c.readTimeout = 60000
         c.setRequestProperty("Authorization", "Bearer $t")
         if (body != null) { c.doOutput = true; c.setRequestProperty("Content-Type", "application/json; charset=UTF-8") }
         try {
