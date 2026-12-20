@@ -54,7 +54,7 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         validateId(claimId)
         val file = File(root, "$claimId.properties")
         require(file.isFile) { "Research claim evidence does not exist." }
-        val p = Properties().apply { FileInputStream(file).use(::load) }
+        val p = Properties().apply { FileInputStream(file).use { load(it) } }
         return CreatorResearchEvidence(
             p.required("claimId"), p.required("claimText"), p.required("sourceTitle"),
             p.required("sourceUrl"), p.required("supportingExcerpt"), p.getProperty("publishedDate").ifEmptyNull(),
