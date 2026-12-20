@@ -154,7 +154,7 @@ object CreatorWorkflowPlanFactory {
 
     private fun documentarySteps(topic: String) = listOf(
         step("research", "research_verification", topic,
-            "Build a traceable claim ledger, identify primary/authoritative source requirements, and clearly mark every fact that still needs live source verification."),
+            "Persist each factual claim and its exact HTTP(S) source URL, source title, supporting excerpt and publication date in the project evidence ledger. Keep claims PENDING until an explicit reviewer records a decision; only VERIFIED ledger entries may enter timeline trust. Never mark a claim verified merely because a model generated it."),
         step("story", "documentary_story_architect", topic,
             "Design a compelling evidence-faithful long-form documentary story arc, hook, chapter map and retention payoffs.", listOf("research")),
         step("script", "documentary_scriptwriter", topic,
@@ -166,12 +166,12 @@ object CreatorWorkflowPlanFactory {
         step("voice", "voice_director", topic,
             "Generate real WAV narration files from the exact marked spoken-narration block in the completed script step. Use one consistent offline primary Android TTS voice across every chunk. Report the actual selected voice, chunk paths and SHA-256 manifest. Never claim synthesis succeeded unless valid WAV files exist.\nNARRATION_LANGUAGE: en-US", listOf("script")),
         step("timeline", "creator_timeline_materializer", topic,
-            "Compile the exact script, storyboard and motion direction into a saved editable frame-based timeline. Match every verified offline narration WAV chunk to one continuous moving visual beat. Use only built-in procedural visual treatments; do not invent assets, measurements, sources or claim verification.\nCANVAS_PROFILE: LANDSCAPE_1920X1080",
+            "Compile the exact script, storyboard and motion direction into a saved editable frame-based timeline. Match every offline narration WAV chunk to its continuous moving visual beat. Resolve imported footage/images only by trusted asset ID through the app-private asset library; verify SHA-256 and provenance. Use the Android frame provider for real decoded image/video frames. Do not open model-provided paths or invent assets, measurements, sources or rights.\nCANVAS_PROFILE: LANDSCAPE_1920X1080",
             listOf("script", "storyboard", "motion", "voice")),
         step("sound", "sound_designer", topic,
-            "Design the dialogue, music, ambience and SFX soundscape, mix targets and audio quality checks. Do not claim audio was rendered.", listOf("voice", "storyboard")),
+            "Build the actual PCM audio mix from available WAV tracks with timeline offsets, fades and narration-aware ducking. Run peak mastering and streaming PCM analysis before AAC encoding; report measured peak/RMS/clipping/silence metrics. Never claim music/SFX assets exist unless files are present and rights are recorded. Clearly report missing sources.", listOf("voice", "storyboard")),
         step("edit", "professional_video_editor", topic,
-            "Create a detailed timecoded edit and 2K maximum render plan with proxy-preview checks, scene continuity and no long static-image stretches. Do not claim a video was rendered.", listOf("timeline", "storyboard", "motion", "voice", "sound")),
+            "Use the real timeline renderer, PCM/AAC/H.264/MP4 pipeline. Render owner-review preview first; require explicit approval before final render. Enforce the 2K ceiling, timeline hash, codec, dimensions, duration, frame rate and 48 kHz stereo QC. Do not call a plan a rendered video.", listOf("timeline", "storyboard", "motion", "voice", "sound")),
         step("rights", "copyright_licensing_auditor", topic,
             "Create an asset provenance and licensing checklist. Mark all real asset licences as unverified until evidence is supplied.", listOf("storyboard", "sound", "edit")),
         step("packaging", "thumbnail_metadata_strategist", topic,
@@ -179,7 +179,7 @@ object CreatorWorkflowPlanFactory {
         step("channel", "youtube_channel_analyst", topic,
             "Prepare a competitor and audience research plan and measurable packaging hypotheses. Do not invent analytics or trend validation.", listOf("research", "packaging")),
         step("qa", "documentary_quality_controller", topic,
-            "Perform a text-level editorial review of the available research, script, storyboard, sound/edit plans and rights checklist. Clearly separate reviewed text from media checks that still require real rendered files.", listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")),
+            "Perform independent QA against actual artifacts, not production-agent self-reports: evidence ledger review status, asset hashes and license evidence, narration continuity, timeline beat/visual coverage, rendered MP4 metadata, audio metrics, file integrity and Shorts/thumbnail/package completeness. Separate passed, failed and not-run checks; never issue a final pass when required artifacts or evidence are absent.", listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")),
         step("archive", "project_memory_archivist", topic,
             "Prepare a project manifest and version/archive checklist for the final package; do not claim files were saved or archived.", listOf("qa", "channel"))
     )
