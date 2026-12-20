@@ -60,7 +60,7 @@ class CreatorYouTubePublishJobStoreTest {
         assertEquals(2, store.get("youtube-job-001")!!.attempts)
     }
 
-    @Test fun changedVideoOrMetadataCannotReuseAnApproval() {
+    @Test fun savingChangedVideoCreatesAnUnapprovedDraft() {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         store.saveDraft(job())
         store.approve("youtube-job-001", CreatorYouTubePublishApproval(
@@ -68,9 +68,12 @@ class CreatorYouTubePublishJobStoreTest {
             System.currentTimeMillis(), true
         ))
         val changed = store.get("youtube-job-001")!!.copy(videoSha256 = "c".repeat(64))
+        val draft = store.saveDraft(changed)
+        assertEquals(CreatorYouTubeJobState.DRAFT, draft.state)
+        assertNull(draft.approval)
         try {
-            store.saveDraft(changed)
-            fail("Changed video must be treated as a new unapproved draft.")
-        } catch (_: IllegalArgumentException) { }
+            store.beginUpload("youtube-job-001")
+            fail("Changed video must not reuse the previous approval.")
+        } catch (_: IllegalStateException) { }
     }
 }
