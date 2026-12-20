@@ -256,6 +256,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                     }
                 )
             }
+            composable("research-evidence") {
+                CreatorResearchEvidenceScreen(onBack = { nav.popBackStack() })
+            }
             composable("creator-preview/{projectId}") { entry ->
                 val projectId = entry.arguments?.getString("projectId").orEmpty()
                 CreatorTimelinePreviewScreen(
@@ -265,7 +268,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
             }
             composable("studio") {
                 CreatorStudioScreen(
-                    brain = runtime.brain
+                    brain = runtime.brain,
+                    onOpenEvidenceReview = { nav.navigate("research-evidence") }
                 ) { format, topic, channelId, channelName, channelProfile ->
                     studioPrompt = buildString {
                         appendLine("START AUTONOMOUS CONTENT WORKFLOW — DEADSHOT CREATOR STUDIO")
@@ -314,6 +318,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
 @Composable
 private fun CreatorStudioScreen(
     brain: com.deadshot.ai.core.brain.DeadshotBrain,
+    onOpenEvidenceReview: () -> Unit,
     onStartProject: (String, String, String, String, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -375,7 +380,7 @@ private fun CreatorStudioScreen(
             DeadshotOrb(compact = true)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("CREATOR STUDIO", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                Text("Plan now · real video renderer still pending", color = Color(0xFFFFC66D), fontSize = 10.sp)
+                Text("Motion Studio · preview-first · 2K export ceiling", color = Muted, fontSize = 10.sp)
             }
         }
 
