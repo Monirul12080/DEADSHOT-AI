@@ -4,7 +4,7 @@
 **Architecture decision:** One local Android engine, one APK, one Master Brain.  
 **Target:** Infinix HOT 11S class device, Android 11 / ARM64 / 6 GB RAM / 128 GB storage / no root.  
 **Budget:** Free-first; no paid API, remote GPU, hosted renderer, cloud inference or external worker is required or assumed.  
-**Status:** Design and implementation plan only. No Motion Studio renderer is claimed to exist yet.
+**Status:** Implementation is in progress. The Android Canvas frame renderer and rational frame math have been added; the current branch adds the PCM WAV mixer and a single-frame Creator Studio engine test preview. These additions are not yet a complete MP4 production pipeline, and the current CI run must pass before the batch is accepted.
 
 ## 1. Executive decision
 
@@ -400,3 +400,27 @@ Therefore the correct current status is **Motion Studio: Planned**. No productio
 - Android persistent background work: https://developer.android.com/develop/background-work/background-tasks/persistent
 - Filament for Android (optional later 3D): https://google.github.io/filament/
 - Claude Motion official description: https://support.claude.com/en/articles/17454997-get-started-with-claude-motion
+
+## 12. Implementation checkpoint — 2026-12-19
+
+The following are implementation facts, not roadmap claims:
+
+- **Canvas frame renderer:** added as a deterministic one-frame-at-a-time Android Canvas renderer. It supports animated graphics, a scientific orbital illustration, kinetic typography and split-screen treatments. Still-image and moving-footage clips require a trusted asset-frame provider; chart and map clips remain explicit data-required placeholders until structured payloads are implemented.
+- **Frame math:** rational frame-to-time conversion, half-open clip boundaries, easing and active visual clip selection are implemented with unit tests.
+- **Visible clip copy:** explicit headline and supporting-text fields are part of the timeline contract and are length-validated.
+- **Creator Studio test preview:** a local 960×540 engine test frame can be rendered and shown in the Studio UI. This is deliberately labelled as a renderer test, not a preview of a saved documentary timeline.
+- **PCM WAV mixdown:** a bounded-memory streaming mixer has been added for mono/stereo 16-bit PCM WAV sources with matching sample formats, timeline offsets, per-track gain and saturating output. It is a base mixdown stage; fades, ducking, loudness normalization, AAC encoding and final mastering are not implemented by this mixer.
+- **Build repair:** the first renderer CI attempt exposed an inaccessible companion-object reference in a constructor default. The current branch removes that reference. The follow-up CI run is the acceptance gate.
+
+### Remaining production blockers
+
+1. Persist and load structured scene payloads and connect real saved projects to the renderer.
+2. Implement trusted image/video decoding with per-frame timestamp seeking.
+3. Add animated charts and maps from verified structured data.
+4. Add keyframe-driven transforms, transitions and caption timing beyond the current initial treatments.
+5. Encode video through Android MediaCodec and mux MP4 with AAC audio through MediaMuxer.
+6. Add real saved-project preview, render queue, cancellation, checkpoint/resume and independent output QC.
+7. Benchmark on the actual Infinix HOT 11S before claiming stable 1080p or 2K export.
+8. Connect the final validated media outputs to the delivery packager and Shorts workflow.
+
+A Canvas bitmap, WAV mixdown or metadata probe alone must never be described as a completed documentary video.
