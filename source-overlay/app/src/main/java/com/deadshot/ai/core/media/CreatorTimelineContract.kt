@@ -339,3 +339,32 @@ object CreatorTimelineValidator {
         return cursor >= requiredEnd
     }
 }
+
+/**
+ * Applies an owner's research mapping to one narration beat and every visual clip
+ * that represents that beat. Only IDs already present in the host-verified set are accepted.
+ */
+object CreatorTimelineClaimMapper {
+    fun mapVerifiedClaims(
+        project: CreatorTimelineProject,
+        beatId: String,
+        claimIds: List<String>,
+        verifiedClaimIds: Set<String>
+    ): CreatorTimelineProject {
+        require(project.narrationBeats.any { it.id == beatId }) { "Narration beat does not exist." }
+        val normalized = claimIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        require(normalized.all { it in verifiedClaimIds }) {
+            "Only host-verified research claim IDs can be mapped to a narration beat."
+        }
+        return project.copy(
+            narrationBeats = project.narrationBeats.map { beat ->
+                if (beat.id == beatId) beat.copy(claimIds = normalized) else beat
+            },
+            clips = project.clips.map { clip ->
+                if (clip.track.isVisual && beatId in clip.beatIds) {
+                    clip.copy(claimIds = normalized)
+                } else clip
+            }
+        )
+    }
+}
