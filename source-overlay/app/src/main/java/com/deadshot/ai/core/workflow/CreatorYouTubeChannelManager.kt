@@ -164,6 +164,7 @@ object CreatorYouTubeAutomationPolicy {
         CreatorYouTubeActionKind.MARK_COMMENT_SPAM,
         CreatorYouTubeActionKind.CREATE_PLAYLIST,
         CreatorYouTubeActionKind.EDIT_PLAYLIST,
+        CreatorYouTubeActionKind.DELETE_PLAYLIST,
         CreatorYouTubeActionKind.ADD_TO_PLAYLIST,
         CreatorYouTubeActionKind.REMOVE_FROM_PLAYLIST -> CreatorYouTubeApprovalMode.OWNER_APPROVAL
     }
