@@ -439,7 +439,7 @@ fun CreatorTimelinePreviewScreen(
             )
             StatusPanel(
                 title = "RESEARCH EVIDENCE REVIEW · ${evidenceRecords.size} CLAIMS",
-                body = if (evidenceRecords.isEmpty()) "No source-backed claims have been saved to this project's evidence ledger yet." else evidenceRecords.joinToString("\\n\\n") { "${it.claimId} · ${it.status}\\n${it.claimText}\\nSource: ${it.sourceTitle} · ${it.sourceUrl}\\nEvidence: ${it.supportingExcerpt}" },
+                body = if (evidenceRecords.isEmpty()) "No source-backed claims have been saved to this project's evidence ledger yet." else evidenceRecords.joinToString("\n\n") { "${it.claimId} · ${it.status}\n${it.claimText}\nSource: ${it.sourceTitle} · ${it.sourceUrl}\nEvidence: ${it.supportingExcerpt}" },
                 warning = evidenceRecords.any { it.status != CreatorClaimReviewStatus.VERIFIED }
             )
             evidenceRecords.filter { it.status == CreatorClaimReviewStatus.PENDING || it.status == CreatorClaimReviewStatus.NEEDS_MORE_SOURCES }.forEach { claim ->
