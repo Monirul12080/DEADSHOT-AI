@@ -155,6 +155,24 @@ class CreatorMediaEngineTest {
     }
 
     @Test
+    fun peakMasterNormalizesQuietPcmWithoutChangingDurationOrFormat() {
+        val source = File(temporary.root, "quiet.wav")
+        writePcm16Wav(source, 8_000, 1, ShortArray(8_000) { 4_000 })
+        val output = File(temporary.root, "mastered.wav")
+        val result = com.deadshot.ai.core.media.CreatorPcmPeakMaster().normalizeToWav(
+            source = source, destination = output, targetPeakDbfs = -6.0f
+        )
+        val format = CreatorPcmWavReader.inspect(output)
+        val samples = readPcm16(output, 1)
+        assertEquals(8_000L, result.sampleFrames)
+        assertEquals(8_000L, format.frameCount)
+        assertEquals(8_000, format.sampleRate)
+        assertEquals(1, format.channels)
+        assertTrue("Quiet input should be raised toward the target peak.", samples[100] in 15_900..16_800)
+        assertTrue(result.peakAfter <= 0.51f)
+        assertTrue(result.appliedGain > 1f)
+    }
+    @Test
     fun mixerCancellationStopsBetweenChunksAndDoesNotCommitPartialOutput() {
         val source = File(temporary.root, "long-narration.wav")
         writePcm16Wav(source, 8_000, 1, ShortArray(12_000) { 6_000 })
