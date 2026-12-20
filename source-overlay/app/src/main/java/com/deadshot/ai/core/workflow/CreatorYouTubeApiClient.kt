@@ -28,6 +28,22 @@ data class CreatorYouTubeAnalyticsSnapshot(
     val fetchedAtEpochMillis: Long
 )
 
+/**
+ * YouTube's resumable session URL is server-provided. Validate it before sending the
+ * bearer token or video bytes so a malformed/redirected URL cannot exfiltrate credentials.
+ */
+internal fun validateYouTubeUploadSessionUrl(raw: String): URL {
+    val url = URL(raw)
+    require(url.protocol.equals("https", ignoreCase = true) &&
+        url.host.equals("www.googleapis.com", ignoreCase = true) &&
+        url.port in setOf(-1, 443) &&
+        url.userInfo == null &&
+        url.path == "/upload/youtube/v3/videos" &&
+        url.query.orEmpty().split('&').any { it.startsWith("upload_id=") && it.length > "upload_id=".length }
+    ) { "YouTube returned an invalid resumable upload session URL." }
+    return url
+}
+
 /** Real YouTube Data API v3 and Analytics API v2 adapter. Requires an injected, authorized OAuth session. */
 class CreatorYouTubeApiClient(
     private val session: CreatorYouTubeOAuthSession,
@@ -207,7 +223,7 @@ class CreatorYouTubeApiClient(
             .put("tags", JSONArray(metadata.tags)).put("categoryId", metadata.categoryId))
             .put("status", JSONObject().put("privacyStatus", visibility.api()).put("selfDeclaredMadeForKids", metadata.madeForKids))
         val init = URL("$UPLOAD_URL/videos?uploadType=resumable&part=snippet,status").openConnection() as HttpURLConnection
-        init.requestMethod = "POST"; init.doOutput = true; init.connectTimeout = 15000; init.readTimeout = 60000
+        init.requestMethod = "POST"; init.doOutput = true; init.instanceFollowRedirects = false; init.connectTimeout = 15000; init.readTimeout = 60000
         init.setRequestProperty("Authorization", "Bearer $t")
         init.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
         init.setRequestProperty("X-Upload-Content-Type", "video/mp4")
@@ -217,8 +233,8 @@ class CreatorYouTubeApiClient(
             check(init.responseCode in 200..299) { apiError(init) }
             init.getHeaderField("Location") ?: error("YouTube did not return a resumable upload URL.")
         } finally { init.disconnect() }
-        val upload = URL(location).openConnection() as HttpURLConnection
-        upload.requestMethod = "PUT"; upload.doOutput = true; upload.connectTimeout = 15000; upload.readTimeout = 120000
+        val upload = validateYouTubeUploadSessionUrl(location).openConnection() as HttpURLConnection
+        upload.requestMethod = "PUT"; upload.doOutput = true; upload.instanceFollowRedirects = false; upload.connectTimeout = 15000; upload.readTimeout = 120000
         upload.setRequestProperty("Authorization", "Bearer $t"); upload.setRequestProperty("Content-Type", "video/mp4")
         upload.setFixedLengthStreamingMode(file.length())
         try {
