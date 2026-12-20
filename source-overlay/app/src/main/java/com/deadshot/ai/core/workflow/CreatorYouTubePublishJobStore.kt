@@ -58,6 +58,7 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             "Approval does not match exact content and visibility."
         }
         require(receipt.approvedAtEpochMillis in 1L..(System.currentTimeMillis() + 60_000L))
+        require(receipt.expiresAtEpochMillis in (System.currentTimeMillis() + 1L)..(System.currentTimeMillis() + 15L * 60L * 1000L))
         return job.copy(approval = receipt, state = CreatorYouTubeJobState.APPROVED,
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
@@ -86,6 +87,7 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         require(receipt.visibility != CreatorYouTubeVisibility.PRIVATE)
         require(receipt.matches(job.videoSha256, job.metadataSha256, receipt.visibility))
         require(receipt.approvedAtEpochMillis in 1L..(System.currentTimeMillis() + 60_000L))
+        require(receipt.expiresAtEpochMillis in (System.currentTimeMillis() + 1L)..(System.currentTimeMillis() + 15L * 60L * 1000L))
         return job.copy(visibility = receipt.visibility, approval = receipt, state = CreatorYouTubeJobState.APPROVED,
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
@@ -117,7 +119,8 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             videoSha256 = json.getString("video_hash"), metadata = readMetadata(json.getJSONObject("metadata")),
             metadataSha256 = json.getString("metadata_hash"), visibility = CreatorYouTubeVisibility.valueOf(json.getString("visibility")),
             approval = a?.let { CreatorYouTubePublishApproval(it.getString("video"), it.getString("metadata"),
-                CreatorYouTubeVisibility.valueOf(it.getString("visibility")), it.getLong("at"), it.getBoolean("confirmed")) },
+                CreatorYouTubeVisibility.valueOf(it.getString("visibility")), it.getLong("at"), it.getBoolean("confirmed"),
+                it.optLong("expires", it.getLong("at") + 10L * 60L * 1000L)) },
             state = CreatorYouTubeJobState.valueOf(json.getString("state")),
             youtubeVideoId = if (json.isNull("youtube_id")) null else json.getString("youtube_id"),
             attempts = json.optInt("attempts"), lastError = if (json.isNull("error")) null else json.getString("error"),
@@ -144,7 +147,8 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         .put("metadata_hash", j.metadataSha256).put("visibility", j.visibility.name).put("state", j.state.name)
         .put("metadata", metadataJson(j.metadata))
         .put("approval", j.approval?.let { a -> JSONObject().put("video", a.videoSha256).put("metadata", a.metadataSha256)
-            .put("visibility", a.visibility.name).put("at", a.approvedAtEpochMillis).put("confirmed", a.ownerConfirmed) } ?: JSONObject.NULL)
+            .put("visibility", a.visibility.name).put("at", a.approvedAtEpochMillis)
+            .put("expires", a.expiresAtEpochMillis).put("confirmed", a.ownerConfirmed) } ?: JSONObject.NULL)
         .put("youtube_id", j.youtubeVideoId ?: JSONObject.NULL).put("attempts", j.attempts)
         .put("error", j.lastError ?: JSONObject.NULL).put("updated", j.updatedAtEpochMillis)
 
