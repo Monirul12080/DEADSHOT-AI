@@ -139,11 +139,47 @@ class CreatorYouTubeApiClient(
         put(t, "$DATA/videos?part=status", JSONObject().put("id", videoId).put("status", status))
     }
 
+    override suspend fun listPlaylists(pageToken: String?, pageSize: Int): CreatorYouTubePage<CreatorYouTubePlaylistSummary> = withContext(Dispatchers.IO) {
+        require(pageSize in 1..50)
+        val page = pageToken?.let { "&pageToken=${enc(it)}" }.orEmpty()
+        val response = get(auth(READ), "$DATA/playlists?part=snippet,status,contentDetails&mine=true&maxResults=$pageSize$page")
+        val playlists = response.arr("items").objects().map { item ->
+            val snippet = item.optJSONObject("snippet") ?: JSONObject()
+            val status = item.optJSONObject("status") ?: JSONObject()
+            val details = item.optJSONObject("contentDetails") ?: JSONObject()
+            CreatorYouTubePlaylistSummary(
+                item.optString("id"), snippet.optString("title"), snippet.optString("description"),
+                status.optString("privacyStatus").visibility(), details.num("itemCount")
+            )
+        }
+        CreatorYouTubePage(playlists, response.optString("nextPageToken").ifBlank { null },
+            response.optJSONObject("pageInfo")?.optLong("totalResults"))
+    }
+
     override suspend fun createPlaylist(title: String, description: String, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
         val t = auth(MANAGE); require(title.isNotBlank() && title.length <= 150)
         approve(approval, CreatorYouTubeActionKind.CREATE_PLAYLIST, "channel", sha("playlist:$title:$description"))
         post(t, "$DATA/playlists?part=snippet,status", JSONObject().put("snippet", JSONObject().put("title", title).put("description", description))
             .put("status", JSONObject().put("privacyStatus", "private"))).optString("id")
+    }
+
+    override suspend fun updatePlaylist(playlistId: String, title: String, description: String, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
+        val t = auth(MANAGE)
+        require(playlistId.isNotBlank() && title.isNotBlank() && title.length <= 150)
+        val digest = sha("playlist-edit:$title:$description:$visibility")
+        approve(approval, CreatorYouTubeActionKind.EDIT_PLAYLIST, playlistId, digest)
+        put(t, "$DATA/playlists?part=snippet,status", JSONObject()
+            .put("id", playlistId)
+            .put("snippet", JSONObject().put("title", title).put("description", description))
+            .put("status", JSONObject().put("privacyStatus", visibility.api())))
+        Unit
+    }
+
+    override suspend fun deletePlaylist(playlistId: String, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
+        val t = auth(MANAGE)
+        approve(approval, CreatorYouTubeActionKind.DELETE_PLAYLIST, playlistId, sha("playlist-delete:$playlistId"))
+        delete(t, "$DATA/playlists?id=${enc(playlistId)}")
+        Unit
     }
 
     override suspend fun addVideoToPlaylist(playlistId: String, videoId: String, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
