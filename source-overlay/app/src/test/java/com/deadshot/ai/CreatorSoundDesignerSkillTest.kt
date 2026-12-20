@@ -56,11 +56,13 @@ class CreatorSoundDesignerSkillTest {
             )
         ).getOrThrow()
 
-        val output = File(projectsRoot, "$projectId/generated/audio/narration-mix.wav")
+        val output = File(projectsRoot, "$projectId/generated/audio/narration-master.wav")
         assertTrue(output.isFile)
         assertTrue(output.length() > 44L)
         assertTrue(result.contains("[REAL LOCAL PCM SOUND MIX GENERATED]"))
         assertTrue(result.contains("Music / ambience / SFX: not attached"))
+        assertTrue(result.contains("Peak-mastered output:"))
+        assertTrue(result.contains("clipped samples: 0"))
         assertTrue(result.contains("SHA-256:"))
     }
 
