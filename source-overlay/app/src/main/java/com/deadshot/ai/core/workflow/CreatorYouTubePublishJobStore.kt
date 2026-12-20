@@ -38,12 +38,15 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
         require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata digest does not match snapshot." }
         require(job.metadata.validate().isEmpty()) { job.metadata.validate().joinToString(" ") }
         val existing = get(job.id)
-        if (existing != null && existing.state in setOf(CreatorYouTubeJobState.UPLOAD_PENDING,
-                CreatorYouTubeJobState.UPLOADED_PRIVATE, CreatorYouTubeJobState.PUBLISHED)) {
-            require(existing.videoSha256.equals(job.videoSha256, true) &&
-                existing.metadataSha256.equals(job.metadataSha256, true)) {
-                "An upload has already started. Create a new job for changed content."
-            }
+        if (existing != null && existing.state in setOf(
+                CreatorYouTubeJobState.UPLOAD_PENDING,
+                CreatorYouTubeJobState.UPLOADED_PRIVATE,
+                CreatorYouTubeJobState.PUBLISHED,
+                CreatorYouTubeJobState.FAILED
+            )) {
+            throw IllegalStateException(
+                "This job has already started or finished. Re-approve/retry a failed job, or create a new job ID; never reset it to a fresh draft."
+            )
         }
         val saved = job.copy(approval = null, state = CreatorYouTubeJobState.DRAFT,
             youtubeVideoId = null, attempts = 0, lastError = null, updatedAtEpochMillis = System.currentTimeMillis())
@@ -52,6 +55,9 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
 
     @Synchronized fun approve(id: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.DRAFT || job.state == CreatorYouTubeJobState.FAILED) {
+            "Only a draft or failed job can receive upload approval; use a separate visibility approval after private upload."
+        }
         require(job.metadata.validate().isEmpty())
         require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata snapshot has changed." }
         require(receipt.matches(job.videoSha256, job.metadataSha256, job.visibility)) {
@@ -104,7 +110,7 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
     @Synchronized fun markFailed(id: String, reason: String): CreatorYouTubePublishJob {
         require(reason.isNotBlank())
         val job = get(id) ?: throw IOException("Publish job not found.")
-        return job.copy(state = CreatorYouTubeJobState.FAILED, lastError = reason.take(1_000),
+        return job.copy(state = CreatorYouTubeJobState.FAILED, approval = null, lastError = reason.take(1_000),
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
