@@ -87,3 +87,20 @@ object CreatorYouTubePublishGate {
         }
     }
 }
+
+/** Stable canonical digest used to bind owner approval to the exact reviewed metadata snapshot. */
+fun CreatorYouTubeMetadata.sha256(): String {
+    val canonical = buildString {
+        append(title.length).append(':').append(title)
+        append(description.length).append(':').append(description)
+        hashtags.forEach { append("|h:").append(it.length).append(':').append(it) }
+        tags.forEach { append("|t:").append(it.length).append(':').append(it) }
+        chapters.forEach { append("|c:").append(it.startSeconds).append(':').append(it.label.length).append(':').append(it.label) }
+        keyPoints.forEach { append("|k:").append(it.length).append(':').append(it) }
+        append("|category:").append(categoryId).append("|language:").append(language)
+        append("|kids:").append(madeForKids).append("|thumbnail:").append(thumbnailPath.orEmpty())
+    }
+    return java.security.MessageDigest.getInstance("SHA-256")
+        .digest(canonical.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+}
