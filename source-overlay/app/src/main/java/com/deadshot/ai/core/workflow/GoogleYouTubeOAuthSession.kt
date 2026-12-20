@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     private val appContext = context.applicationContext
     @Volatile private var token: String? = null
+    @Volatile private var connected: Boolean = false
     @Volatile private var scopes: Set<String> = emptySet()
     @Volatile private var tokenExpiresAtMillis: Long = 0L
 
@@ -49,6 +50,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         if (data == null) {
             statusState.value = "GOOGLE AUTHORIZATION CANCELLED"
             connectedState.value = false
+            connected = false
             return false
         }
         return runCatching {
@@ -61,6 +63,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
             scopes = emptySet()
             tokenExpiresAtMillis = 0L
             connectedState.value = false
+            connected = false
             statusState.value = "GOOGLE AUTHORIZATION FAILED: ${error.message ?: "Unknown error"}"
             false
         }
@@ -71,6 +74,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         scopes = emptySet()
         tokenExpiresAtMillis = 0L
         connectedState.value = false
+        connected = false
         statusState.value = "NOT CONNECTED"
     }
 
@@ -89,7 +93,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     }
 
     override suspend fun grantedScopes(): Set<String> = scopes
-    override suspend fun isConnected(): Boolean = scopes.contains(SCOPE_YOUTUBE_READ) && connectedState.value
+    override suspend fun isConnected(): Boolean = scopes.contains(SCOPE_YOUTUBE_READ) && connected
 
     private fun accept(accessToken: String?, grantedScopes: List<String>?) {
         val granted = grantedScopes.orEmpty().toSet()
@@ -99,6 +103,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
             scopes = granted
             tokenExpiresAtMillis = 0L
             connectedState.value = false
+            connected = false
             statusState.value = "CONNECTED PERMISSIONS INCOMPLETE — GRANT YOUTUBE READ ACCESS"
             return
         }
@@ -107,6 +112,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         // Google access tokens are short-lived; reacquire through authorize() before expiry.
         tokenExpiresAtMillis = System.currentTimeMillis() + TOKEN_LIFETIME_MILLIS
         connectedState.value = true
+        connected = true
         statusState.value = "CONNECTED · ${granted.size} PERMISSIONS GRANTED"
     }
 
