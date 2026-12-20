@@ -62,3 +62,8 @@ The application ID and signing fingerprint must match the installed APK. A succe
 - Playlist API coverage includes paginated listing, creation, editing, deletion, adding videos and removing playlist items; all mutations use distinct exact-payload owner approvals.
 - New video uploads are staged as **private**. Public/unlisted visibility is a separate owner-approved operation; scheduling rejects malformed or past UTC timestamps.
 - Upload session recovery across process death is still not persisted.
+
+
+## Studio audio integration status
+
+The Master Brain now registers a real local Sound Designer stage. It loads the latest SHA-256-verified offline narration manifest and uses the bounded-memory PCM mixer to create a stereo 48 kHz narration master WAV in app-private project storage. A unit test covers this execution path. This is a genuine audio render, but it is not the finished cinematic soundtrack: licensed music, ambience, SFX acquisition, provenance verification, noise processing and final loudness/mastering still need their dedicated engines and QA.
