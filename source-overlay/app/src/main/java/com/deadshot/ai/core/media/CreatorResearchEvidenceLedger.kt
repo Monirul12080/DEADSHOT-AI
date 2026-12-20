@@ -63,6 +63,13 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
         )
     }
 
+    /** Builds the only trusted evidence/rights snapshot accepted by timeline validation. */
+    @Synchronized
+    fun timelineTrustContext(assetLibrary: CreatorTrustedAssetLibrary): CreatorTimelineTrustContext =
+        CreatorTimelineTrustContext(
+            commerciallyClearedAssetIds = assetLibrary.commerciallyClearedAssetIds(),
+            verifiedClaimIds = verifiedClaimIds()
+        )
     @Synchronized
     fun verifiedClaimIds(): Set<String> {
         if (!root.isDirectory) return emptySet()
