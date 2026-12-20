@@ -44,6 +44,12 @@ data class CreatorYouTubeComment(
     val isHeldForReview: Boolean
 )
 
+data class CreatorYouTubePage<T>(
+    val items: List<T>,
+    val nextPageToken: String?,
+    val totalResults: Long?
+)
+
 data class CreatorYouTubeCommentReplyDraft(
     val commentId: String,
     val originalTextSha256: String,
@@ -115,8 +121,8 @@ interface CreatorYouTubeChannelManager {
     suspend fun uploadVideo(file: java.io.File, metadata: CreatorYouTubeMetadata, visibility: CreatorYouTubeVisibility, approval: CreatorYouTubeChannelActionApproval): CreatorYouTubeVideoSummary
     suspend fun uploadThumbnail(videoId: String, file: java.io.File, approval: CreatorYouTubeChannelActionApproval)
     suspend fun analytics(startDate: String, endDate: String): CreatorYouTubeAnalyticsSnapshot
-    suspend fun listVideos(pageToken: String? = null, pageSize: Int = 25): List<CreatorYouTubeVideoSummary>
-    suspend fun listComments(videoId: String, pageToken: String? = null, pageSize: Int = 100): List<CreatorYouTubeComment>
+    suspend fun listVideos(pageToken: String? = null, pageSize: Int = 25): CreatorYouTubePage<CreatorYouTubeVideoSummary>
+    suspend fun listComments(videoId: String, pageToken: String? = null, pageSize: Int = 100): CreatorYouTubePage<CreatorYouTubeComment>
     suspend fun replyToComment(commentId: String, text: String, approval: CreatorYouTubeChannelActionApproval): String
     suspend fun deleteComment(commentId: String, approval: CreatorYouTubeChannelActionApproval)
     suspend fun holdComment(commentId: String, approval: CreatorYouTubeChannelActionApproval)
