@@ -40,6 +40,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
 import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
+import com.deadshot.ai.core.media.CreatorResearchEvidence
+import com.deadshot.ai.core.media.CreatorClaimReviewStatus
 import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
 import com.deadshot.ai.core.media.CreatorVerifiedExportCoordinator
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
@@ -76,7 +78,8 @@ private data class LoadedCreatorPreviewState(
     val narration: com.deadshot.ai.core.media.CreatorNarrationManifest?,
     val artifact: CreatorPreviewArtifact?,
     val approval: CreatorPreviewApproval?,
-    val trust: CreatorTimelineTrustContext
+    val trust: CreatorTimelineTrustContext,
+    val evidence: List<CreatorResearchEvidence>
 )
 
 private fun creatorTimelineSha256(project: CreatorTimelineProject): String =
@@ -119,6 +122,7 @@ fun CreatorTimelinePreviewScreen(
     var artifact by remember(projectId) { mutableStateOf<CreatorPreviewArtifact?>(null) }
     var approval by remember(projectId) { mutableStateOf<CreatorPreviewApproval?>(null) }
     var trust by remember(projectId) { mutableStateOf(CreatorTimelineTrustContext()) }
+    var evidenceRecords by remember(projectId) { mutableStateOf<List<CreatorResearchEvidence>>(emptyList()) }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
     var deliveryArchive by remember(projectId) { mutableStateOf<File?>(null) }
     var deliveryStatus by remember(projectId) { mutableStateOf("Final package requires one documentary, exactly three Shorts, one metadata TXT and three or five thumbnail images.") }
@@ -144,7 +148,8 @@ fun CreatorTimelinePreviewScreen(
                     it.timelineSha256.equals(savedArtifact.timelineSha256, ignoreCase = true)
             }
             val trustSnapshot = evidenceLedger.timelineTrustContext(assetLibrary)
-            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedApproval, trustSnapshot)
+            val evidence = evidenceLedger.listRecords()
+            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedApproval, trustSnapshot, evidence)
         }
         val narrationManifest = loaded.narration
         project = loaded.project
@@ -153,6 +158,7 @@ fun CreatorTimelinePreviewScreen(
         artifact = loaded.artifact
         approval = loaded.approval
         trust = loaded.trust
+        evidenceRecords = loaded.evidence
         stage = when {
             loaded.project == null -> "No structured timeline has been saved for this project."
             narrationManifest == null -> "Timeline loaded, but no verified offline narration WAV manifest exists yet."
@@ -223,6 +229,25 @@ fun CreatorTimelinePreviewScreen(
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Preview generation failed."
                 stage = "Preview blocked or failed."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun reviewEvidence(claimId: String, status: CreatorClaimReviewStatus) {
+        if (busy) return
+        busy = true
+        renderJob = scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    evidenceLedger.review(claimId, status, "Project owner", System.currentTimeMillis())
+                }
+                evidenceRecords = withContext(Dispatchers.IO) { evidenceLedger.listRecords() }
+                trust = withContext(Dispatchers.IO) { evidenceLedger.timelineTrustContext(assetLibrary) }
+                stage = "Evidence review saved. Timeline trust has been recalculated."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Evidence review failed."
             } finally {
                 busy = false
             }
@@ -412,6 +437,22 @@ fun CreatorTimelinePreviewScreen(
                 body = "${projectValue.canvas.width}×${projectValue.canvas.height} · ${projectValue.canvas.frameRateNumerator}/${projectValue.canvas.frameRateDenominator} fps · ${projectValue.durationFrames} frames",
                 warning = false
             )
+            StatusPanel(
+                title = "RESEARCH EVIDENCE REVIEW · ${evidenceRecords.size} CLAIMS",
+                body = if (evidenceRecords.isEmpty()) "No source-backed claims have been saved to this project's evidence ledger yet." else evidenceRecords.joinToString("\\n\\n") { "${it.claimId} · ${it.status}\\n${it.claimText}\\nSource: ${it.sourceTitle} · ${it.sourceUrl}\\nEvidence: ${it.supportingExcerpt}" },
+                warning = evidenceRecords.any { it.status != CreatorClaimReviewStatus.VERIFIED }
+            )
+            evidenceRecords.filter { it.status == CreatorClaimReviewStatus.PENDING || it.status == CreatorClaimReviewStatus.NEEDS_MORE_SOURCES }.forEach { claim ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.VERIFIED) }, enabled = !busy) { Text("VERIFY") }
+                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.NEEDS_MORE_SOURCES) }, enabled = !busy) { Text("MORE SOURCES") }
+                    OutlinedButton(onClick = { reviewEvidence(claim.claimId, CreatorClaimReviewStatus.REJECTED) }, enabled = !busy) { Text("REJECT") }
+                }
+            }
             StatusPanel(
                 title = "NARRATION INPUT",
                 body = if (narrationTracks.isEmpty()) {
