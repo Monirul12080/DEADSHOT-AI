@@ -195,19 +195,24 @@ fun CreatorTimelinePreviewScreen(
                     throw IllegalStateException("Could not create the private preview directory.")
                 }
                 val destination = File(previewDirectory, "review-preview.mp4")
-                val generated = previewPipeline.renderPreview(
-                    project = selected,
-                    trust = trust,
-                    audioTracks = narrationTracks,
-                    destination = destination,
-                    assetFrameProvider = CreatorAndroidAssetFrameProvider(assetLibrary),
-                    onProgress = { label, completed, total ->
-                        scope.launch(Dispatchers.Main.immediate) {
-                            stage = label
-                            progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+                val generated = try {
+                    previewPipeline.renderPreview(
+                        project = selected,
+                        trust = trust,
+                        audioTracks = narrationTracks,
+                        destination = destination,
+                        assetFrameProvider = frameProvider,
+                        onProgress = { label, completed, total ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                stage = label
+                                progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                            }
                         }
-                    }
-                )
+                    )
+                } finally {
+                    frameProvider.close()
+                }
                 withContext(Dispatchers.IO) { previewArtifactStore.save(generated) }
                 artifact = generated
                 stage = "Preview ready. Watch it before approving."
@@ -335,20 +340,25 @@ fun CreatorTimelinePreviewScreen(
                     throw IllegalStateException("Could not create the final-render directory.")
                 }
                 val destination = File(outputDirectory, "final-documentary.mp4")
-                val verified = verifiedExportCoordinator.exportAndInspect(
-                    project = selected,
-                    trust = trust,
-                    audioTracks = narrationTracks,
-                    approval = receipt,
-                    destination = destination,
-                    assetFrameProvider = CreatorAndroidAssetFrameProvider(assetLibrary),
-                    onProgress = { label, completed, total ->
-                        scope.launch(Dispatchers.Main.immediate) {
-                            stage = label
-                            progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+                val verified = try {
+                    verifiedExportCoordinator.exportAndInspect(
+                        project = selected,
+                        trust = trust,
+                        audioTracks = narrationTracks,
+                        approval = receipt,
+                        destination = destination,
+                        assetFrameProvider = frameProvider,
+                        onProgress = { label, completed, total ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                stage = label
+                                progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                            }
                         }
-                    }
-                )
+                    )
+                } finally {
+                    frameProvider.close()
+                }
                 finalFile = verified.export.file
                 stage = "Final MP4 passed independent media QA · ${verified.qa.checks.size} checks · SHA-256 ${verified.qa.sha256.take(16)}…"
                 progress = 1f
