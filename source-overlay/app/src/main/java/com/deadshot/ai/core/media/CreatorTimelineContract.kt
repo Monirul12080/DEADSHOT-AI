@@ -275,6 +275,13 @@ object CreatorTimelineValidator {
         // Each narration beat must be covered by both real narration and meaningful
         // moving visuals. A still image alone can never satisfy documentary coverage.
         project.narrationBeats.forEach { beat ->
+            if (beat.claimIds.isEmpty()) {
+                warning(
+                    "NARRATION_BEAT_EVIDENCE_NOT_LINKED",
+                    beat.id,
+                    "No host-verified research claim is linked to this narration beat; final release must wait for evidence mapping."
+                )
+            }
             val beatEnd = safeEnd(beat.startFrame, beat.durationFrames) ?: return@forEach
             val narrationIntervals = project.clips
                 .filter { it.track == CreatorTimelineTrack.NARRATION && beat.id in it.beatIds }
