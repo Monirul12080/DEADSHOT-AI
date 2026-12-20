@@ -209,7 +209,8 @@ class CreatorPcmAudioMixer {
         destination: File,
         outputSampleRate: Int = 48_000,
         outputChannels: Int = 2,
-        onProgress: ((Long, Long) -> Unit)? = null
+        onProgress: ((Long, Long) -> Unit)? = null,
+        checkActive: () -> Unit = {}
     ): CreatorPcmMixResult {
         require(tracks.isNotEmpty()) { "At least one audio track is required." }
         require(tracks.any { it.role == CreatorAudioRole.NARRATION }) {
@@ -263,6 +264,7 @@ class CreatorPcmAudioMixer {
                     var framePosition = 0L
 
                     while (framePosition < outputFrames) {
+                        checkActive()
                         val framesThisChunk = min(chunkFrames.toLong(), outputFrames - framePosition).toInt()
                         java.util.Arrays.fill(mixed, 0, framesThisChunk * outputChannels, 0f)
 
