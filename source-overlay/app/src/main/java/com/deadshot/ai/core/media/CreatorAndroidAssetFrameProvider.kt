@@ -17,6 +17,7 @@ class CreatorAndroidAssetFrameProvider(
     private var cachedVideoId: String? = null
     private var cachedVideoFrame: Bitmap? = null
     private var cachedFrameIndex: Long? = null
+    private var activeRetriever: MediaMetadataRetriever? = null
 
     init { require(frameRate > 0.0 && frameRate <= 60.0) }
 
@@ -50,17 +51,28 @@ class CreatorAndroidAssetFrameProvider(
         if (cachedVideoId == id && cachedFrameIndex == timelineFrame &&
             cachedVideoFrame != null && !cachedVideoFrame!!.isRecycled
         ) return cachedVideoFrame
-        clearCachedFrame()
-        val timeUs = (timelineFrame.toDouble() * 1_000_000.0 / frameRate).toLong()
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(file.absolutePath)
-            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)?.also {
+
+        if (cachedVideoId != id || activeRetriever == null) {
+            clearCachedFrame()
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.absolutePath)
+                activeRetriever = retriever
                 cachedVideoId = id
-                cachedFrameIndex = timelineFrame
-                cachedVideoFrame = it
+            } catch (error: Exception) {
+                retriever.release()
+                throw error
             }
-        } finally { retriever.release() }
+        }
+
+        cachedVideoFrame?.takeUnless { it.isRecycled }?.recycle()
+        cachedVideoFrame = null
+        cachedFrameIndex = null
+        val timeUs = (timelineFrame.toDouble() * 1_000_000.0 / frameRate).toLong()
+        return activeRetriever?.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)?.also {
+            cachedFrameIndex = timelineFrame
+            cachedVideoFrame = it
+        }
     }
 
     private fun clearCachedFrame() {
@@ -68,6 +80,8 @@ class CreatorAndroidAssetFrameProvider(
         cachedVideoFrame = null
         cachedVideoId = null
         cachedFrameIndex = null
+        runCatching { activeRetriever?.release() }
+        activeRetriever = null
     }
 
     @Synchronized
