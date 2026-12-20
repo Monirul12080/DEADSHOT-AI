@@ -185,17 +185,17 @@ object CreatorWorkflowPlanFactory {
     )
 
     private fun shortsSteps(topic: String) = listOf(
-        step("research", "research_verification", topic, "Build a short-form claim ledger and identify facts requiring live verification."),
+        step("research", "research_verification", topic, "Persist each Short claim with exact HTTP(S) source URL, source title, supporting excerpt and publication date. Keep pending until explicit review; only verified ledger claims may enter the timeline trust context."),
         step("script", "documentary_scriptwriter", topic, "Write a concise, high-retention, fact-conscious Shorts script. Put the exact spoken narration between <<<DEADSHOT_NARRATION_START>>> and <<<DEADSHOT_NARRATION_END>>> markers.", listOf("research")),
         step("visuals", "cinematic_storyboard_director", topic, "Map every spoken beat to a matching vertical visual or animation.", listOf("script")),
         step("voice", "voice_director", topic, "Generate real WAV narration files from the exact marked script block, using one consistent offline primary voice. Report actual files and hashes.\nNARRATION_LANGUAGE: en-US", listOf("script")),
         step("motion", "motion_graphics_typography", topic, "Plan vertical kinetic typography and voice-synchronised motion.", listOf("visuals")),
-        step("timeline", "creator_timeline_materializer", topic, "Compile the exact Shorts narration and storyboard into an editable 1080x1920 vertical timeline. Match each offline narration WAV chunk to a supported moving visual; do not invent claims or licensed assets.\nCANVAS_PROFILE: VERTICAL_1080X1920", listOf("script", "visuals", "motion", "voice")),
-        step("sound", "sound_designer", topic, "Plan clear narration, music, ambience and SFX.", listOf("voice", "visuals")),
-        step("edit", "professional_video_editor", topic, "Create a vertical edit plan and technical preview checklist; do not claim a render.", listOf("timeline", "visuals", "motion", "sound")),
+        step("timeline", "creator_timeline_materializer", topic, "Compile the exact Shorts narration and storyboard into an editable 1080x1920 vertical timeline. Match narration WAV chunks to continuous moving visuals. Resolve imported images/video by trusted asset ID, verify SHA-256 and rights evidence, and decode via the Android asset frame provider. Never open model-provided paths.\nCANVAS_PROFILE: VERTICAL_1080X1920", listOf("script", "visuals", "motion", "voice")),
+        step("sound", "sound_designer", topic, "Build the available WAV mix with timeline offsets, fades and narration ducking; apply peak mastering and PCM clipping/peak/RMS analysis before AAC. Report missing music/SFX files instead of pretending they were sourced.", listOf("voice", "visuals")),
+        step("edit", "professional_video_editor", topic, "Render an actual 1080x1920 H.264/AAC owner-review preview from the saved timeline; require explicit approval before final render and run duration, frame-rate, codec and 48 kHz stereo audio QC.", listOf("timeline", "visuals", "motion", "sound")),
         step("rights", "copyright_licensing_auditor", topic, "List asset rights and mark unverified licences.", listOf("visuals", "sound")),
         step("metadata", "thumbnail_metadata_strategist", topic, "Prepare accurate Short title, description, hashtags and thumbnail concepts.", listOf("script", "edit")),
-        step("qa", "documentary_quality_controller", topic, "Review script/edit plan and list all checks that require a real rendered Short.", listOf("research", "script", "edit", "rights", "metadata")),
+        step("qa", "documentary_quality_controller", topic, "Independently inspect actual Short files, source evidence, asset hashes/rights, narration continuity, timeline coverage, MP4 metadata, audio metrics and delivery integrity. Report pass/fail/not-run separately; never mark absent artifacts as passed.", listOf("research", "script", "edit", "rights", "metadata")),
         step("archive", "project_memory_archivist", topic, "Prepare a version and delivery manifest; do not claim files were written.", listOf("qa"))
     )
 
