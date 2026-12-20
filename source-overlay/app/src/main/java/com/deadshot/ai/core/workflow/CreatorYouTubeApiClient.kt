@@ -131,7 +131,7 @@ class CreatorYouTubeApiClient(
         val t = auth(MANAGE); require(metadata.validate().isEmpty()) { metadata.validate().joinToString() }
         approve(approval, CreatorYouTubeActionKind.EDIT_METADATA, videoId, metadata.sha256())
         put(t, "$DATA/videos?part=snippet", JSONObject().put("id", videoId).put("snippet", JSONObject()
-            .put("title", metadata.title).put("description", metadata.description).put("tags", JSONArray(metadata.tags))
+            .put("title", metadata.title).put("description", metadata.youtubeDescription()).put("tags", JSONArray(metadata.tags))
             .put("categoryId", metadata.categoryId).put("defaultLanguage", metadata.language))); Unit
     }
 
@@ -219,7 +219,7 @@ class CreatorYouTubeApiClient(
         val fileHash = fileSha(file)
         val payload = sha("upload:$fileHash:${metadata.sha256()}:$visibility")
         approve(approval, CreatorYouTubeActionKind.UPLOAD, fileHash, payload)
-        val body = JSONObject().put("snippet", JSONObject().put("title", metadata.title).put("description", metadata.description)
+        val body = JSONObject().put("snippet", JSONObject().put("title", metadata.title).put("description", metadata.youtubeDescription())
             .put("tags", JSONArray(metadata.tags)).put("categoryId", metadata.categoryId))
             .put("status", JSONObject().put("privacyStatus", visibility.api()).put("selfDeclaredMadeForKids", metadata.madeForKids))
         val init = URL("$UPLOAD_URL/videos?uploadType=resumable&part=snippet,status").openConnection() as HttpURLConnection
