@@ -53,38 +53,41 @@ class CreatorYouTubeApiClient(
             s.optString("customUrl").ifBlank { null }, n.num("subscriberCount"), n.num("videoCount"), n.num("viewCount"), now())
     }
 
-    override suspend fun listVideos(pageToken: String?, pageSize: Int) = withContext(Dispatchers.IO) {
+    override suspend fun listVideos(pageToken: String?, pageSize: Int): CreatorYouTubePage<CreatorYouTubeVideoSummary> = withContext(Dispatchers.IO) {
         require(pageSize in 1..50)
         val t = auth(READ)
-        val c = get(t, "$DATA/channels?part=contentDetails&mine=true").arr("items").optJSONObject(0)
-            ?: return@withContext emptyList()
-        val playlist = c.optJSONObject("contentDetails")?.optJSONObject("relatedPlaylists")?.optString("uploads").orEmpty()
-        if (playlist.isBlank()) return@withContext emptyList()
+        val channel = get(t, "$DATA/channels?part=contentDetails&mine=true").arr("items").optJSONObject(0)
+        val playlist = channel?.optJSONObject("contentDetails")?.optJSONObject("relatedPlaylists")?.optString("uploads").orEmpty()
+        if (playlist.isBlank()) return@withContext CreatorYouTubePage(emptyList(), null, 0)
         val page = pageToken?.let { "&pageToken=${enc(it)}" }.orEmpty()
-        val ids = get(t, "$DATA/playlistItems?part=contentDetails&maxResults=$pageSize&playlistId=${enc(playlist)}$page")
-            .arr("items").strings("contentDetails", "videoId")
-        if (ids.isEmpty()) return@withContext emptyList()
-        get(t, "$DATA/videos?part=snippet,status,statistics&id=${enc(ids.joinToString(","))}").arr("items").objects().map { v ->
-            val s = v.optJSONObject("snippet") ?: JSONObject()
-            val st = v.optJSONObject("status") ?: JSONObject()
-            val stats = v.optJSONObject("statistics") ?: JSONObject()
-            CreatorYouTubeVideoSummary(v.optString("id"), s.optString("title"), s.optString("description"),
-                st.optString("privacyStatus").visibility(), s.optString("publishedAt").ifBlank { null },
-                st.optString("publishAt").ifBlank { null }, stats.num("viewCount"), stats.num("likeCount"), stats.num("commentCount"))
-        }
+        val response = get(t, "$DATA/playlistItems?part=contentDetails&maxResults=$pageSize&playlistId=${enc(playlist)}$page")
+        val ids = response.arr("items").strings("contentDetails", "videoId")
+        val videos = if (ids.isEmpty()) emptyList() else
+            get(t, "$DATA/videos?part=snippet,status,statistics&id=${enc(ids.joinToString(","))}").arr("items").objects().map { v ->
+                val s = v.optJSONObject("snippet") ?: JSONObject()
+                val st = v.optJSONObject("status") ?: JSONObject()
+                val stats = v.optJSONObject("statistics") ?: JSONObject()
+                CreatorYouTubeVideoSummary(v.optString("id"), s.optString("title"), s.optString("description"),
+                    st.optString("privacyStatus").visibility(), s.optString("publishedAt").ifBlank { null },
+                    st.optString("publishAt").ifBlank { null }, stats.num("viewCount"), stats.num("likeCount"), stats.num("commentCount"))
+            }
+        CreatorYouTubePage(videos, response.optString("nextPageToken").ifBlank { null },
+            response.optJSONObject("pageInfo")?.optLong("totalResults"))
     }
 
-    override suspend fun listComments(videoId: String, pageToken: String?, pageSize: Int) = withContext(Dispatchers.IO) {
+    override suspend fun listComments(videoId: String, pageToken: String?, pageSize: Int): CreatorYouTubePage<CreatorYouTubeComment> = withContext(Dispatchers.IO) {
         require(videoId.isNotBlank() && pageSize in 1..100)
         val page = pageToken?.let { "&pageToken=${enc(it)}" }.orEmpty()
-        get(auth(READ), "$DATA/commentThreads?part=snippet&textFormat=plainText&maxResults=$pageSize&videoId=${enc(videoId)}$page")
-            .arr("items").objects().mapNotNull { thread ->
-                val top = thread.optJSONObject("snippet")?.optJSONObject("topLevelComment") ?: return@mapNotNull null
-                val s = top.optJSONObject("snippet") ?: JSONObject()
-                CreatorYouTubeComment(top.optString("id"), videoId, s.optJSONObject("authorChannelId")?.optString("value"),
-                    s.optString("authorDisplayName"), s.optString("textDisplay"), s.optString("publishedAt"),
-                    s.optLong("likeCount"), thread.optJSONObject("snippet")?.optLong("totalReplyCount") ?: 0L, false)
-            }
+        val response = get(auth(READ), "$DATA/commentThreads?part=snippet&textFormat=plainText&maxResults=$pageSize&videoId=${enc(videoId)}$page")
+        val comments = response.arr("items").objects().mapNotNull { thread ->
+            val top = thread.optJSONObject("snippet")?.optJSONObject("topLevelComment") ?: return@mapNotNull null
+            val s = top.optJSONObject("snippet") ?: JSONObject()
+            CreatorYouTubeComment(top.optString("id"), videoId, s.optJSONObject("authorChannelId")?.optString("value"),
+                s.optString("authorDisplayName"), s.optString("textDisplay"), s.optString("publishedAt"),
+                s.optLong("likeCount"), thread.optJSONObject("snippet")?.optLong("totalReplyCount") ?: 0L, false)
+        }
+        CreatorYouTubePage(comments, response.optString("nextPageToken").ifBlank { null },
+            response.optJSONObject("pageInfo")?.optLong("totalResults"))
     }
 
     override suspend fun replyToComment(commentId: String, text: String, approval: CreatorYouTubeChannelActionApproval) = withContext(Dispatchers.IO) {
