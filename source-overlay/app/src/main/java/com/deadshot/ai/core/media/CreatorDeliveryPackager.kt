@@ -11,7 +11,8 @@ data class CreatorDeliveryPackageRequest(
     val finalDocumentary: File,
     val shorts: List<File>,
     val metadataText: String,
-    val thumbnailOptions: List<File>
+    val thumbnailOptions: List<File>,
+    val videoQaReceipts: List<CreatorIndependentMediaQaReceipt>
 )
 
 data class CreatorDeliveryPackageReceipt(
@@ -28,6 +29,15 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
         require(request.shorts.size == 3 && request.shorts.all { it.isFile && it.canRead() }) { "Exactly three readable Shorts videos are required." }
         require(request.thumbnailOptions.size == 3 || request.thumbnailOptions.size == 5) { "Exactly three or five thumbnail options are required." }
         require(request.thumbnailOptions.all { it.isFile && it.canRead() }) { "One or more thumbnail files are missing." }
+        val videoInputs = listOf(request.finalDocumentary) + request.shorts
+        require(request.videoQaReceipts.size == 4 && request.videoQaReceipts.all { it.passed && it.issues.isEmpty() }) {
+            "Independent media QA must pass for the documentary and all three Shorts before packaging."
+        }
+        val receiptsByPath = request.videoQaReceipts.associateBy { it.file.canonicalPath }
+        require(receiptsByPath.size == 4 && videoInputs.all { input ->
+            val receipt = receiptsByPath[input.canonicalPath]
+            receipt != null && receipt.file.isFile && sha256(input).equals(receipt.sha256, ignoreCase = true)
+        }) { "Every packaged video must have a matching independent QA receipt and unchanged SHA-256." }
         require(request.metadataText.isNotBlank() && request.metadataText.length <= 200_000) { "A complete metadata/references TXT is required." }
         val requiredSections = listOf("MAIN DOCUMENTARY", "SHORT 1", "SHORT 2", "SHORT 3", "REFERENCES")
         require(requiredSections.all { request.metadataText.contains(it, ignoreCase = true) }) {
