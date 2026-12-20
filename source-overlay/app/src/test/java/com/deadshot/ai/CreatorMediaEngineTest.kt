@@ -254,6 +254,18 @@ class CreatorMediaEngineTest {
     }
 
     @Test
+    fun researchLedgerRequiresReviewerBeforeClaimEntersTrustedTimelineContext() {
+        val root = File(temporary.root, "project-evidence")
+        val ledger = com.deadshot.ai.core.media.CreatorResearchEvidenceLedger(root)
+        val assets = com.deadshot.ai.core.media.CreatorTrustedAssetLibrary(File(temporary.root, "assets"))
+        ledger.savePending("claim-venus-01", "Venus has a dense CO2 atmosphere.", "NASA Venus overview", "https://science.nasa.gov/venus/", "Venus has an extremely dense atmosphere composed mostly of carbon dioxide.")
+        assertFalse("Pending claims must not be trusted.", "claim-venus-01" in ledger.timelineTrustContext(assets).verifiedClaimIds)
+        ledger.review("claim-venus-01", com.deadshot.ai.core.media.CreatorClaimReviewStatus.VERIFIED, "owner-review", 1_800_000_000_000L)
+        assertTrue("Explicitly reviewed claims with evidence should enter the trust context.", "claim-venus-01" in ledger.timelineTrustContext(assets).verifiedClaimIds)
+        assertEquals("owner-review", ledger.load("claim-venus-01").reviewedBy)
+    }
+
+    @Test
     fun mixerCancellationStopsBetweenChunksAndDoesNotCommitPartialOutput() {
         val source = File(temporary.root, "long-narration.wav")
         writePcm16Wav(source, 8_000, 1, ShortArray(12_000) { 6_000 })
