@@ -2,6 +2,8 @@ package com.deadshot.ai
 
 import android.content.Context
 import android.media.MediaPlayer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.foundation.background
@@ -22,6 +24,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +46,8 @@ import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorResearchEvidence
 import com.deadshot.ai.core.media.CreatorClaimReviewStatus
 import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
+import com.deadshot.ai.core.media.CreatorTrustedAssetRecord
+import com.deadshot.ai.core.media.CreatorAssetRights
 import com.deadshot.ai.core.media.CreatorVerifiedExportCoordinator
 import com.deadshot.ai.core.media.CreatorMp4PreviewPipeline
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
@@ -62,6 +67,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -123,6 +129,8 @@ fun CreatorTimelinePreviewScreen(
     var approval by remember(projectId) { mutableStateOf<CreatorPreviewApproval?>(null) }
     var trust by remember(projectId) { mutableStateOf(CreatorTimelineTrustContext()) }
     var evidenceRecords by remember(projectId) { mutableStateOf<List<CreatorResearchEvidence>>(emptyList()) }
+    var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
+    var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
     var deliveryArchive by remember(projectId) { mutableStateOf<File?>(null) }
     var deliveryStatus by remember(projectId) { mutableStateOf("Final package requires one documentary, exactly three Shorts, one metadata TXT and three or five thumbnail images.") }
@@ -149,6 +157,7 @@ fun CreatorTimelinePreviewScreen(
             }
             val trustSnapshot = evidenceLedger.timelineTrustContext(assetLibrary)
             val evidence = evidenceLedger.listRecords()
+            assetRecords = assetLibrary.listRecords()
             LoadedCreatorPreviewState(saved, narration, savedArtifact, savedApproval, trustSnapshot, evidence)
         }
         val narrationManifest = loaded.narration
@@ -232,6 +241,61 @@ fun CreatorTimelinePreviewScreen(
             } finally {
                 busy = false
             }
+        }
+    }
+
+    val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            renderJob = scope.launch {
+                busy = true
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        val mime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT)
+                        val extension = when (mime) {
+                            "image/jpeg" -> "jpg"
+                            "image/png" -> "png"
+                            "image/webp" -> "webp"
+                            "video/mp4" -> "mp4"
+                            "video/webm" -> "webm"
+                            else -> throw IllegalArgumentException("Unsupported media type: ${mime ?: "unknown"}")
+                        }
+                        val temporary = File.createTempFile("deadshot-import-", ".$extension", context.cacheDir)
+                        try {
+                            val input = context.contentResolver.openInputStream(uri)
+                                ?: throw IllegalStateException("Selected media could not be opened.")
+                            input.use { source -> FileOutputStream(temporary).use { target -> source.copyTo(target); target.fd.sync() } }
+                            assetLibrary.importAsset(
+                                source = temporary,
+                                id = "asset-${System.currentTimeMillis()}",
+                                sourceReference = uri.toString()
+                            )
+                        } finally { temporary.delete() }
+                    }
+                    assetRecords = withContext(Dispatchers.IO) { assetLibrary.listRecords() }
+                    stage = "Imported ${imported.id}. Rights remain UNREVIEWED until you provide license evidence."
+                } catch (failure: Exception) {
+                    errorMessage = failure.message ?: "Asset import failed."
+                } finally { busy = false }
+            }
+        }
+    }
+
+    fun clearAssetRights(assetId: String) {
+        val evidence = licenseEvidenceText.trim()
+        if (evidence.isBlank() || busy) return
+        renderJob = scope.launch {
+            busy = true
+            try {
+                withContext(Dispatchers.IO) {
+                    assetLibrary.setRights(assetId, CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE, evidence)
+                }
+                assetRecords = withContext(Dispatchers.IO) { assetLibrary.listRecords() }
+                trust = withContext(Dispatchers.IO) { evidenceLedger.timelineTrustContext(assetLibrary) }
+                licenseEvidenceText = ""
+                stage = "Commercial rights evidence saved for $assetId; timeline trust recalculated."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Asset rights review failed."
+            } finally { busy = false }
         }
     }
 
@@ -437,6 +501,29 @@ fun CreatorTimelinePreviewScreen(
                 body = "${projectValue.canvas.width}×${projectValue.canvas.height} · ${projectValue.canvas.frameRateNumerator}/${projectValue.canvas.frameRateDenominator} fps · ${projectValue.durationFrames} frames",
                 warning = false
             )
+            StatusPanel(
+                title = "TRUSTED VISUAL ASSETS · ${assetRecords.size}",
+                body = if (assetRecords.isEmpty()) "No images or video have been imported into this project's private asset library." else assetRecords.joinToString("\\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB" },
+                warning = assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }
+            )
+            OutlinedButton(onClick = { assetPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("IMPORT IMAGE / VIDEO ASSET")
+            }
+            if (assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }) {
+                OutlinedTextField(
+                    value = licenseEvidenceText,
+                    onValueChange = { licenseEvidenceText = it },
+                    label = { Text("License / commercial-use evidence") },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                )
+                assetRecords.filter { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }.forEach { asset ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(asset.id, color = PreviewText, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { clearAssetRights(asset.id) }, enabled = !busy && licenseEvidenceText.isNotBlank()) { Text("CLEAR RIGHTS") }
+                    }
+                }
+            }
             StatusPanel(
                 title = "RESEARCH EVIDENCE REVIEW · ${evidenceRecords.size} CLAIMS",
                 body = if (evidenceRecords.isEmpty()) "No source-backed claims have been saved to this project's evidence ledger yet." else evidenceRecords.joinToString("\n\n") { "${it.claimId} · ${it.status}\n${it.claimText}\nSource: ${it.sourceTitle} · ${it.sourceUrl}\nEvidence: ${it.supportingExcerpt}" },
