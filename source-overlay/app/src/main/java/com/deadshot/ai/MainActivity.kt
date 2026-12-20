@@ -8,6 +8,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -53,9 +56,13 @@ private val COSMIC_LENS_CHANNEL_MEMORY = """
 
 class MainActivity : ComponentActivity() {
     private lateinit var runtime: DeadshotRuntime
+    private lateinit var youtubeAuthorizationLauncher: ActivityResultLauncher<IntentSenderRequest>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        youtubeAuthorizationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            runtime.youtubeOAuthSession.completeAuthorization(this, result.data)
+        }
         window.statusBarColor = android.graphics.Color.rgb(7, 9, 13)
         window.navigationBarColor = android.graphics.Color.rgb(7, 9, 13)
         runtime = DeadshotRuntime(applicationContext)
@@ -302,7 +309,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                 SecurityScreen(
                     runtime = runtime,
                     onProviderSettings = { nav.navigate("ai-provider") },
-                    onOfflineSettings = { nav.navigate("offline-model") }
+                    onOfflineSettings = { nav.navigate("offline-model") },
+                    onConnectYoutube = { runtime.youtubeOAuthSession.beginAuthorization(this@MainActivity, youtubeAuthorizationLauncher) }
                 )
             }
             composable("ai-provider") {
@@ -695,7 +703,8 @@ private fun CreatorStudioScreen(
 private fun SecurityScreen(
     runtime: DeadshotRuntime,
     onProviderSettings: () -> Unit,
-    onOfflineSettings: () -> Unit
+    onOfflineSettings: () -> Unit,
+    onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
@@ -753,6 +762,26 @@ private fun SecurityScreen(
             "Manage optional Qwen Cloud credentials and data-routing preferences.",
             onProviderSettings
         )
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (runtime.youtubeOAuthSession.connectedState.value) Color(0xFF397B59) else Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YOUTUBE CHANNEL AUTHORIZATION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(runtime.youtubeOAuthSession.statusState.value, color = if (runtime.youtubeOAuthSession.connectedState.value) Color(0xFF75D49B) else Color(0xFFFF8999), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("Connect the Google account that owns The Cosmic Lens. DEADSHOT requests YouTube read, upload, account management and Analytics permissions. Uploads, metadata edits, comment replies and moderation still require fresh owner approval for the exact action.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                Button(onClick = onConnectYoutube, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)) {
+                    Text(if (runtime.youtubeOAuthSession.connectedState.value) "REAUTHORIZE / REFRESH YOUTUBE ACCESS" else "CONNECT GOOGLE / YOUTUBE")
+                }
+                if (runtime.youtubeOAuthSession.connectedState.value) {
+                    OutlinedButton(onClick = { runtime.youtubeOAuthSession.disconnectLocalSession() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("DISCONNECT THIS DEVICE SESSION")
+                    }
+                }
+            }
+        }
+
         SecurityStatusCard(
             "QWEN 3.5-2B MASTER BRAIN",
             modelStatus,
