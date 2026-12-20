@@ -204,6 +204,22 @@ class CreatorMediaEngineTest {
         assertTrue(readPcm16(output, 1).all { it.toInt() == 0 })
     }
     @Test
+    fun pcmAnalyzerReportsPeakRmsClippingAndSilenceFrames() {
+        val source = File(temporary.root, "analysis.wav")
+        writePcm16Wav(source, 8_000, 2, shortArrayOf(
+            0, 0, 16_384, -16_384, Short.MAX_VALUE, Short.MIN_VALUE, 0, 0
+        ))
+        val report = com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer().analyze(source)
+        assertEquals(8_000, report.sampleRate)
+        assertEquals(2, report.channels)
+        assertEquals(4L, report.frameCount)
+        assertEquals(2L, report.clippedSampleCount)
+        assertEquals(2L, report.silentFrameCount)
+        assertTrue(report.samplePeak >= 0.999f)
+        assertTrue(report.rms > 0f)
+    }
+
+    @Test
     fun mixerCancellationStopsBetweenChunksAndDoesNotCommitPartialOutput() {
         val source = File(temporary.root, "long-narration.wav")
         writePcm16Wav(source, 8_000, 1, ShortArray(12_000) { 6_000 })
