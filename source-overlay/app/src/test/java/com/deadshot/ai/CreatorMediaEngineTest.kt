@@ -266,6 +266,32 @@ class CreatorMediaEngineTest {
     }
 
     @Test
+    fun deliveryPackagerWritesOnlyRequestedFinalArtifacts() {
+        fun file(name: String): File = File(temporary.root, name).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val request = com.deadshot.ai.core.media.CreatorDeliveryPackageRequest(
+            finalDocumentary = file("documentary.mp4"),
+            shorts = listOf(file("short1.mp4"), file("short2.mp4"), file("short3.mp4")),
+            metadataText = "MAIN DOCUMENTARY\nTitle: Venus\nDescription: ...\nHashtags: ...\nSHORT 1\nSHORT 2\nSHORT 3\nREFERENCES\nNASA",
+            thumbnailOptions = listOf(file("thumb1.png"), file("thumb2.png"), file("thumb3.png"))
+        )
+        val output = File(temporary.root, "delivery.zip")
+        val receipt = com.deadshot.ai.core.media.CreatorDeliveryPackager().packageFinal(request, output)
+        assertTrue(output.isFile)
+        assertEquals(8, receipt.entryNames.size)
+        java.util.zip.ZipFile(output).use { zip ->
+            val names = zip.entries().asSequence().map { it.name }.toSet()
+            assertEquals(8, names.size)
+            assertTrue("documentary/final-documentary.mp4" in names)
+            assertTrue("shorts/short-3.mp4" in names)
+            assertTrue("metadata-and-references.txt" in names)
+            assertTrue("thumbnails/thumbnail-3.png" in names)
+            assertFalse(names.any { it.contains("project") || it.endsWith(".part") })
+        }
+        assertEquals(output.length(), receipt.byteCount)
+        assertEquals(64, receipt.sha256.length)
+    }
+
+    @Test
     fun mixerCancellationStopsBetweenChunksAndDoesNotCommitPartialOutput() {
         val source = File(temporary.root, "long-narration.wav")
         writePcm16Wav(source, 8_000, 1, ShortArray(12_000) { 6_000 })
