@@ -168,6 +168,10 @@ class CreatorMp4PreviewPipeline(
                 onProgress = { done, total -> onProgress?.invoke("PREVIEW MASTER", done, total) }
             )
             require(mastered.peakAfter <= 0.90f) { "Peak mastering failed to keep the preview mix below the requested ceiling." }
+            val audioQc = CreatorPcmAudioAnalyzer().analyze(masteredWav) { context.ensureActive() }
+            require(audioQc.clippedSampleCount == 0L && audioQc.samplePeak <= 0.90f) {
+                "Preview audio QC failed: clipped=${audioQc.clippedSampleCount}, peak=${audioQc.peakDbfs} dBFS."
+            }
             context.ensureActive()
 
             onProgress?.invoke("PREVIEW AAC", 0L, mixed.frameCount)
