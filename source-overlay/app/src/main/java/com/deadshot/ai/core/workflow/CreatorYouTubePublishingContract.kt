@@ -115,9 +115,8 @@ fun CreatorYouTubeMetadata.youtubeDescription(): String {
     if (missingHashtags.isNotEmpty()) sections += missingHashtags.joinToString(" ")
     val suffix = sections.joinToString("\n\n")
     val base = description.trim()
-    if (suffix.isBlank()) return base.take(5_000)
-    val baseBudget = (5_000 - suffix.length - 2).coerceAtLeast(0)
-    return base.take(baseBudget).trimEnd() + "\n\n" + suffix
+    if (suffix.isBlank()) return base
+    return base.trimEnd() + "\n\n" + suffix
 }
 
 /** Stable canonical digest used to bind owner approval to the exact reviewed metadata snapshot. */
